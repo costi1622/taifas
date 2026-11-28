@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.8.9';
+const APP_VER = '17.9.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1615,6 +1615,27 @@ async function chatPositionReference(c,intent,bodyKey){
   if(!blob)return null;
   return {pose,blob:await headHide(blob,'chat-pose:'+row.k).catch(()=>blob)};
 }
+async function mirrorBodyInput(c,intent,original,key){
+  const raw=String(intent.raw||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const standing=/\b(?:standing|in picioare|sta dreapta|sta drept)\b/.test(raw)&&
+    !/\b(?:not standing|nu sta in picioare|seated|sitting|asezat\w*)\b/.test(raw);
+  const wantsOriginalOutfit=/\b(?:tinuta|hainele|pantofii)\b[^.!?]{0,80}\b(?:reper|fotografia|poza)\b|(?:same|original|reference) (?:outfit|clothes|shoes)|(?:outfit|clothes|shoes)\b[^.!?]{0,50}(?:reference|original|full[- ]body photo)/.test(raw);
+  if(!standing||wantsOriginalOutfit||key!==c.photoFull)return {blob:original,key};
+  const row=bsheetOf(c).find(x=>x.pose==='front'&&x.k&&x.k!==key&&x.k!==c.photo&&!x.weak&&
+    (x.bv||0)===bodyVer(c)&&Number.isFinite(x.bd)&&x.bd<=BODY_SHEET_OK);
+  if(!row)return {blob:original,key};
+  const source=await measuredBody(original).catch(()=>null);
+  if(!source?.sit)return {blob:original,key};
+  const candidate=await DB.get(row.k).catch(()=>null);
+  if(!candidate)return {blob:original,key};
+  const sig=row.sig?.w?row.sig:await measuredBody(candidate).catch(()=>null);
+  if(!sig?.w||sig.sit||!Number.isFinite(sig.yaw)||Math.abs(sig.yaw)>=.25)return {blob:original,key};
+  return {blob:candidate,key:row.k,standing:true};
+}
+function mirrorIdentityGuidance(intent){
+  if(photoCameraMode(intent.raw)!=='mirror')return '';
+  return 'Mirror selfie: keep the face clear and recognizable in the reflection. Keep the phone beside the face, with both eyes and the facial outline visible unless the scene specifies otherwise. Maintain the scene lighting and give the face enough reflected ambient light to retain natural skin texture and identifiable features. Keep the canonical build and proportions in the reflected pose.';
+}
 async function visual175References(c,intent){
   const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 17.7: lipsește portretul original.');
   const head=(blob,key)=>visual1743OriginalHead(blob,c.refBoxes?.[key]).catch(()=>blob);
@@ -1622,7 +1643,7 @@ async function visual175References(c,intent){
   const mirror=photoCameraMode(intent.raw)==='mirror';
   const referencePlan={inputs:['Portret principal · identitatea feței'],frame:intent.frame,pose:chatBodyPose(intent),trial:'bază'};
   const notes=[];
-  let bodyKey=null, bodyRef=null;
+  let bodyKey=null, bodyRef=null, mirrorInput=null;
   if(visual174NeedsBody(intent)&&!looksYoung(c)){
     const primary=chatBodyKey(c);
     for(const key of new Set([primary,...viBodyKeys(c)])){
@@ -1630,7 +1651,10 @@ async function visual175References(c,intent){
       const blob=key===c.photo?full:await DB.get(key).catch(()=>null);
       if(!blob)continue;
       bodyKey=key;
-      bodyRef=await personCrop(blob,key,true).catch(()=>null)||blob;
+      mirrorInput=mirror?await mirrorBodyInput(c,intent,blob,key):null;
+      const source=mirrorInput?.blob||blob, sourceKey=mirrorInput?.key||key;
+      const crop=await personCrop(source,sourceKey,true).catch(()=>null)||source;
+      bodyRef=mirror?await headHide(crop,'mirror-body:'+sourceKey).catch(()=>crop):crop;
       break;
     }
   }
@@ -1646,8 +1670,11 @@ async function visual175References(c,intent){
   }
   if(bodyRef){
     refs.push(bodyRef);
-    labels.push('full-person reference for visible natural build and proportions. Follow the current scene for pose and camera viewpoint, even if the person sits or faces a different way in this reference. When the user asks to keep the outfit from the full-body photo, match the clothing and shoes visible in this image. Use image 1 for facial identity');
-    referencePlan.inputs.push('Reper principal de corp · proporții și ținută la cerere');
+    labels.push(mirrorInput?.standing
+      ? 'verified standing body reference for natural build and proportions only. Use image 1 for facial identity and follow the current scene for the pose, camera viewpoint and outfit'
+      : 'full-person reference for visible natural build and proportions. Follow the current scene for pose and camera viewpoint, even if the person sits or faces a different way in this reference. When the user asks to keep the outfit from the full-body photo, match the clothing and shoes visible in this image. Use image 1 for facial identity');
+    referencePlan.inputs.push(mirrorInput?.standing?'Reper frontal în picioare din fișa corpului · proporții':'Reper principal de corp · proporții și ținută la cerere');
+    if(mirrorInput?.standing)notes.push('Reperul principal de corp este așezat și rămâne sursa de verificare vizuală.');
     if(c.bodyPoseTrial===true&&(intent.spontaneous||mirror)){
       notes.push('Reperul experimental de poziție se aplică doar la fotografii cerute, fără oglindă.');
     }else if(c.bodyPoseTrial===true){
@@ -1668,7 +1695,8 @@ async function visual161Generate(c,intent,signal,opt){
   if(photoCreditBlocked&&S.imgCheck!=='off')throw new Error('Evaluatorul nu are credit; generarea a fost oprită.');
   const {refs,labels,bodyKey,referencePlan}=await visual175References(c,intent);
   const permanent=canonicalAgeText(c,c.visualIdentity?.permanent||'').slice(0,1200);
-  const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (permanent ? '. Permanent character design: '+permanent : '') + '. All reference images depict one character. Preserve the canonical identity; do not average different appearances. Match the requested framing with margin around the visible subject.', model=S.wkChat||'ancorat';
+  const mirrorGuidance=mirrorIdentityGuidance(intent);
+  const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (permanent ? '. Permanent character design: '+permanent : '') + '. All reference images depict one character. Preserve the canonical identity; do not average different appearances. Match the requested framing with margin around the visible subject.'+(mirrorGuidance?' '+mirrorGuidance:''), model=S.wkChat||'ancorat';
   if(rwCapLeft()<rwPer())throw new Error('Plafon Runware insuficient.');
   const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:1024,px2:1024,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
   return {blob,prompt,engine:'visual161',refs:labels.join(' + '),bounded:true,bodyKey,referencePlan};
