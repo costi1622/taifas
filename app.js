@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.9.1';
+const APP_VER = '17.9.2';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1704,7 +1704,8 @@ async function visual161Generate(c,intent,signal,opt){
   const {refs,labels,bodyKey,referencePlan}=await visual175References(c,intent);
   const permanent=canonicalAgeText(c,c.visualIdentity?.permanent||'').slice(0,1200);
   const mirrorGuidance=mirrorIdentityGuidance(intent);
-  const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (permanent ? '. Permanent character design: '+permanent : '') + '. All reference images depict one character. Preserve the canonical identity; do not average different appearances. Match the requested framing with margin around the visible subject.'+(mirrorGuidance?' '+mirrorGuidance:''), model=S.wkChat||'ancorat';
+  const correction=opt?.miss?pfbCorr(c,null,opt.miss):'';
+  const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (permanent ? '. Permanent character design: '+permanent : '') + '. All reference images depict one character. Preserve the canonical identity; do not average different appearances. Match the requested framing with margin around the visible subject.'+(mirrorGuidance?' '+mirrorGuidance:'')+(correction?' Correction for this alternate: '+correction+'.':''), model=S.wkChat||'ancorat';
   if(rwCapLeft()<rwPer())throw new Error('Plafon Runware insuficient.');
   const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:1024,px2:1024,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
   return {blob,prompt,engine:'visual161',refs:labels.join(' + '),bounded:true,bodyKey,referencePlan};
@@ -1914,8 +1915,19 @@ async function sceneOptOf(c, ch, m, pl, together){
 }
 // „🎲 Altă variantă (aceeași scenă)”: decorul vine chiar din poza respinsă, în afară de cazul în care ai respins-o pentru scenă
 async function sceneOptSame(c, target, opt = {}){
-  const w = target.where || {}, o = {posture:w.posture || postureFromText(target.scene), pov:POV_RE.test(target.scene || '')};
-  if(['clothed', 'topless', 'full', 'explicit'].includes(target.requestedExposure)) o.requestedExposure = target.requestedExposure;
+  const shot=target.reviewScene||target.scene||'';
+  const w = target.where || {}, o = {posture:w.posture || postureFromText(shot), pov:POV_RE.test(shot)};
+  const exposure=target.reviewOptions?.requestedExposure||target.requestedExposure;
+  if(['clothed','topless','full','explicit'].includes(exposure))o.requestedExposure=exposure;
+  if(!target.together&&!target.people&&!target.duoBoth&&(!exposure||exposure==='clothed')&&exposureMode(shot)==='clothed'){
+    const marker='. Explicit user request (Romanian or English): ';
+    const at=shot.indexOf(marker);
+    if(at>=0)o.visual161=visual161Intent(shot.slice(at+marker.length));
+    if(!o.visual161&&(target.photoDiagnostic?.referencePlan||target.gen?.eng==='visual161')){
+      o.visual161=spontaneous171Intent(shot);
+      o.visual161.spontaneous=Boolean(target.spont||target.reviewOptions?.spontaneous);
+    }
+  }
   try{
     if(sceneRefOn(c, {together:!!target.together}) && opt.miss !== 'scene' && target.img && !target.people && framingOf(target.scene || '').k !== 'close'){
       const b = await DB.get(target.img).catch(() => null), bd = b ? await sceneBackdrop(b) : null; if(bd) o.sref = bd; }
@@ -2960,6 +2972,21 @@ function sheetRefreshMessage(report, label='Refacerea fișei'){
   const angles=report.angleRejected?' Variante respinse pentru unghi: '+report.angleRejected+'.':'';
   return `${label}. ${result}${angles}${report.reason?' '+report.reason:''}`;
 }
+function showRejectedSheetPreview(report,label){
+  if(report.saved||!(report.preview instanceof Blob))return false;
+  const url=URL.createObjectURL(report.preview);
+  const panel=openSheet(`<h4>${esc(label)} · Varianta primită</h4><div class="pad">
+    <p>${esc(sheetRefreshMessage(report,label))}</p>
+    <img src="${esc(url)}" alt="Variantă pentru verificare" style="display:block;max-width:100%;max-height:55vh;margin:auto;object-fit:contain">
+    <div class="btns"><button type="button" class="btn" data-close>Închide</button></div></div>`);
+  const observer=new MutationObserver(()=>{
+    if(panel.isConnected)return;
+    observer.disconnect();
+    URL.revokeObjectURL(url);
+  });
+  observer.observe(document.body,{childList:true});
+  return true;
+}
 const sheetRefreshQueues=new Map();
 // 12.2: unghiurile scoase din fișa unui personaj (pentru aceeași poză și același corp) + curățenia unghiurilor vechi
 const sheetDropOf = c => new Set(c && c.sheetDrop && c.sheetDrop.k === c.photo && (c.sheetDrop.bv || 0) === bodyVer(c) ? c.sheetDrop.a || [] : []);
@@ -3061,6 +3088,7 @@ async function sheetGen(c, force, onStep, o = {}){
       }
       async function take(b, refined){
           addUsage(c.id, imgPrice(), 'img', null, 'fisa');
+          if(o.redo&&report&&!report.preview)report.preview=b;
           try{ if(b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
           gotAny = true; const fs = await faceDescs(b).catch(() => []);
           if(slot){
@@ -3618,6 +3646,7 @@ async function bsheetGen(c, force, onStep, o = {}){
         gotAny ||= bs.length>0;
         for(let b of bs){
           addUsage(c.id, imgPrice(), 'img', null, 'fisa');
+          if(o.redo&&report&&!report.preview)report.preview=b;
           try{ if(b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
           const [{d:fd}, sig] = await Promise.all([localFace(b,c).catch(() => ({d:null})), noBody ? null : measuredBody(b).catch(() => null)]);
           const bd = sig && ref ? bodyDist2(sig, ref) : null;
@@ -9559,7 +9588,7 @@ function drawSheet(c, box){
     toast(`🧩 Refac „${SHEET_RO[ang] || ang}”: încerc întâi o variantă, cel mult trei în total.`, 3000);
     const report={received:0,saved:0};
     try{await sheetReject(c,ang,()=>drawProfileReferenceStatus(c),report);}catch(error){report.reason=error.message;}
-    toast(sheetRefreshMessage(report,SHEET_RO[ang]||ang),6500);
+    if(!el.isConnected||!showRejectedSheetPreview(report,SHEET_RO[ang]||ang))toast(sheetRefreshMessage(report,SHEET_RO[ang]||ang),6500);
     if(el.isConnected){el.remove();const kk=$('#pfKit');if(kk)kk.remove();drawSheet(c,box);}
   });
   // 11.2: ✕ pe o poziție de corp: se reface doar ea; cea veche rămâne dacă nu iese una nouă
@@ -9569,7 +9598,7 @@ function drawSheet(c, box){
     toast(`🧍 Refac „${BSHEET_RO[pose] || pose}”: încerc întâi o variantă, cel mult trei în total.`, 3000);
     const report={received:0,saved:0};
     try{await bsheetReject(c,pose,()=>drawProfileReferenceStatus(c),report);}catch(error){report.reason=error.message;}
-    toast(sheetRefreshMessage(report,BSHEET_RO[pose]||pose),6500);
+    if(!el.isConnected||!showRejectedSheetPreview(report,BSHEET_RO[pose]||pose))toast(sheetRefreshMessage(report,BSHEET_RO[pose]||pose),6500);
     if(el.isConnected){el.remove();const kk=$('#pfKit');if(kk)kk.remove();drawSheet(c,box);}
   });
   // 11.2 (4): reperele după corpul de acum
@@ -10790,7 +10819,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
   let inner, cls = me ? 'me' : 'ai';
   if(m.pendingImg){ const stg = live && live.ch === chat && live.stage || {t:'✨ Se pregătește', p:8, pv:0}, pcx = duoOn(cur) && m.who != null ? duoChar(cur, m.who) || cur : cur;   // 14.3
     inner = `<div class="picload">${pcx.photo ? `<img class="plbg" data-k="${esc(photoNow(pcx))}" alt="">` : ''}<div class="plgrain"></div><div class="plin"><span class="shut"><i></i></span><b>${esc(m.duoBoth ? duoNm(cur, 0) + ' și ' + duoNm(cur, 1) + ' îți fac' : pcx.name + ' îți face')} o poză</b><small>${esc(whereIn(chat.where) || 'se aranjează…')}</small><span class="plst">${esc(stg.t)}</span><span class="plbar"><i style="width:${stg.pv || 0}%"></i></span><span class="plpct">${Math.floor(stg.pv || 0)}%</span></div></div>`; cls += ' picm'; }
-  else if(m.err) inner = `<div style="min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box" class="bub err${m.errKind === 'flag' ? ' flag' : ''}">${m.errKind === 'flag' ? '🚫' : '⚠️'} ${esc(m.err)}${m.reviewImg ? `<div><small>Diagnostic local — fotografia nu este publicată.</small><img class="pic" style="max-width:100%;border-radius:8px" data-k="${esc(m.reviewImg)}" alt="Fotografie pentru verificare"><details style="min-width:0;max-width:100%;overflow:hidden;overflow-wrap:anywhere"><summary>Diagnostic complet</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(photoDetails62(m))}</p>${photoReferenceThumbs(m)}</details><button class="btn sm" data-review-reeval>Reevaluează fotografia</button> <button class="btn sm" data-review-accept>Acceptă manual</button> <button class="btn sm" data-review-delete>Șterge fotografia</button></div>` : ''}</div>`;
+  else if(m.err) inner = `<div style="min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box" class="bub err${m.errKind === 'flag' ? ' flag' : ''}">${m.errKind === 'flag' ? '🚫' : '⚠️'} ${esc(m.err)}${m.reviewImg ? `<div><small>Diagnostic local — fotografia nu este publicată.</small><img class="pic" style="max-width:100%;border-radius:8px" data-k="${esc(m.reviewImg)}" alt="Fotografie pentru verificare"><details style="min-width:0;max-width:100%;overflow:hidden;overflow-wrap:anywhere"><summary>Diagnostic complet</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(photoDetails62(m))}</p>${photoReferenceThumbs(m)}</details>${m.reviewScene?'<button class="btn sm" data-review-redo>Generează altă variantă</button> ':''}<button class="btn sm" data-review-reeval>Reevaluează fotografia</button> <button class="btn sm" data-review-accept>Acceptă manual</button> <button class="btn sm" data-review-delete>Șterge fotografia</button></div>` : ''}</div>`;
   else if(m.img && !me){
     cls += ' picm';
     const fresh = !devDone.has(m.img) && m.ts && Date.now() - m.ts < 3 * 60e3;   // poza abia sosită „se developează”
@@ -10805,6 +10834,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
   else if(m.guest){ const o = charById(m.guest) || {name:'?', id:'x'}; inner = `<div class="bub guest"><b class="gnm" style="--gc:${gColor(o)}">${esc(o.name)}</b>${fmtMsg(m.text)}${tm}${reactHTML(m)}</div>`; }   // 9.97
   else inner = `<div class="bub${m.pending ? ' typing' : ''}${!m.pending && !m.reply && isJumbo(m.text) ? ' jumbo' : ''}${!me && duoOn(cur) ? ' duob' : ''}">${quoteHTML(m)}${!me && duoOn(cur) ? duoHTML(cur, m.pending ? typedText(m) : m.text) : fmtMsg(m.pending ? typedText(m) : m.text)}${m.pending ? '' : tm}${reactHTML(m)}</div>`;   // 9.63
   let under = '', lx = '';
+  if(m.img&&!m.pendingImg&&m.photoRetryError)lx+=`<div class="trbox" role="status">${esc(m.photoRetryError)}</div>`;
   // 8.15: învață o limbă: corecturile și traducerea, sub mesajul ei
   if(!me && m.corr && m.corr.length) lx += `<div class="corr">${m.corr.map(x => { const [w, why] = x.split('|'); const [bad, good] = (w || '').split(/→|->/); return `<div>✏️ ${good ? `<s>${esc(bad.trim())}</s> → <b>${esc(good.trim())}</b>` : esc(w)}${why ? `<small>${esc(why.trim())}</small>` : ''}</div>`; }).join('')}</div>`;
   if(!me && m.tr && m.trOn && (!m.trFor || m.trFor === m.text)) lx += `<div class="trbox">🔤 ${esc(m.tr)}</div>`;
@@ -13502,6 +13532,17 @@ async function charProfile(id, push = true){
 
 // target = mesajul-poză de refăcut; mode: 'same' (aceeași scenă, altă variantă) sau 'new' (altă scenă)
 async function askPhoto(spont, target, mode, opt = {}){ return jobRun(`poza de la ${(cur && (duoOn(cur) ? duoNm(cur, opt.who || 0) : cur.name)) || 'ea'}`, () => askPhoto0(spont, target, mode, opt)); }   // 13.4
+async function keepPhotoRetryPreview(ch,target,blob,scene,options,diagnostic,message){
+  const key=await saveImg(blob);
+  const review={id:uid(),role:'ai',text:'',ts:Date.now(),err:message,errKind:'local',
+    reviewImg:key,reviewScene:scene,reviewOptions:options,photoDiagnostic:diagnostic,
+    ...(target.who!=null?{who:target.who}:{}),...(target.duoBoth?{duoBoth:true}:{}),
+    ...(target.together?{together:true}:{}),...(target.people?{people:target.people}:{})};
+  const index=ch.msgs.indexOf(target);
+  if(index<0){await delImg(key).catch(()=>{});return false;}
+  ch.msgs.splice(index+1,0,review);
+  return true;
+}
 async function askPhoto0(spont, target, mode, opt = {}){
   if(busy){ if(!spont) toast('Așteaptă să termine ' + (live ? live.c.name : '') + '.'); return; }
   if(spont && !rwFor(S.wkChat || S.wkModel) && capLeft() < (neurPerPhoto(S.imgProv === 'worker' ? (S.wkChat || S.wkModel) : undefined) || 5000)) return;   // limita zilnică atinsă: fără poze spontane
@@ -13514,7 +13555,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
   const c = duo ? duoChar(c0, who) : c0;
   if(duo && !c){ toast('Al doilea personaj nu mai există.'); return; }
   let m;
-  if(target){ m = target; m.pendingImg = true; delete m.err; delete m.errKind; renderMsgs(); }
+  if(target&&!target.reviewImg){ m = target; m.pendingImg = true; delete m.err; delete m.errKind; delete m.photoRetryError; renderMsgs(); }
   else {
     m = {id:uid(), role:'ai', text:'', pendingImg:true, ts:Date.now(), ...(duo ? {who, ...(duoBoth ? {duoBoth:true} : {})} : {})};
     if(spont === true) m.spont = true;
@@ -13552,8 +13593,10 @@ async function askPhoto0(spont, target, mode, opt = {}){
       }
       if(!edited){ const r = await makeScenePhoto(cx, shot, busy.signal, {together:false, asked}); edited = r; }
     }
-    else if(target && mode === 'same' && target.scene){
-      shot = target.scene; where = target.where || null; asked = target.asked || []; sceneOpt = await sceneOptSame(c, target, opt);
+    else if(target && mode === 'same' && (target.reviewScene||target.scene)){
+      shot = target.reviewScene||target.scene; where = target.where || null;
+      asked = target.reviewOptions?.asked || target.asked || [];
+      sceneOpt = await sceneOptSame(c,target,opt);
       if(duoBoth){
         peopleIn = target.people || {duo:true,self:true,names:[duoNm(c0, 1 - who)]};
         edited = await duoBothPhoto(c0, who, shot, busy.signal, asked);
@@ -13614,7 +13657,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     const tVerify = performance.now();
     reviewScene = shot;
     const usedBodyReference=Object.hasOwn(R,'bodyKey')?{bodyKey:R.bodyKey}:{};
-    reviewOptions = {asked:[...asked],together,requestedExposure:sceneOpt.requestedExposure,partner:!!sceneOpt.partner,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off',spontaneous:!!spont,...usedBodyReference};
+    reviewOptions = {asked:[...asked],together,requestedExposure:sceneOpt.requestedExposure,partner:!!sceneOpt.partner,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off',spontaneous:!!(spont||sceneOpt.visual161?.spontaneous),...usedBodyReference};
     const studioDiagnostic = {};
     const diagnosticBase = {version:APP_VER,age:canonicalPhotoAge(c),ageSource:photoAgeSource(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,referencePlan:R.referencePlan,runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)};
     const bodyNotice = verifyIdentity
@@ -13632,15 +13675,15 @@ async function askPhoto0(spont, target, mode, opt = {}){
       ageDiag.status='nepublicată — '+qualityIssue;
       throw Object.assign(new Error('Poza a rămas nepublicată: '+qualityIssue+'. Verifică manual fotografia.'),{photoKind:'local',photoDiagnostic:ageDiag,reviewBlob:R.blob});
     }
-    m.photoDiagnostic=ageDiag;
     if(verifyIdentity) tm.s.verificare = performance.now() - tVerify;
     if(bodyNotice) R.lookWarn = [...(R.lookWarn || []),bodyNotice];
     let {prompt, blob, check, retried, bd, bodyWarn, faceWarn, gen:gdiag} = R; const fin = !!R.fin;
     if(gdiag){ gdiag.tm = {...tm.s, total:performance.now() - tm.t0}; gdiag.rwc = rwCalls.filter(x => x.i > rwC0).map(({i, ...x}) => x); if(gdiag.mdl === 'Klein 9B') gdiag.mdl = kleinLbl(); }   // 13.3: tot, inclusiv pașii de după (garanția, măsurarea, finisarea)
     const k = await saveImg(blob);
+    m.photoDiagnostic=ageDiag;
     if(m.reviewImg){ await delImg(m.reviewImg).catch(()=>{}); delete m.reviewImg; delete m.reviewScene; delete m.reviewOptions; }
     clearInterval(pT); if(live && live.stage){ live.stage.t = '✅ Gata'; live.stage.pv = 100; const st = $('#msgs .picload .plst'); if(st) st.textContent = '✅ Gata'; pDraw(100); }
-    if(target){
+    if(target===m){
       if(!m.imgAlts && m.img) m.imgAlts = [m.img];
       // variantele rămân pe mesaj: le poți compara cu ‹ › și păstra pe cea mai bună (cel mult 5)
       m.imgAlts = m.imgAlts || (m.img ? [m.img] : []);
@@ -13670,7 +13713,17 @@ async function askPhoto0(spont, target, mode, opt = {}){
     const msg = e.message || '';
     const flag = e.photoKind === 'provider' || isImagePolicyError(e);
     const failure = flag ? 'Furnizorul de imagini a refuzat cererea conform regulilor sale de conținut.' : (msg || 'Eroare tehnică la generarea pozei.');
-    if(target && m.img){ if(e.name !== 'AbortError') toast(failure, 4000); }   // poza veche rămâne
+    if(target===m && m.img){
+      if(e.name!=='AbortError'){
+        if(!flag&&e.photoKind==='local'&&e.reviewBlob){
+          try{
+            const saved=await keepPhotoRetryPreview(ch,m,e.reviewBlob,reviewScene,reviewOptions,
+              e.photoDiagnostic&&{...e.photoDiagnostic,version:APP_VER},'Variantă nouă · '+failure);
+            if(saved)toast('Noua variantă este disponibilă pentru verificare.',5000);
+          }catch(storageError){m.photoRetryError=failure+' Previzualizarea nu a putut fi salvată.';}
+        }else m.photoRetryError=failure;
+      }
+    }
     else if(e.name === 'AbortError'){ m.err = 'Oprit.'; if(e.cancelFrame) m._drop = true; }   // 10.1: „Renunță” la cadrul propus: mesajul gol dispare
     else {
       const d = e.photoDiagnostic, fmt = n => Number.isFinite(n) ? n.toFixed(3) : '—';
@@ -19851,9 +19904,15 @@ function bind(){
     if(e.target.closest('.hero')){ charProfile(cur.id); return; }
     const w = e.target.closest('.mw'); if(!w) return;
     const i = +w.dataset.i, m = chat.msgs[i];
+    if(e.target.closest('[data-review-redo]')){
+      if(!busy&&m?.reviewImg&&m.reviewScene&&!m._reevaluating)askPhoto(false,m,'same');
+      return;
+    }
     if(e.target.closest('[data-review-reeval]')){
       if(busy || !m?.reviewImg || m.errKind!=='local') return;
-      const ch=chat,c=cur,btn=e.target.closest('[data-review-reeval]');
+      const ch=chat,owner=cur,btn=e.target.closest('[data-review-reeval]');
+      const c=duoOn(owner)&&m.who!=null?duoChar(owner,m.who):owner;
+      if(!c)return;
       if(m._reevaluating) return; m._reevaluating=true; btn.disabled=true;
       try{ const blob=await DB.get(m.reviewImg); if(!blob) throw Error('Fotografia nu mai este disponibilă.');
         let shot=m.reviewScene||'';
@@ -19892,7 +19951,7 @@ function bind(){
           toast('Fotografia a trecut verificarea și a fost publicată.');
         }else m.err='Reevaluare finalizată: față '+score(fresh.visualFace)+', scenă '+score(fresh.visualScene)+', încadrare '+score(fresh.visualFraming)+'. '+decision.reason;
       }catch(err){m.photoDiagnostic={...m.photoDiagnostic,version:APP_VER,visualStatus:'reevaluare eșuată',visualError:String(err.message||err),visualAttempts:err.visualAttempts||[]}; m.err='Reevaluare eșuată: '+String(err.message||err);}
-      finally{delete m._reevaluating;btn.disabled=false;await saveChat(c,ch);if(chat===ch)renderMsgs();} return;
+      finally{delete m._reevaluating;btn.disabled=false;await saveChat(owner,ch);if(chat===ch)renderMsgs();} return;
     }
     if(e.target.closest('[data-review-accept],[data-review-delete]')){ if(!busy && m?.reviewImg && m.errKind==='local'){ const ch=chat,c=cur; const accept=!!e.target.closest('[data-review-accept]'); if(accept && !confirm('Publici manual fotografia? Identitatea nu a fost confirmată automat.')) return; const k=m.reviewImg; if(accept){ m.img=k; m.scene=m.reviewScene; m.manualIdentity=true; if(m.photoDiagnostic)m.photoDiagnostic.status='acceptată manual — identitate neconfirmată'; delete m.err; delete m.errKind; } else await delImg(k).catch(()=>{}); delete m.reviewImg; delete m.reviewScene; delete m.reviewOptions; await saveChat(c,ch); if(chat===ch) renderMsgs(); } return; }
     if(e.target.closest('[data-regen]')){ if(!busy){ if(m.eco && chat){ chat.ecoCool = Date.now(); } reply(m); } return; }   // 9.60: ai refăcut un răspuns Haiku → filtrul devine mai prudent aici   // 8.19: o singură variantă nouă; „🎰 +2” doar dacă mai vrei
