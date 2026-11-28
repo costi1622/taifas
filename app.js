@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.8.7';
+const APP_VER = '17.8.8';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -4827,7 +4827,7 @@ const mustCorr = c => { const w = [...new Set([...mustOver(c), ...mustWeak(c)])]
 const FID_MAX = 80;
 function fidLog(c, r, opt = {}){
   if(!c || !r || opt.together || opt.noChar || (c.stil || 'photo') !== 'photo') return null;
-  const e = {t:Date.now(), k:opt.kind || 'chat', fd:r.fd != null ? r3n(r.fd) : null, bd:r.bd != null ? r3n(r.bd) : null, ...(fdModeNow() === 'a' ? {j:'a'} : {})};   // 14.0: judecătorul
+  const e = {t:Date.now(), k:opt.kind || 'chat', portrait:c.photo, fd:r.fd != null ? r3n(r.fd) : null, bd:r.bd != null ? r3n(r.bd) : null, ...(fdModeNow() === 'a' ? {j:'a'} : {})};   // 14.0: judecătorul
   if(r.faceWarn != null) e.fw = r.faceWarn; if(r.bodyWarn != null) e.bw = r.bodyWarn;
   const L = lookLite(r.lk); if(L) e.lk = L;
   if(r.check && r.check.mustMiss && r.check.mustMiss.length) e.mm = r.check.mustMiss.map(x => x.en).slice(0, 6);
@@ -4849,15 +4849,19 @@ async function fidBackfill(c){
 function statsOf(c){
   const all = ((c && c.fid) || []).filter(e => e.k !== 'etalon'), avg = a => a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : null;
   const F = all.filter(e => e.fd != null).map(e => idPct(e.fd)), B = all.filter(e => e.bd != null).map(e => bodyPct(e.bd)), L = all.filter(e => e.lk).map(e => lookPct(e.lk));
+  const chat=all.filter(e=>e.k==='chat'&&(!e.portrait||e.portrait===c.photo));
+  const chatFace=chat.filter(e=>Number.isFinite(e.fd)).map(e=>idPct(e.fd));
+  const chatBody=chat.filter(e=>Number.isFinite(e.bd)).map(e=>bodyPct(e.bd));
   const warn = all.filter(e => e.fw != null || e.bw != null || (e.lk && e.lk.bad)).length;
   const cnt = {}, rej = {}, mm = {}; let nl = 0, nm = 0;
   for(const e of all){ if(e.lk){ nl++; for(const k of e.lk.bad || []) cnt[k] = (cnt[k] || 0) + 1; } if(e.rej) rej[e.rej] = (rej[e.rej] || 0) + 1; if(e.mn){ nm++; } for(const t of e.mm || []) mm[t] = (mm[t] || 0) + 1; }
   const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
   const s = {n:all.length, face:avg(F), body:avg(B), look:avg(L), nf:F.length, nb:B.length, nl, nm, warn, warnPct:all.length ? Math.round(100 * warn / all.length) : null,
+    chat:{face:avg(chatFace),body:avg(chatBody),nf:chatFace.length,nb:chatBody.length,n:chat.length},
     face10:F.length >= 14 ? avg(F.slice(-10)) : null, facePrev:F.length >= 14 ? avg(F.slice(0, -10).slice(-10)) : null, issues:top(cnt), rej:top(rej), must:top(mm), hints:[]};
   if(s.n < 5) s.hints.push('Sunt puține poze măsurate: cifrele devin de încredere după 5-10 poze.');
   else {
-    if(s.face != null && s.face < 72) s.hints.push('Fața iese departe de portret în medie: portretul e reperul slab. Ajută un portret clar, din față, cu lumină uniformă, cu fața mare în cadru; apoi „↻ Refă fișa”.');
+    if(s.chat.nf>=3&&s.chat.face<72)s.hints.push('Fața din generările din chat are o medie scăzută. Începe cu un portret frontal cerut în chat și verifică selecția reperelor în diagnosticul pozei.');
     if(s.body != null && s.body < 70) s.hints.push(c.photoFull ? (c.fullOwn ? 'Corpul iese des altfel decât în poza întreagă: verifică dacă în ea se văd clar umerii, șoldurile și genunchii, din față, în picioare.' : 'Corpul iese des altfel: poza întreagă e generată din portret. O poză întreagă urcată de tine dă corpul exact.') : 'Nu există poză întreagă, deci corpul e aproximat din text: „🧍 Fă-i poza întreagă”.');
     if(!sheetOf(c).length && sheetOn(c)) s.hints.push('Fișa feței lipsește: „🧩 Fă fișa acum”.');
     const i0 = s.issues[0]; if(i0 && s.nl >= 5 && i0[1] / s.nl >= .25) s.hints.push(`${LOOK_RO[i0[0]][0].toUpperCase() + LOOK_RO[i0[0]].slice(1)} diferă des (${i0[1]} din ${s.nl} poze): rulează „🔎 Verifică descrierea cu pozele” și, dacă textul e corect, pune trăsătura la „obligatorii”.`);
@@ -4996,6 +5000,7 @@ function drawStats(c, box){
   const first=firstPhotoSummary(c);
   const tr = s.face10 != null && s.facePrev != null ? (s.face10 > s.facePrev + 2 ? ` · ultimele 10: ${s.face10}% ↗` : s.face10 < s.facePrev - 2 ? ` · ultimele 10: ${s.face10}% ↘` : ` · ultimele 10: ${s.face10}%`) : '';
   box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfStats"><b>📊 Fidelitatea pozelor</b>
+    <small>Generări din chat · față <b>${pc(s.chat.face)}</b> (din ${s.chat.nf} măsurători) · corp <b>${pc(s.chat.body)}</b> (din ${s.chat.nb} măsurători).</small>
     <small>${s.n ? `Din ultimele ${s.n} poze cu ${esc(c.name)} (chat, stories, grup), măsurate în telefon față de reperele lui.` : 'Se completează singură, de la prima poză. Nu costă nimic.'}</small>
     ${s.n ? `<ul class="kitl">
       <li class="ok"><span>👤 Fața față de portret: <b>${pc(s.face)}</b>${tr}</span><small>${s.nf} poze în care fața s-a putut măsura</small></li>
@@ -5005,7 +5010,7 @@ function drawStats(c, box){
       ${s.must.length ? `<li class="warn"><span>✅ Trăsături obligatorii picate</span><small>${s.must.slice(0, 4).map(([t, n]) => `${esc(t)} ×${n}`).join(' · ')}</small></li>` : ''}
       ${s.rej.length ? `<li class="ok"><span>🎲 Ai respins</span><small>${s.rej.map(([k, n]) => `${esc(PFB_RO[k] || 'altă variantă')} ×${n}`).join(' · ')}</small></li>` : ''}</ul>` : ''}
     <details class="hint"><summary>Poze publicate din prima</summary>
-      <small>Primele generări solo cerute în chat, în 17.8.7. Numărul include imaginile reținute pentru verificare.</small>
+      <small>Primele generări solo cerute în chat, începând cu 17.8.7. Numărul include imaginile reținute pentru verificare.</small>
       ${first.length?`<ul>${first.map(row=>`<li>${esc(row.label)} · <b>${row.passed} din ${row.total}</b> publicate automat${row.unverified?', '+row.unverified+' fără verificare completă':''}${row.face==null?'':' · față '+row.face+'/10'}${row.body==null?'':' · corp '+row.body+'/10 (din '+row.bodyN+')'}</li>`).join('')}</ul>`:'<small>Statisticile apar după primele generări compatibile.</small>'}
     </details>
     ${s.hints.map(h => `<small style="margin-top:8px">💡 ${esc(h)}</small>`).join('')}
@@ -9633,14 +9638,14 @@ function fidHead(c){
   const act = !c.photo || !photo ? '' : !fresh ? 'Verifică descrierea cu pozele' : open.length ? 'Rezolvă contradicțiile' : '';
   h.innerHTML = `<b>🎯 Fidelitatea · ${esc(c.name)}</b>${sc ? `<div class="idbig"><b>${sc.n}</b><span>/100 · nota de identitate<small>${sc.low.length ? 'Cele mai mari scăderi: ' + sc.low.map(p => esc(p.l) + ' −' + p.lost.toFixed(1) + ' p').join(', ') : 'totul e în regulă'}</small></span></div>` : ''}
     ${sc ? '<details class="hint"><summary>Din ce se calculează nota</summary><p>Nota arată separat reperele existente și asemănarea măsurată. Un unghi fără procent poate conta ca reper dacă este acceptat. Un profil complet poate avea sub 100.</p><ul>' + sc.parts.map(p => '<li>' + esc(p.l) + ' · ' + Math.round(p.v * 100) + '% · −' + p.lost.toFixed(1) + ' p</li>').join('') + '</ul></details>' : ''}
-    <div class="fidchips">${chip('👤 fața', s.face, s.face != null && s.face < 70)}${chip('🧍 corpul', s.body, s.body != null && s.body < 70)}${chip('🎨 culori', s.look, s.look != null && s.look < 70)}${s.n ? `<span class="fidchip dim">din ${plural(s.n, 'poză', 'poze')}</span>` : '<span class="fidchip dim">cifrele apar de la prima poză</span>'}</div>
+    <div class="fidchips">${chip('👤 fața în chat',s.chat.face,s.chat.face!=null&&s.chat.face<70)}${chip('🧍 corpul în chat',s.chat.body,s.chat.body!=null&&s.chat.body<70)}${chip('🎨 aspect · toate pozele',s.look,s.look!=null&&s.look<70)}${s.chat.nf ? `<span class="fidchip dim">${plural(s.chat.nf,'față măsurată în chat','fețe măsurate în chat')}</span>` : ''}</div>
     ${!c.photo?'<small class="fidtodo">Adaugă un portret pentru a verifica identitatea.</small>':''}
     ${act ? `<div class="btns"><button class="btn sm pri" id="pfFidGo">${act}</button></div>` : ''}
     ${c.photo && photo ? '<div class="btns"><button class="btn sm" id="pfIdFix">Îmbunătățește fidelitatea</button><button class="btn sm" id="pfLook">🎛️ Reglează aspectul</button></div>' : ''}`;
   const st = (k, t) => { const e = $('#pfFs_' + k); if(e) e.textContent = t; };
   st('ref','');
   st('desc', !c.photo || !photo ? '' : !a ? 'neverificată' : !fresh ? '⚠️ de reverificat' : open.length ? '⚠️ ' + plural(open.length, 'contradicție', 'contradicții') : '✅ verificată' + (must.length ? ' · ' + must.length + ' obligatorii' : ''));
-  st('rez', [s.face != null ? '👤 ' + s.face + '%' : '', last && last.score != null ? '🎯 ' + last.score : ''].filter(Boolean).join(' · ') || 'încă nimic');
+  st('rez', [s.chat.face != null ? '👤 chat ' + s.chat.face + '%' : '', last && last.score != null ? '🎯 ' + last.score : ''].filter(Boolean).join(' · ') || 'încă nimic');
   const go=$('#pfFidGo');
   if(go)go.onclick=async ()=>{
     if(auditFresh(c)&&auditOpen(c).length){auditSheet(c);return;}
@@ -18409,7 +18414,9 @@ function idScore(c){
   if(c.photoFull){ const nB = Object.keys(BSHEET_VIEWS).length, bv = bsheetOf(c).filter(x => !x.weak), bd = bv.filter(x => x.bd != null);
     add('corpRepere', 'acoperirea fișei corpului', bv.length / nB, 5);
     if(bd.length) add('corp', 'asemănarea siluetelor măsurabile', bd.reduce((a,x) => a + bodyPct(x.bd),0) / bd.length / 100, 5); }
-  const s = statsOf(c); if(s.face != null && s.nf >= 3) add('chat', 'fața în pozele din chat', s.face / 100, 20); if(s.body != null && s.nb >= 3) add('chatCorp', 'corpul în pozele din chat', s.body / 100, 10);
+  const {chat}=statsOf(c);
+  if(chat.nf>=3)add('chat','fața în generările din chat',chat.face/100,20);
+  if(chat.nb>=3)add('chatCorp','corpul în generările din chat',chat.body/100,10);
   const a = auditOf(c); add('desc', 'descrierea verificată cu pozele', !a ? 0 : !auditFresh(c) ? .5 : auditOpen(c).length ? .6 : 1, 5);
   const W = parts.reduce((x, p) => x + p.w, 0); if(!W) return null;
   const n = Math.round(100 * parts.reduce((x, p) => x + p.v * p.w, 0) / W);
