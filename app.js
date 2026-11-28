@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.9.0';
+const APP_VER = '17.9.1';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1456,8 +1456,16 @@ function canonicalPhotoAge(c){return photoAgeSource(c).age;}
 function ageEstimateInfo(sig,ref,c){
   const generated=sig?.age, reference=ref?.age, declared=canonicalPhotoAge(c);
   const valid=x=>Number.isFinite(x)&&x>=18&&x<=110;
-  const reliable=valid(generated)&&valid(reference)&&(declared==null||Math.abs(reference-declared)<=10);
-  return {generated,reference,declared,reliable,delta:reliable?Math.round((generated-reference)*10)/10:null};
+  const a=sig?.ageSample, b=ref?.ageSample;
+  let reason=null;
+  if(!a||!b)reason='Decupajul facial nu este disponibil în ambele imagini.';
+  else if(!(a.pixels>=80&&b.pixels>=80))reason='Fața este prea mică pentru o comparație stabilă.';
+  else if(!Number.isFinite(a.yaw)||!Number.isFinite(b.yaw)||
+    Math.max(Math.abs(a.yaw),Math.abs(b.yaw))>.55||Math.abs(a.yaw-b.yaw)>.30)reason='Unghiurile feței nu sunt comparabile pentru vârstă.';
+  else if(!valid(generated)||!valid(reference))reason='Estimatorul nu a furnizat două valori în intervalul evaluat.';
+  else if(declared!=null&&Math.abs(reference-declared)>10)reason='Estimarea din portret diferă prea mult de vârsta declarată.';
+  const reliable=reason===null;
+  return {generated,reference,declared,reliable,reason,delta:reliable?Math.round((generated-reference)*10)/10:null};
 }
 // 16.0.7.3: explicit profile age overrides inferred age prose, without changing stored identity.
 function canonicalAgeText(c,text){
@@ -1738,7 +1746,11 @@ function cleanPhotoScene(shot,opt={}){
 }
 function ageIdentityLead(c){const a=canonicalPhotoAge(c);return 'PERMANENT IDENTITY: preserve the reference facial features, natural skin texture, hair color and body proportions. '+(a==null?'Keep the reference apparent age. ':`The character is ${a} years old; preserve this exact adult age appearance without aging or rejuvenating. `)+'Scene, clothing, pose and lighting must not change identity. Preserve the reference hair pigmentation even when wet or backlit; highlights are not a change of hair color. Do not introduce gray or white strands unless present in the canonical reference. ';}
 function ageReviewNeeded(r){if(r?.lk?.ageInfo?.reliable===false)return false;return !!(r?.lk?.bad?.includes('age') || r?.lookWarn?.includes('vârsta aparentă') || (Number.isFinite(r?.lk?.age)&&Math.abs(r.lk.age)>=8));}
-function photoDetails62(m){const d=m.photoDiagnostic; if(!d)return '';const f=n=>Number.isFinite(n)?String(Math.round(n*1000)/1000):'—';const rw=d.runware;return [d.visualAttempts?.length?'Încercări evaluator: '+JSON.stringify(d.visualAttempts):'','Diagnostic '+(d.version||'16.0.6.4')+' · '+d.status,'Vârstă declarată: '+f(d.age)+' · abatere față de reper: '+f(d.ageDelta),d.ageSource?'Sursa vârstei: '+d.ageSource.source+(d.ageSource.min!=null?' · interval '+d.ageSource.min+'–'+d.ageSource.max:''):'',d.ageInfo?'Estimare locală: imagine '+f(d.ageInfo.generated)+' / reper '+f(d.ageInfo.reference)+' · '+(d.ageInfo.reliable?'plauzibilă':'nesigură'):' ','Față: '+f(d.face)+' · prag '+f(d.faceLimit)+' · corp: '+f(d.body)+' · prag '+f(d.bodyLimit),d.faceReason?'Comparator local: '+d.faceReason:'',d.bodyReason?'Comparator corp: '+d.bodyReason:'',d.pose?'Poziție facială estimată: '+d.pose.role+' · indice yaw '+f(d.pose.yaw)+' · repere compatibile '+(d.poseRefs??0)+' · comparație '+(d.faceVia||'standard')+(d.poseRefs===0?' · fără reper compatibil confirmat':''):'',d.poseAudit?.length?'Audit repere comparator: '+JSON.stringify(d.poseAudit):'',...((d.referencePlan?.inputs||[]).map((label,i)=>'Selecție reper '+(i+1)+' · '+label)),d.referencePlan?.note||'',''+(d.referencePlan?'Mod de test: '+d.referencePlan.trial:''),rw?'Runware: '+rw.model+' · '+rw.refs+' repere · '+rw.w+'×'+rw.h:'Metadate Runware indisponibile pentru imaginea finală',rw?.taskUUID?'Cerere imagine finală: '+rw.taskUUID:'',rw?.prompt?'Prompt efectiv al cererii: '+rw.prompt:'',rw?.referenceManifest?'Repere efective (ordine, octeți, rezoluție, SHA-256): '+JSON.stringify(rw.referenceManifest.map(({thumbnail,...r})=>r)):'',rw?.params?'Parametri: '+JSON.stringify(rw.params):'',d.visualStatus?'Comparație vizuală: '+d.visualStatus:'',d.visualError?'Eroare evaluator: '+d.visualError:'',d.publicationReason?'Decizie publicare: '+d.publicationReason:'',Object.hasOwn(d,'visualAsked')?'Respectarea cererii: '+f(d.visualAsked)+' / 10':'',d.visualMissing?.length?'Detalii neîndeplinite: '+d.visualMissing.join('; '):'',d.visualFix?'Corecție evaluator: '+d.visualFix:'',d.visualAnatomy?'Audit anatomie: '+JSON.stringify(d.visualAnatomy):'',d.visualLimbIntegrity?'Integritate membre: '+d.visualLimbIntegrity:'',Object.hasOwn(d,'visualHands')?'Mâini: '+f(d.visualHands)+' / 10 · încadrare: '+f(d.visualFraming)+' / 10':'',d.calls?.length?'Cereri Runware din interval (pot include fundal): '+JSON.stringify(d.calls):''].filter(Boolean).join('\n');}
+function hasPhotoAgeHold(d){
+  return d?.ageHold===true||/nepublicată.*vârstă aparentă/i.test(d?.status||'')||
+    /avertismentul anterior de vârstă/i.test(d?.publicationReason||'');
+}
+function photoDetails62(m){const d=m.photoDiagnostic; if(!d)return '';const f=n=>Number.isFinite(n)?String(Math.round(n*1000)/1000):'—';const rw=d.runware;return [d.visualAttempts?.length?'Încercări evaluator: '+JSON.stringify(d.visualAttempts):'','Diagnostic '+(d.version||'16.0.6.4')+' · '+d.status,'Vârstă declarată: '+f(d.age)+' · abatere față de reper: '+f(d.ageDelta),d.ageSource?'Sursa vârstei: '+d.ageSource.source+(d.ageSource.min!=null?' · interval '+d.ageSource.min+'–'+d.ageSource.max:''):'',d.ageInfo?'Estimare locală: imagine '+f(d.ageInfo.generated)+' / reper '+f(d.ageInfo.reference)+' · '+(d.ageInfo.reliable?'comparabilă':'nesigură'+(d.ageInfo.reason?' · '+d.ageInfo.reason:'')):' ','Față: '+f(d.face)+' · prag '+f(d.faceLimit)+' · corp: '+f(d.body)+' · prag '+f(d.bodyLimit),d.faceReason?'Comparator local: '+d.faceReason:'',d.bodyReason?'Comparator corp: '+d.bodyReason:'',d.pose?'Poziție facială estimată: '+d.pose.role+' · indice yaw '+f(d.pose.yaw)+' · repere compatibile '+(d.poseRefs??0)+' · comparație '+(d.faceVia||'standard')+(d.poseRefs===0?' · fără reper compatibil confirmat':''):'',d.poseAudit?.length?'Audit repere comparator: '+JSON.stringify(d.poseAudit):'',...((d.referencePlan?.inputs||[]).map((label,i)=>'Selecție reper '+(i+1)+' · '+label)),d.referencePlan?.note||'',''+(d.referencePlan?'Mod de test: '+d.referencePlan.trial:''),rw?'Runware: '+rw.model+' · '+rw.refs+' repere · '+rw.w+'×'+rw.h:'Metadate Runware indisponibile pentru imaginea finală',rw?.taskUUID?'Cerere imagine finală: '+rw.taskUUID:'',rw?.prompt?'Prompt efectiv al cererii: '+rw.prompt:'',rw?.referenceManifest?'Repere efective (ordine, octeți, rezoluție, SHA-256): '+JSON.stringify(rw.referenceManifest.map(({thumbnail,...r})=>r)):'',rw?.params?'Parametri: '+JSON.stringify(rw.params):'',d.visualStatus?'Comparație vizuală: '+d.visualStatus:'',d.visualError?'Eroare evaluator: '+d.visualError:'',d.publicationReason?'Decizie publicare: '+d.publicationReason:'',Object.hasOwn(d,'visualAsked')?'Respectarea cererii: '+f(d.visualAsked)+' / 10':'',d.visualMissing?.length?'Detalii neîndeplinite: '+d.visualMissing.join('; '):'',d.visualFix?'Corecție evaluator: '+d.visualFix:'',d.visualAnatomy?'Audit anatomie: '+JSON.stringify(d.visualAnatomy):'',d.visualLimbIntegrity?'Integritate membre: '+d.visualLimbIntegrity:'',Object.hasOwn(d,'visualHands')?'Mâini: '+f(d.visualHands)+' / 10 · încadrare: '+f(d.visualFraming)+' / 10':'',d.calls?.length?'Cereri Runware din interval (pot include fundal): '+JSON.stringify(d.calls):''].filter(Boolean).join('\n');}
 function photoReferenceThumbs(m){const refs=m?.photoDiagnostic?.runware?.referenceManifest||[];return refs.length?`<div><small>Repere Runware efective (miniaturi locale)</small><div style="display:flex;flex-wrap:wrap;gap:8px">${refs.map(r=>`<div><small>Reper ${esc(String(r.index))}</small>${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumbnail||'')?`<img style="display:block;width:96px;height:auto" src="${esc(r.thumbnail)}" alt="Reper ${esc(String(r.index))}">`:'<small>Miniatură indisponibilă</small>'}</div>`).join('')}</div></div>`:'';}
 function idPrompt(c, shot, fr, R, fix, two, opt = {}){
   const phys = physFull(c, R && R.id, shot) ? ` Permanent physical traits (exactly as in the reference): ${physFull(c, R && R.id, shot)}.` : '';
@@ -4493,7 +4505,7 @@ async function skinLock(c, blob){
    (F4) PĂRUL: cât coboară sub bărbie (în „înălțimi de față”), cu precizie medie (hainele de culoarea părului se exclud).
    Totul intră în alegerea schiței, în „🔍 De ce arată așa”, în avertismentul de sub poză și în statistica personajului.
    Toleranțele se calibrează singure pe pachetul de identitate (portret, poza întreagă, unghiurile din fișă). Cost: zero. */
-const LOOK_V = 2;
+const LOOK_V = 3;
 const LOOK_TOL = {hair:16, eye:16, skin:16, hl:.6, geo:.09};   // implicite; se calibrează pe personaj între 75% și 150% din ele
 const LOOK_RO = {hair:'culoarea părului', eye:'culoarea ochilor', skin:'tenul', geo:'proporțiile feței', hl:'lungimea părului', age:'vârsta aparentă'};
 function rgb2lab(r, g, b){
@@ -4626,10 +4638,22 @@ async function lookSig(blob, c, o = {}){
       if(ep.length >= 16) out.eye = labCore(ep, 18);
     }
     // VÂRSTA APARENTĂ (aceeași rețea ca la protecția de vârstă)
-    if(!o.noAge){ try{ const fa = await faceApi(); if(!fa.nets.ageGenderNet.isLoaded) await fa.nets.ageGenderNet.loadFromUri(FA + 'model');
-      const m = Math.max(B.w, B.h) * .2, x0 = Math.max(0, B.x - m), y0 = Math.max(0, B.y - m), w = Math.min(W - x0, B.w + m * 2), h = Math.min(H - y0, B.h + m * 2);
-      const fc = document.createElement('canvas'); fc.width = Math.max(8, Math.round(w)); fc.height = Math.max(8, Math.round(h)); fc.getContext('2d').drawImage(cv, x0, y0, w, h, 0, 0, fc.width, fc.height);
-      const r = await fa.nets.ageGenderNet.predictAgeAndGender(fc); if(r && Number.isFinite(r.age)) out.age = r1(r.age); }catch(e){} }
+    if(!o.noAge){
+      out.ageSample={pixels:out.fw,yaw:geo?.yaw??null};
+      if(out.ageSample.pixels>=80&&Number.isFinite(out.ageSample.yaw)){
+        try{
+          const fa=await faceApi();
+          if(!fa.nets.ageGenderNet.isLoaded)await fa.nets.ageGenderNet.loadFromUri(FA+'model');
+          const box={x:f.box.x/f.W,y:f.box.y/f.H,w:f.box.w/f.W,h:f.box.h/f.H};
+          const crop=visual1743Crop(W0,H0,box);
+          const fc=document.createElement('canvas');
+          fc.width=fc.height=160;
+          fc.getContext('2d').drawImage(im,crop.x,crop.y,crop.side,crop.side,0,0,160,160);
+          const r=await fa.nets.ageGenderNet.predictAgeAndGender(fc);
+          if(Number.isFinite(r?.age))out.age=r1(r.age);
+        }catch(e){}
+      }
+    }
     return out;
   }catch(e){ return null; } finally { URL.revokeObjectURL(u); }
 }
@@ -4645,16 +4669,16 @@ function lookRefOf(c, force){
     const pb = await DB.get(c.photo).catch(() => null), P = pb ? await lookSig(pb, c) : null;
     if(!P){ if(lookKey(c) === k){ c.lookRef = {k, none:true, at:Date.now()}; saveChars(); } return null; }
     const others = [];
-    if(c.photoFull){ const b = await DB.get(c.photoFull).catch(() => null); const s = b ? await lookSig(b, c) : null; if(s) others.push({src:'full', s}); }
-    for(const x of sheetOf(c)){ if(x.d == null) continue; const b = await DB.get(x.k).catch(() => null); const s = b ? await lookSig(b, c) : null; if(s) others.push({src:x.ang, s}); }
+    if(c.photoFull){ const b = await DB.get(c.photoFull).catch(() => null); const s = b ? await lookSig(b, c, {noAge:true}) : null; if(s) others.push({src:'full', s}); }
+    for(const x of sheetOf(c)){ if(x.d == null) continue; const b = await DB.get(x.k).catch(() => null); const s = b ? await lookSig(b, c, {noAge:true}) : null; if(s) others.push({src:x.ang, s}); }
     const ref = {k, at:Date.now(), skin:P.skin, hair:P.hair ? labSub(P.hair, P.skin).map(r1) : null, hairAbs:P.hair || null, eye:P.eye ? labSub(P.eye, P.skin).map(r1) : null, geo:[], n:1 + others.length};
     if(P.geo) ref.geo.push(P.geo);
     for(const x of others) if(x.s.geo && x.s.fw >= 70) ref.geo.push(x.s.geo);
     // lungimea părului: portretul, dacă părul se termină în cadru; altfel poza întreagă; altfel „cel puțin”
     const fl = others.find(x => x.src === 'full' && x.s.hl != null && !x.s.hlCut);
     if(P.hl != null && !P.hlCut) ref.hl = P.hl; else if(fl) ref.hl = fl.s.hl; else if(P.hl != null){ ref.hl = P.hl; ref.hlCut = true; }
-    const ages = [P.age, ...others.filter(x => x.src !== 'full' && x.src !== 'side').map(x => x.s.age)].filter(a => a != null);
-    ref.age = ages.length ? r1(medianOf(ages)) : (c.ageLook && c.ageLook.k === c.photo ? c.ageLook.a : null);
+    ref.age=P.age??null;
+    ref.ageSample=P.ageSample??null;
     // toleranțele: cât variază măsurătorile între pozele despre care știm sigur că sunt ea
     const seen = {hair:[], eye:[], skin:[], geo:[], hl:[]};
     for(const x of others){ const q = lookRaw(x.s, {...ref, geo:P.geo ? [P.geo] : []}, ''); for(const m of Object.keys(seen)) if(q[m] != null) seen[m].push(q[m]); }
@@ -6103,7 +6127,9 @@ function reviewPublicationDecision(d,previous,reason,opt,shot){
   const no=reason=>({ok:false,reason});
   if(reason)return no(reason);
   if(opt?.together || opt?.partner || exposureMode(shot)!=='clothed' || (opt?.requestedExposure && opt.requestedExposure!=='clothed'))return no('Cadru special: confirmare manuală necesară.');
-  if(/vârstă aparentă/i.test(previous.status||'') && previous.ageInfo?.reliable!==false)return no('Avertismentul anterior de vârstă necesită verificare manuală.');
+  if(hasPhotoAgeHold(previous)&&!(d.ageInfo?.reliable&&Number.isFinite(d.ageInfo.delta)&&Math.abs(d.ageInfo.delta)<8)){
+    return no('Avertismentul anterior de vârstă necesită verificare manuală.');
+  }
   if(!Number.isFinite(d.face)||!Number.isFinite(d.faceLimit)||d.face>d.faceLimit)return no('Comparatorul facial nu confirmă pragul obligatoriu.');
   if(d.visualStatus!=='evaluat'||!(d.visualFace>=8)||!(d.visualScene>=6)||!(d.visualFraming>=6)||d.visualLimbIntegrity!=='ok')return no('Verificarea vizuală obligatorie este incompletă sau sub prag.');
   if(d.visualMissing?.length || (Number.isFinite(d.visualAsked)&&d.visualAsked<8) || (opt?.asked?.length && !Number.isFinite(d.visualAsked)))return no('Detaliile cerute nu sunt confirmate.');
@@ -13596,6 +13622,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     const ageDiag = {...diagnosticBase,...studioDiagnostic,status:'acceptată automat',face:studioDiagnostic.face??R.fd??null,faceLimit:idMax(c),body:Object.hasOwn(studioDiagnostic,'body')?studioDiagnostic.body:R.bd??null,bodyLimit:bodyGate(c),reference:studioDiagnostic.reference || 'corp neverificat',visualStatus:studioDiagnostic.visualStatus && studioDiagnostic.visualStatus !== 'neapelat' ? studioDiagnostic.visualStatus : R.check ? 'evaluat anterior' : S.imgCheck === 'off' ? 'dezactivat' : !aiReady() ? 'API vizual Anthropic indisponibil' : 'neapelat pentru acest cadru'};
     if(!together && !duoBoth && !peopleIn && c.photo && ageReviewNeeded(R)){
       ageDiag.status='nepublicată — vârstă aparentă';
+      ageDiag.ageHold=true;
       throw Object.assign(new Error('Poza a rămas nepublicată: vârsta aparentă diferă. Verifică manual fotografia.'),{photoKind:'local',photoDiagnostic:ageDiag,reviewBlob:R.blob});
     }
     if(R.lk?.ageInfo?.reliable===false){ ageDiag.status='acceptată automat — estimare vârstă nesigură (avertisment)'; R.lookWarn=[...(R.lookWarn||[]),'estimare vârstă nesigură']; }
@@ -19847,6 +19874,12 @@ function bind(){
         try{ reason=await verifyStudioPhoto(c,blob,shot,undefined,{diagnosticOut:fresh,sceneWardrobe:true,allowBodyUnknown:true,usePortraitBody:chatBodyKey(c)===c.photo,...m.reviewOptions,asked})||''; }
         catch(e){ if(!e.photoDiagnostic)throw e; Object.assign(fresh,e.photoDiagnostic); reason=String(e.message||e); }
         const previous=m.photoDiagnostic||{};
+        if(hasPhotoAgeHold(previous)){
+          const recheckedAge=await lookOf(c,blob,shot,{...m.reviewOptions});
+          fresh.ageInfo=recheckedAge?.ageInfo??null;
+          fresh.ageDelta=recheckedAge?.age??null;
+          fresh.ageHold=true;
+        }
         m.photoDiagnostic={...previous,...fresh,runware:previous.runware,calls:previous.calls,version:APP_VER,status:'nepublicată',visualError:fresh.visualError||''};
         const score=n=>Number.isFinite(n)?n+'/10':'—';
         const decision=reviewPublicationDecision(fresh,previous,reason,m.reviewOptions,shot);
@@ -19854,6 +19887,7 @@ function bind(){
         if(decision.ok){
           m.img=m.reviewImg; m.scene=shot; if(m.reviewOptions?.asked?.length)m.asked=m.reviewOptions.asked;
           m.photoDiagnostic.status='acceptată automat după reevaluare';
+          delete m.photoDiagnostic.ageHold;
           delete m.err; delete m.errKind; delete m.manualIdentity; delete m.reviewImg; delete m.reviewScene; delete m.reviewOptions;
           toast('Fotografia a trecut verificarea și a fost publicată.');
         }else m.err='Reevaluare finalizată: față '+score(fresh.visualFace)+', scenă '+score(fresh.visualScene)+', încadrare '+score(fresh.visualFraming)+'. '+decision.reason;
