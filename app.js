@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.9.2';
+const APP_VER = '17.9.3';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -2611,6 +2611,7 @@ const bsheetStale = c => bsheetOf(c).filter(x => (x.bv || 0) !== bodyVer(c)).map
 const closeStale = c => !!(c && c.closeRef && c.closeRef.k === c.photo && c.closeRef.img && (c.closeRef.bv || 0) !== bodyVer(c));
 function bodyRevBump(c, txt, change){ c.bodyRev = {v:bodyVer(c) + 1, txt:txt || '', change:change || '', at:Date.now()}; }
 async function bsheetReject(c, pose, onStep, report){
+  if(report)report.selection={kind:'body',slot:pose,base:c.photoFull,portrait:c.photo,rev:bodyVer(c),oldKey:bsheetOf(c).find(r=>r.pose===pose)?.k};
   return bsheetGen(c,false,onStep,{only:[pose],redo:true,report,signal:new AbortController().signal});
 }
 function etalonStats(run){
@@ -2972,17 +2973,104 @@ function sheetRefreshMessage(report, label='Refacerea fișei'){
   const angles=report.angleRejected?' Variante respinse pentru unghi: '+report.angleRejected+'.':'';
   return `${label}. ${result}${angles}${report.reason?' '+report.reason:''}`;
 }
-function showRejectedSheetPreview(report,label){
-  if(report.saved||!(report.preview instanceof Blob))return false;
-  const url=URL.createObjectURL(report.preview);
-  const panel=openSheet(`<h4>${esc(label)} · Varianta primită</h4><div class="pad">
-    <p>${esc(sheetRefreshMessage(report,label))}</p>
-    <img src="${esc(url)}" alt="Variantă pentru verificare" style="display:block;max-width:100%;max-height:55vh;margin:auto;object-fit:contain">
-    <div class="btns"><button type="button" class="btn" data-close>Închide</button></div></div>`);
+function addSheetCandidate(report,blob,info){
+  if(!report?.selection)return;
+  const options=report.candidates||=[];
+  if(options.length<REFERENCE_REDO_MAX)options.push({blob,...info});
+}
+function sheetSelectionState(c,selection){
+  if(!selection||charById(c.id)!==c||selection.portrait!==c.photo||
+    (selection.kind==='body'&&looksYoung(c))||
+    selection.base!==(selection.kind==='body'?c.photoFull:c.photo)||selection.rev!==bodyVer(c))return null;
+  const field=selection.kind==='body'?'bsheet':'sheet', slotField=selection.kind==='body'?'pose':'ang';
+  const current=c[field]?.k===selection.base?c[field]:null;
+  const entries=current?.v||[];
+  const index=entries.findIndex(row=>row[slotField]===selection.slot);
+  if(entries[index]?.k!==selection.oldKey)return null;
+  return {field,slotField,current,entries,index};
+}
+async function useSheetCandidate(c,selection,candidate){
+  if(sheetBusy||!sheetSelectionState(c,selection))throw new Error('Fișa s-a schimbat sau se procesează. Redeschide reperul.');
+  sheetBusy=c.id;
+  let key;
+  try{
+    key=await saveImg(candidate.blob);
+    const state=sheetSelectionState(c,selection);
+    if(!state)throw new Error('Fișa s-a schimbat. Redeschide reperul.');
+    const {field,slotField,current,entries,index}=state;
+    const previous=entries[index];
+    const row={k:key,[slotField]:selection.slot,bv:selection.rev,okU:Date.now()};
+    if(previous){const {previous:older,...replaced}=previous;row.previous=replaced;}
+    if(field==='sheet')Object.assign(row,{d:candidate.d??null,box:candidate.box??null});
+    else Object.assign(row,{bd:candidate.bd??null,sig:candidate.sig??null});
+    const entriesNext=entries.slice();
+    if(index<0)entriesNext.push(row);else entriesNext[index]=row;
+    const oldSheet=c[field],oldRefSet=c.refSet,oldDrop=c.sheetDrop;
+    c[field]={...current,k:selection.base,v:entriesNext,at:Date.now()};
+    if(field==='sheet'){
+      delete c.refSet;
+      if(sheetDropOf(c).has(selection.slot))c.sheetDrop={...oldDrop,a:oldDrop.a.filter(ang=>ang!==selection.slot)};
+    }
+    try{await saveChars();}
+    catch(error){c[field]=oldSheet;if(oldRefSet)c.refSet=oldRefSet;if(oldDrop)c.sheetDrop=oldDrop;throw error;}
+    key=null;
+    return true;
+  }finally{
+    if(key)await delImg(key).catch(()=>{});
+    sheetBusy=null;
+  }
+}
+async function undoSheetCandidate(c,selection){
+  const initial=sheetSelectionState(c,selection);
+  if(sheetBusy||!initial)throw new Error('Fișa s-a schimbat sau se procesează.');
+  sheetBusy=c.id;
+  try{
+    const key=initial.entries[initial.index]?.previous?.k;
+    if(!key||!await DB.get(key))throw new Error('Reperul anterior nu mai este disponibil.');
+    const state=sheetSelectionState(c,selection);
+    if(!state||state.entries[state.index]?.previous?.k!==key)throw new Error('Fișa s-a schimbat.');
+    const {field,current,entries,index}=state;
+    const {previous,...replaced}=entries[index];
+    const next=entries.slice();
+    next[index]={...previous,previous:replaced};
+    const oldRefSet=c.refSet;
+    c[field]={...current,v:next,at:Date.now()};
+    if(field==='sheet')delete c.refSet;
+    try{await saveChars();}
+    catch(error){c[field]=current;if(oldRefSet)c.refSet=oldRefSet;throw error;}
+  }finally{sheetBusy=null;}
+}
+function showRejectedSheetPreview(c,report,label,onSaved){
+  if(report.saved||!report.candidates?.length)return false;
+  const urls=report.candidates.map(candidate=>URL.createObjectURL(candidate.blob));
+  const panel=openSheet(`<h4>${esc(label)} · ${urls.length===1?'Varianta primită':'Variantele primite'}</h4><div class="pad">
+    <p>Nicio variantă nu a fost salvată automat. Poți alege una pentru reper.</p>
+    <label>Alege varianta <select id="sheetVariant">${urls.map((_,i)=>`<option value="${i}">Varianta ${i+1}</option>`).join('')}</select></label>
+    <img id="sheetVariantImage" alt="Variantă pentru verificare" style="display:block;max-width:100%;max-height:55vh;margin:auto;object-fit:contain">
+    <p id="sheetVariantInfo" role="status"></p>
+    <div class="btns"><button type="button" class="btn pri" id="sheetVariantUse">Înlocuiește reperul</button><button type="button" class="btn" data-close>Închide</button></div></div>`);
+  const picker=panel.querySelector('#sheetVariant'), photo=panel.querySelector('#sheetVariantImage');
+  const status=panel.querySelector('#sheetVariantInfo'), apply=panel.querySelector('#sheetVariantUse');
+  const display=()=>{
+    const i=Number(picker.value);
+    photo.src=urls[i];
+    status.textContent=report.candidates[i].reason;
+  };
+  picker.onchange=display;
+  display();
+  apply.onclick=async ()=>{
+    picker.disabled=apply.disabled=true;
+    try{
+      await useSheetCandidate(c,report.selection,report.candidates[Number(picker.value)]);
+      if(panel.isConnected)closeSheet();
+      onSaved();
+      toast('Reperul ales a fost salvat manual.',4500);
+    }catch(error){status.textContent=error.message||'Reperul nu a putut fi salvat.';picker.disabled=apply.disabled=false;}
+  };
   const observer=new MutationObserver(()=>{
     if(panel.isConnected)return;
     observer.disconnect();
-    URL.revokeObjectURL(url);
+    for(const url of urls)URL.revokeObjectURL(url);
   });
   observer.observe(document.body,{childList:true});
   return true;
@@ -3018,7 +3106,7 @@ async function sheetGen(c, force, onStep, o = {}){
   if(sheetBusy) return false;
   const all = Object.keys(SHEET_VIEWS), have = sheetOf(c);
   // 9.99: forțat = toată fișa; altfel doar unghiurile care lipsesc (fișele vechi primesc unghiurile noi); o.only = doar acelea
-  const want = o.only ? o.only.filter(a => SHEET_VIEWS[a]) : force ? all.slice() : all.filter(a => { const h = have.find(x => x.ang === a); return !h || !h.k2 || h.weak || (h.bv || 0) !== bodyVer(c); });   // 11.2: și cele făcute pentru alt corp; 11.4: și rezervele ⚠️   // 11.0: și varianta a doua
+  const want = o.only ? o.only.filter(a => SHEET_VIEWS[a]) : force ? all.slice() : all.filter(a => { const h = have.find(x => x.ang === a); return !h || (!h.k2 && !h.okU) || h.weak || (h.bv || 0) !== bodyVer(c); });   // 11.2: și cele făcute pentru alt corp; 11.4: și rezervele ⚠️   // 11.0: și varianta a doua
   if(!want.length) return false;
   prioSort(want, SHEET_PRIO);   // 11.1 (V6)
   const tried = (t) => t && t.k === c.photo && (t.set || '') === SHEET_SET() && (t.bv || 0) === bodyVer(c) && Date.now() - t.at < 7 * 864e5;   // 11.0: unghiurile noi se încearcă o dată, chiar dacă fișa veche s-a completat de curând
@@ -3088,21 +3176,28 @@ async function sheetGen(c, force, onStep, o = {}){
       }
       async function take(b, refined){
           addUsage(c.id, imgPrice(), 'img', null, 'fisa');
-          if(o.redo&&report&&!report.preview)report.preview=b;
           try{ if(b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
           gotAny = true; const fs = await faceDescs(b).catch(() => []);
+          const best = fs.map(f => ({f,d:fdist(f.d,ref)})).filter(x=>Number.isFinite(x.d)).sort((x,y)=>x.d-y.d)[0];
+          const d=best?Math.round(best.d*1000)/1000:null;
+          const box=best?{x:best.f.box.x/best.f.W,y:best.f.box.y/best.f.H,w:best.f.box.w/best.f.W,h:best.f.box.h/best.f.H}:null;
           if(slot){
             const actual=fs.length===1?viAtlasSlot(viPose(fs[0].lm)):null;
             if(!(slot==='side'?viRoleFamily(actual||'')==='side':actual===slot)){
               if(report)report.angleRejected=(report.angleRejected||0)+1;
+              const reason=actual?'Unghiul detectat diferă de cel cerut.':'Unghiul feței nu a putut fi confirmat.';
+              addSheetCandidate(report,b,{d,box,reason});
               return false;
             }
           }
-          const best = fs.length ? fs.map(f => ({f, d:fdist(f.d, ref)})).sort((x, y) => x.d - y.d)[0] : null;
-          if(best && best.d >= mxN && best.d < SHEET_WEAK && (!weakC || best.d < weakC.d)) weakC = {b, d:Math.round(best.d * 1000) / 1000, weak:true, box:{x:best.f.box.x / best.f.W, y:best.f.box.y / best.f.H, w:best.f.box.w / best.f.W, h:best.f.box.h / best.f.H}};   // 11.4: rezerva
+          const reason=!best?'Fața nu a putut fi comparată cu portretul.':best.d>=mxN
+            ?`Diferența față de portret depășește pragul (${d} față de ${mxN}).`
+            :'Fața a trecut verificarea automată.';
+          addSheetCandidate(report,b,{d,box,reason});
+          if(best && best.d >= mxN && best.d < SHEET_WEAK && (!weakC || best.d < weakC.d)) weakC = {b,d,weak:true,box};   // 11.4: rezerva
           if(!best){ if(!report && (ang === 'side' || ang === 'side2') && !cands.length){ const side = {b,d:null,box:null}; if(!o.redo || accept(side)){ cands.push(side); return true; } } return false; }
           if(!bestAny || best.d < bestAny.d) bestAny = {b, d:best.d};   // 11.9: cel mai apropiat de până acum (se rafinează)
-          if(best.d < mxN) cands.push({strict:best.d < mx, b, d:Math.round(best.d * 1000) / 1000, box:{x:best.f.box.x / best.f.W, y:best.f.box.y / best.f.H, w:best.f.box.w / best.f.W, h:best.f.box.h / best.f.H}, ...(refined ? {rf:true} : {})});
+          if(best.d < mxN) cands.push({strict:best.d < mx,b,d,box,...(refined?{rf:true}:{})});
           return false;
       }
       const strict=cands.filter(x=>x.strict||x.d==null);
@@ -3144,6 +3239,7 @@ async function sheetGen(c, force, onStep, o = {}){
 // 9.99 (5): un unghi care nu-ți place: îl scoți, se reface doar el (mai strict), și ține minte că l-ai respins
 async function sheetReject(c, ang, onStep, report){
   const v = sheetOf(c), x = v.find(y => y.ang === ang); if(!x && !sheetDropOf(c).has(ang)) return false;   // 12.2: și un unghi scos
+  if(report)report.selection={kind:'face',slot:ang,base:c.photo,portrait:c.photo,rev:bodyVer(c),oldKey:x?.k};
   const ok=await sheetGen(c,false,onStep,{only:[ang],redo:true,report,signal:new AbortController().signal});
   if(ok&&Array.isArray(c.sheetDrop?.a)){
     c.sheetDrop.a=c.sheetDrop.a.filter(a=>a!==ang);
@@ -3617,8 +3713,9 @@ async function bsheetGen(c, force, onStep, o = {}){
   if(report&&want.length>afford&&!report.reason)report.reason='Limitele de generare permit momentan doar o parte din fișă.';
   while(want.length && (report ? want.length : o.redo ? 1 : want.length*2+1)>afford)want.pop();
   if(!want.length) return false;   // nu consumă ultima parte din plafon
-  const k0 = c.photoFull; sheetBusy = c.id; keepAwake(true); if(!o.redo){ const pp = c.bsheetTry && c.bsheetTry.k === k0 && c.bsheetTry.p ? c.bsheetTry.p : {}; for(const x of want) pp[x] = Date.now(); c.bsheetTry = {k:k0, at:Date.now(), n:want.join(','), p:pp}; } await saveChars();
+  const k0 = c.photoFull; sheetBusy = c.id; keepAwake(true); if(!o.redo){ const pp = c.bsheetTry && c.bsheetTry.k === k0 && c.bsheetTry.p ? c.bsheetTry.p : {}; for(const x of want) pp[x] = Date.now(); c.bsheetTry = {k:k0, at:Date.now(), n:want.join(','), p:pp}; }
   try{
+    await saveChars();
     const base = await DB.get(k0);
     if(!base){if(report)report.reason='Fotografia de corp nu poate fi citită.';return false;}
     const crs = closeOf(c);
@@ -3646,11 +3743,14 @@ async function bsheetGen(c, force, onStep, o = {}){
         gotAny ||= bs.length>0;
         for(let b of bs){
           addUsage(c.id, imgPrice(), 'img', null, 'fisa');
-          if(o.redo&&report&&!report.preview)report.preview=b;
           try{ if(b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
           const [{d:fd}, sig] = await Promise.all([localFace(b,c).catch(() => ({d:null})), noBody ? null : measuredBody(b).catch(() => null)]);
           const bd = sig && ref ? bodyDist2(sig, ref) : null;
           const faceOk = fd == null ? noFace : fd < .55, bodyOk = noBody || !ref ? true : bd != null && bd <= tol;
+          const reasons=[];
+          if(!faceOk)reasons.push(fd==null?'Fața nu a putut fi comparată.':'Fața depășește pragul de diferență față de portret.');
+          if(!bodyOk)reasons.push(bd==null?'Silueta nu a putut fi comparată.':`Diferența de proporții depășește pragul (${bd.toFixed(3)} față de ${tol}).`);
+          addSheetCandidate(report,b,{bd:Number.isFinite(bd)?Math.round(bd*1000)/1000:null,sig,reason:reasons.join(' ')||'Fotografia a trecut verificările automate.'});
           if(faceOk && !noBody && (!weak || (bd ?? 9) < (weak.bd ?? 9))) weak = {pose, b, bd:bd == null ? null : Math.round(bd * 1000) / 1000, sig, sc:9, weak:true};   // 11.2: ultima rezervă
           if(faceOk && !noBody && bd != null && bd <= BODY_SHEET_LOOSE && (!loose || bd < loose.bd)) loose = {pose, b, bd:Math.round(bd * 1000) / 1000, sig, sc:bd};   // 10.9: rezerva, dacă poziția lipsește cu totul
           if(!faceOk || !bodyOk) continue;
@@ -9545,7 +9645,7 @@ function drawSheet(c, box){
     </details></div>`);
   { const ar = box.querySelector('#pfAgeRe'); if(ar) ar.onclick = async () => { ar.disabled = true; ar.innerHTML = '<span class="spin"></span> Măsor…'; delete c.ageLook; try{ await identityOf(c); }catch(e){} await ageLook(c).catch(() => {}); const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } toast(looksYoung(c) ? '🔒 Tot nu pare clar adult(ă) după poze.' : '✅ Pare clar adult(ă): funcțiile de corp sunt pornite.', 3500); }; }   // 11.8
   { const dr = box.querySelector('#pfDropRe'); if(dr) dr.onclick = async () => { const a = [...sheetDropOf(c)]; delete c.sheetDrop; if(c.sheetWeakTry) for(const x of a) delete c.sheetWeakTry.a[x]; await saveChars(); dr.disabled = true; dr.innerHTML = '<span class="spin"></span>'; await sheetGen(c, false, null, {only:a, redo:true}).catch(() => false); const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } }; }   // 12.2
-  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, făcute o dată din poza de profil și verificate în telefon (intră doar cele aproape identice). La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a încerca o variantă nouă a acelui reper.' : 'Se face singură după prima poză din chat (~7–15 imagini, o dată).'}</small>
+  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, făcute o dată din poza de profil și verificate în telefon. Variantele respinse la o refacere individuală pot fi aprobate manual. La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a încerca o variantă nouă a acelui reper.' : 'Se face singură după prima poză din chat (~7–15 imagini, o dată).'}</small>
     ${v.length ? `<div class="shgrid">${v.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${sheetOn(c) ? `<button type="button" class="shx" data-shx="${esc(x.ang)}" aria-label="Nu seamănă: refă unghiul">✕</button>` : ''}${x.weak && sheetOn(c) ? `<button type="button" class="shok" data-sok="${esc(x.ang)}" aria-label="E bună: folosește-l">✓</button>` : ''}<figcaption>${esc(SHEET_RO[x.ang] || x.ang)}<br>${x.weak ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.d != null ? '👤 ' + idPct(x.d) + '%' : '—'}</figcaption></figure>`).join('')}</div>` : ''}
     ${bv.length ? `<small style="margin-top:6px">🧍 Fișa de corp (din poza întreagă, verificată prin măsurare; se alege după poziția din scenă):</small><div class="shgrid">${bv.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${sheetOn(c) ? `<button type="button" class="shx" data-bsx="${esc(x.pose)}" aria-label="Nu seamănă: refă poziția">✕</button>` : ''}${x.weak && sheetOn(c) ? `<button type="button" class="shok" data-bok="${esc(x.pose)}" aria-label="E bună: folosește-o">✓</button>` : ''}<figcaption>${esc(BSHEET_RO[x.pose] || x.pose)}<br>${x.weak ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.bd != null && !BSHEET_NOBODY.has(x.pose) ? '🧍 ' + bodyPct(x.bd) + '%' : BSHEET_NOBODY.has(x.pose) ? 'Unghi fără scor de siluetă' : 'Siluetă nemăsurată'}</figcaption></figure>`).join('')}</div>` : c.photoFull && S.idSheet !== 'off' ? '<small style="margin-top:6px">🧍 Fișa de corp (¾, profil, așezată) se face singură după fișa feței.</small>' : ''}
     ${v.some(x => x.weak) || bv.some(x => x.weak) ? `<small style="margin-top:6px">⚠️ = măsurat ca mai puțin asemănător${fdModeNow() === 'a' ? ' (judecător: ArcFace)' : ''}. La față nu se folosește; la corp se folosește oricum (silueta se compară greu între poziții diferite). ✓ = e bun, folosește-l; ✕ = refă-l.</small>` : ''}
@@ -9581,25 +9681,42 @@ function drawSheet(c, box){
     if(!x) return; delete x.weak; x.okU = Date.now(); if(fa) delete c.refSet; await saveChars();
     toast(fa ? `✓ „${SHEET_RO[fa] || fa}” se folosește la poze.` : `✓ Poziția „${BSHEET_RO[po] || po}” se folosește la poze.`, 2500);
     el.remove(); const kk = $('#pfKit'); if(kk) kk.remove(); drawSheet(c, box); });
-  // 9.99 (5): ✕ pe un unghi: se reface doar el
-  el.querySelectorAll('[data-shx]').forEach(bt => bt.onclick = async e => {
+  const redraw=()=>{
+    if(!box.isConnected)return;
+    box.querySelector('#pfSheet')?.remove();
+    box.querySelector('#pfKit')?.remove();
+    drawSheet(c,box);
+  };
+  const rows=new Map([...v,...bv].filter(row=>row.previous?.k).map(row=>[row.k,row]));
+  for(const image of el.querySelectorAll('.shgrid img')){
+    const row=rows.get(image.dataset.sk);
+    if(!row)continue;
+    const selection={kind:row.pose?'body':'face',slot:row.pose||row.ang,base:row.pose?c.photoFull:c.photo,portrait:c.photo,rev:bodyVer(c),oldKey:row.k};
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='btn sm';
+    button.textContent='Revino la reperul anterior';
+    image.closest('figure').querySelector('figcaption').append(document.createElement('br'),button);
+    button.onclick=async e=>{
+      e.stopPropagation();
+      button.disabled=true;
+      try{await undoSheetCandidate(c,selection);redraw();toast('Reperul anterior a fost restaurat.',3500);}
+      catch(error){button.disabled=false;toast(error.message||'Reperul anterior nu a putut fi restaurat.',5000);}
+    };
+  }
+  el.querySelectorAll('[data-shx],[data-bsx]').forEach(bt => bt.onclick = async e => {
     e.stopPropagation(); if(sheetBusy){ toast('Fișa se face deja, așteaptă puțin.'); return; }
-    const ang = bt.dataset.shx; bt.disabled = true; bt.innerHTML = '<span class="spin"></span>';
-    toast(`🧩 Refac „${SHEET_RO[ang] || ang}”: încerc întâi o variantă, cel mult trei în total.`, 3000);
+    const angle=bt.dataset.shx,slot=angle||bt.dataset.bsx;
+    const label=(angle?SHEET_RO[slot]:BSHEET_RO[slot])||slot;
+    const regenerate=angle?sheetReject:bsheetReject;
+    bt.disabled=true;bt.innerHTML='<span class="spin"></span>';
+    toast(`Refac „${label}”. Încerc întâi o variantă, cel mult trei în total.`,3000);
     const report={received:0,saved:0};
-    try{await sheetReject(c,ang,()=>drawProfileReferenceStatus(c),report);}catch(error){report.reason=error.message;}
-    if(!el.isConnected||!showRejectedSheetPreview(report,SHEET_RO[ang]||ang))toast(sheetRefreshMessage(report,SHEET_RO[ang]||ang),6500);
-    if(el.isConnected){el.remove();const kk=$('#pfKit');if(kk)kk.remove();drawSheet(c,box);}
-  });
-  // 11.2: ✕ pe o poziție de corp: se reface doar ea; cea veche rămâne dacă nu iese una nouă
-  el.querySelectorAll('[data-bsx]').forEach(bt => bt.onclick = async e => {
-    e.stopPropagation(); if(sheetBusy){ toast('Fișa se face deja, așteaptă puțin.'); return; }
-    const pose = bt.dataset.bsx; bt.disabled = true; bt.innerHTML = '<span class="spin"></span>';
-    toast(`🧍 Refac „${BSHEET_RO[pose] || pose}”: încerc întâi o variantă, cel mult trei în total.`, 3000);
-    const report={received:0,saved:0};
-    try{await bsheetReject(c,pose,()=>drawProfileReferenceStatus(c),report);}catch(error){report.reason=error.message;}
-    if(!el.isConnected||!showRejectedSheetPreview(report,BSHEET_RO[pose]||pose))toast(sheetRefreshMessage(report,BSHEET_RO[pose]||pose),6500);
-    if(el.isConnected){el.remove();const kk=$('#pfKit');if(kk)kk.remove();drawSheet(c,box);}
+    try{await regenerate(c,slot,()=>drawProfileReferenceStatus(c),report);}catch(error){report.reason=error.message;}
+    bt.disabled=false;bt.textContent='✕';
+    if(el.isConnected&&showRejectedSheetPreview(c,report,label,redraw))return;
+    toast(sheetRefreshMessage(report,label),6500);
+    if(el.isConnected)redraw();
   });
   // 11.2 (4): reperele după corpul de acum
   const ab = el.querySelector('#pfBodyRev'); if(ab) ab.onclick = () => {
