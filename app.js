@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.4.3';
+const APP_VER = '17.5.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1462,7 +1462,7 @@ function ageEstimateInfo(sig,ref,c){
 // 16.0.7.3: explicit profile age overrides inferred age prose, without changing stored identity.
 function canonicalAgeText(c,text){
   const a=canonicalPhotoAge(c); if(a==null)return String(text||'');
-  return String(text||'').replace(/\b(?:in (?:her|his|their) (?:early |mid[- ]?|late )?\d{2}s|(?:early |mid[- ]?|late )?\d{2}s[- ]aged)\b/gi,`aged ${a}`).replace(/\b\d{1,3}[- ](?:years?[- ]old|year[- ]old)\b/gi,`${a} years old`);
+  return String(text||'').replace(/\b(?:adult woman|adult man|woman|man|person)\s+(?:around|about|approximately|aged)\s+\d{1,3}\b/gi, m=>m.replace(/(?:around|about|approximately|aged)\s+\d{1,3}/i,`aged ${a}`)).replace(/\b(?:in (?:her|his|their) (?:early |mid[- ]?|late )?\d{2}s|(?:early |mid[- ]?|late )?\d{2}s[- ]aged)\b/gi,`aged ${a}`).replace(/\b\d{1,3}[- ](?:years?[- ]old|year[- ]old)\b/gi,`${a} years old`);
 }
 // 16.0.7.4: resolve ordinary scene conflicts before assembling identity instructions.
 function photoRequestDetails(asked=[]){
@@ -1518,13 +1518,18 @@ async function visual1743OriginalHead(full){
     return await new Promise(resolve=>cv.toBlob(resolve,'image/jpeg',.98))||full;
   }finally{URL.revokeObjectURL(u);}
 }
-async function visual161Generate(c,intent,signal,opt){
-  if(!rwReady()||S.rw!=='on')throw new Error('Motor 16.1: configurează Runware înainte de generare.');
-  if(photoCreditBlocked&&S.imgCheck!=='off')throw new Error('Evaluatorul nu are credit; generarea a fost oprită.');
+// Shared reference resolver for the direct photo pipeline; no writes to character data.
+async function visual175References(c,intent){
   const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 16.1: lipsește portretul original.');
   const face=await visual1743OriginalHead(full), refs=[face], labels=['canonical face; primary identity reference'];
   if(intent.angle!=='front'){const a=await viPortraitAngle(c,intent.rules.join('. ')).catch(()=>null);if(a){refs.unshift(a.img);labels.unshift('approved directional face; primary geometry at requested angle');}}
   if(visual174NeedsBody(intent)){const b=await visual174Body(c).catch(()=>null);if(b){refs.push(b);labels.push('canonical body proportions only; ignore clothing, pose and background');}}
+  return {refs,labels};
+}
+async function visual161Generate(c,intent,signal,opt){
+  if(!rwReady()||S.rw!=='on')throw new Error('Motor 16.1: configurează Runware înainte de generare.');
+  if(photoCreditBlocked&&S.imgCheck!=='off')throw new Error('Evaluatorul nu are credit; generarea a fost oprită.');
+  const {refs,labels}=await visual175References(c,intent);
   const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)), model=S.wkChat||'ancorat';
   if(rwCapLeft()<rwPer())throw new Error('Plafon Runware insuficient.');
   const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:1024,px2:768,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
@@ -2760,7 +2765,7 @@ async function sheetTidy(c){   // unghiurile care nu mai sunt în fișă (profil
 const SHEET_MAX = .42, SHEET_GOOD = .32, SHEET_TRIES = 4, SHEET_WEAK = .75;   // 11.4: rezerva ⚠️ (nefolosită), ca unghiul să nu lipsească   // 10.9: o încercare în plus (se oprește oricum la prima destul de bună)
 const sheetMaxOf = (c, ang) => (ang === 'side' || ang === 'side2' ? .52 : ang === 'down' || ang === 'low' || ang === 'laugh' ? .46 : 0) ||   // 11.4: și râsul (gura deschisă, ochii mijiți)
   Math.max(.3, SHEET_MAX - .04 * Math.min(3, ((c && c.sheetRej) || {})[ang] || 0));   // 10.9: din profil, fața e departe de cea din față prin natura ei (lipsea mereu)   // (5) unghiul respins de tine: mai strict
-const sheetOn = c => S.idSheet !== 'off' && S.imgProv === 'worker' && !!S.wkBase && !!c && !!c.photo && (c.stil || 'photo') === 'photo';
+const sheetOn = c => S.idSheet !== 'off' && ((S.rw === 'on' && rwDirect()) || (S.imgProv === 'worker' && !!S.wkBase)) && !!c && !!c.photo && (c.stil || 'photo') === 'photo';
 const sheetOf = c => c && c.sheet && c.sheet.k === c.photo ? (c.sheet.v || []).filter(x => SHEET_VIEWS[x.ang]) : [];   // 12.2: doar unghiurile de acum
 let sheetBusy = null;
 function refreshExistingReference(force, options, reference, version){
@@ -5947,6 +5952,11 @@ async function genImage(prompt, ref, signal, ref2, opt = {}){
     pstage(signal, live && live.stage && live.stage.p >= 95 ? '🔁 Nu-i place, mai face una' : '📸 Face poza', 92);
   }
   const prov = opt.prov || S.imgProv; lastImgProv = prov;
+  // Direct Runware is authoritative; never silently fall back to Worker.
+  if(S.rw === 'on' && rwDirect() && !opt.cf){
+    if(rwCapLeft() < rwPer()) throw Object.assign(new Error('Plafon Runware insuficient.'), {cap:true});
+    return rwImage(prompt, ref, ref2, opt, signal, opt.model || S.wkModel || 'ancorat');
+  }
   if(prov === 'worker'){
     const model = opt.model || S.wkModel || 'eco';
     // 9.18: „Fidel · 9B” prin Runware (același model, aceleași repere, același prompt); la eroare sau plafon, cade pe Cloudflare
@@ -6039,7 +6049,7 @@ const rwPaused = () => rwFails >= 3 && Date.now() - rwFailT < 10 * 60e3;   // 3 
    cu FLUX.2 klein 9B, iar Cloudflare Workers AI (neuronii) nu mai e folosit deloc, în afară de rezerva aleasă de tine
    (S.cfFallback = 'free': doar cât intră în cei 10.000 de neuroni gratuiți de azi). Worker-ul rămâne doar intermediar (cheile, notificările). */
 const allRw = () => S.imgRoute === 'rw' && S.rw === 'on' && S.imgProv === 'worker';
-const rwFor = model => S.rw === 'on' && S.imgProv === 'worker' && (model === 'ancorat' || S.imgRoute === 'rw') && rwReady() && (S.imgRoute === 'rw' || !rwPaused()) && rwCapLeft() >= rwPer();
+const rwFor = model => S.rw === 'on' && (rwDirect() || (S.imgProv === 'worker' && (model === 'ancorat' || S.imgRoute === 'rw'))) && rwReady() && (rwDirect() || S.imgRoute === 'rw' || !rwPaused()) && rwCapLeft() >= rwPer();
 // rezerva pe Cloudflare, doar în cota gratuită de azi (cu cât rămâne după estimarea poziei)
 async function cfFreeOk(model, size){
   if(S.cfFallback !== 'free' || !S.wkBase) return false;
@@ -9051,7 +9061,7 @@ function togetherFraming(shot){
 /* 🖼️ 8.5: poze de referință în plus (alte unghiuri ale aceleiași persoane), cel mult 2 */
 async function drawRefs(c, box){
   const refs = c.refs || [];
-  box.insertAdjacentHTML('beforeend', `<div class="refbox"><b>🧩 Poze de referință în plus</b><small>1–2 poze în plus, din alte unghiuri (profil, zâmbind, altă lumină). Ajută pozele din chat să păstreze fața. Doar cu Worker v6. Aici apar și pozele din chat pe care le faci tu repere („📌 Reper” pe o poză foarte reușită).</small>
+  box.insertAdjacentHTML('beforeend', `<div class="refbox"><b>🧩 Poze de referință în plus</b><small>1–2 poze în plus, din alte unghiuri (profil, zâmbind, altă lumină). Ajută pozele din chat să păstreze fața. Disponibile pentru Runware și Worker compatibil. Aici apar și pozele din chat pe care le faci tu repere („📌 Reper” pe o poză foarte reușită).</small>
     <div class="refgrid">${refs.map((k, i) => `<figure><img data-k="${esc(k)}" alt=""><button data-rfx="${i}" aria-label="Scoate">✕</button></figure>`).join('')}${refs.length < 2 ? '<button class="refadd" id="pfRefAdd">＋</button>' : ''}</div>
     <input type="file" id="pfRefFile" accept="image/*" hidden></div>`);
   hydrate(box);
