@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.4';
+const APP_VER = '17.7.5';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1530,6 +1530,28 @@ function visual177Slots(intent){
   if(direction===left||direction===right)return [direction,family];
   return [family,left,right];
 }
+async function matchingManualFace(c,full,slots,bodyKey){
+  if(c.refsAuto || !c.refs?.length)return null;
+  const excluded=new Set([c.photo,c.photoFull,bodyKey,...(c.visualIdentity?.refs||[]).map(r=>r.key)]);
+  const keys=[...new Set(c.refs)].filter(key=>key&&!excluded.has(key)&&!refOut(c,key));
+  if(!keys.length)return null;
+  const canonical=await faceDescs(full);
+  if(canonical.length!==1)return null;
+  let best=null;
+  for(const key of keys){
+    const blob=await DB.get(key).catch(()=>null);
+    if(!blob)continue;
+    const faces=await faceDescs(blob).catch(()=>[]);
+    if(faces.length!==1)continue;
+    const face=faces[0], slot=viAtlasSlot(viPose(face.lm));
+    if(!slot || !slots.includes(slot) || face.box.w<60 || !(face.W>0 && face.H>0))continue;
+    const distance=fdist(canonical[0].d,face.d);
+    if(!Number.isFinite(distance)||distance>Math.min(GOOD_REF,idMax(c))||(best&&distance>=best.distance))continue;
+    const box={x:face.box.x/face.W,y:face.box.y/face.H,w:face.box.w/face.W,h:face.box.h/face.H};
+    best={blob,box,distance};
+  }
+  return best?visual1743OriginalHead(best.blob,best.box):null;
+}
 async function visual175References(c,intent){
   const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 17.7: lipsește portretul original.');
   const head=(blob,key)=>visual1743OriginalHead(blob,c.refBoxes?.[key]).catch(()=>blob);
@@ -1554,6 +1576,13 @@ async function visual175References(c,intent){
     refs.push(await head(b,r.key));
     labels.push('approved supplemental face; use facial geometry only and follow the requested head direction');
     break;
+  }
+  if(refs.length===1 && c.refs?.length && !c.refsAuto){
+    const manual=await matchingManualFace(c,full,slots,bodyKey).catch(()=>null);
+    if(manual){
+      refs.push(manual);
+      labels.push('supplemental face from a manually selected profile photo at the requested angle; use image 1 for identity');
+    }
   }
   if(bodyRef){refs.push(bodyRef);labels.push('full-person reference for visible natural build and proportions only; use image 1 for facial identity');}
   return {refs,labels,bodyKey};
