@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.6.0';
+const APP_VER = '17.7.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1520,20 +1520,29 @@ async function visual1743OriginalHead(full){
   }finally{URL.revokeObjectURL(u);}
 }
 // Shared reference resolver for the direct photo pipeline; no writes to character data.
+function visual177Slots(intent){
+  const target=viTargetSlot([...(intent.rules||[]),intent.raw||''].join('. '));
+  return target==='front'?['front']:target==='three'?['threeLeft','threeRight']:target==='side'?['sideLeft','sideRight']:[target];
+}
 async function visual175References(c,intent){
-  const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 16.1: lipsește portretul original.');
+  const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 17.7: lipsește portretul original.');
   const face=await visual1743OriginalHead(full), refs=[face], labels=['canonical face; primary identity reference'];
-  if(intent.angle!=='front'){const a=await viPortraitAngle(c,intent.rules.join('. ')).catch(()=>null);if(a){refs.unshift(a.img);labels.unshift('approved directional face; primary geometry at requested angle');}}
-  if(visual174NeedsBody(intent)){const b=await visual174Body(c).catch(()=>null);if(b){refs.push(b);labels.push('canonical body proportions only; ignore clothing, pose and background');}}
+  const slots=visual177Slots(intent);
+  const approved=(c.visualIdentity?.refs||[]).filter(r=>r.approved&&r.key&&r.key!==c.photo&&slots.includes(r.role));
+  for(const r of approved){const b=await DB.get(r.key).catch(()=>null);if(!b)continue;refs.push(await visual1743OriginalHead(b));labels.push('approved facial geometry at requested orientation; same character');break;}
+  if(visual174NeedsBody(intent)&&!looksYoung(c)){
+    const body=await viBodyFallback(c);if(body){const crop=await personCrop(body.b,body.k,true).catch(()=>null);refs.push(crop||body.b);labels.push('original full-person reference; preserve visible natural body proportions; ignore clothing and background');}
+  }
   return {refs,labels};
 }
 async function visual161Generate(c,intent,signal,opt){
   if(!rwReady()||S.rw!=='on')throw new Error('Motor 16.1: configurează Runware înainte de generare.');
   if(photoCreditBlocked&&S.imgCheck!=='off')throw new Error('Evaluatorul nu are credit; generarea a fost oprită.');
   const {refs,labels}=await visual175References(c,intent);
-  const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (c.visualIdentity?.permanent ? '. Permanent character design: '+canonicalAgeText(c,c.visualIdentity.permanent).slice(0,1200) : ''), model=S.wkChat||'ancorat';
+  const permanent=canonicalAgeText(c,c.visualIdentity?.permanent||'').slice(0,1200);
+  const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (permanent ? '. Permanent character design: '+permanent : '') + '. All reference images depict one character. Preserve the canonical identity; do not average different appearances. Match the requested framing with margin around the visible subject.', model=S.wkChat||'ancorat';
   if(rwCapLeft()<rwPer())throw new Error('Plafon Runware insuficient.');
-  const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:1024,px2:768,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
+  const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:1024,px2:1024,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
   return {blob,prompt,engine:'visual161',refs:labels.join(' + '),bounded:true};
 }
 
@@ -5767,7 +5776,7 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
     if(hardBody) throw failure('Poza a rămas nepublicată: diferență clară la măsurarea proporțiilor față de reperul de corp.');
     const quality = ordinary ? ordinaryQualityReview(checked,shot) : '';
     if(ordinary && !checked) throw failure('Poza a rămas nepublicată: evaluatorul vizual nu a putut verifica fotografia. Verifică manual fotografia.');
-    if(opt.visual161 && checked?.face != null && checked.face < 7) throw failure('Poza a rămas nepublicată: fidelitate facială vizuală insuficientă.');
+    if(opt.visual161 && !(checked?.face >= 7)) throw failure('Poza a rămas nepublicată: fidelitate facială vizuală insuficientă.');
     if(opt.visual161 && bodyVisible && !(checked?.body >= 7)) throw failure('Poza a rămas nepublicată: proporțiile vizibile nu sunt confirmate de evaluator.');
     if(opt.visual161 && checked?.missing?.length) throw failure('Poza a rămas nepublicată: detalii solicitate lipsă — '+checked.missing.join('; '));
     if(quality) throw failure('Poza a rămas nepublicată: '+quality+'. Verifică manual fotografia.');
