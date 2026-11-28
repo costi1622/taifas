@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.8.0';
+const APP_VER = '17.7.2';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1511,8 +1511,8 @@ function visual1743Crop(W,H,box){
   const side=Math.min(W,H,Math.max(box.w*W,box.h*H)*1.45);
   return {side,x:Math.max(0,Math.min(W-side,(box.x+box.w/2)*W-side/2)),y:Math.max(0,Math.min(H-side,(box.y+box.h/2)*H-side/2)),out:Math.max(1,Math.min(1024,Math.round(side)))};
 }
-async function visual1743OriginalHead(full){
-  const box=await viLocalBox(full); if(!box)return full;
+async function visual1743OriginalHead(full,savedBox){
+  const box=savedBox||await viLocalBox(full); if(!box)return full;
   const u=URL.createObjectURL(full);
   try{const im=await loadImgEl(u),r=visual1743Crop(im.naturalWidth,im.naturalHeight,box),cv=document.createElement('canvas');cv.width=cv.height=r.out;
     cv.getContext('2d').drawImage(im,r.x,r.y,r.side,r.side,0,0,r.out,r.out);
@@ -1521,32 +1521,52 @@ async function visual1743OriginalHead(full){
 }
 // Shared reference resolver for the direct photo pipeline; no writes to character data.
 function visual177Slots(intent){
-  const target=viTargetSlot([...(intent.rules||[]),intent.raw||''].join('. '));
-  return target==='front'?['front']:target==='three'?['threeLeft','threeRight']:target==='side'?['sideLeft','sideRight']:[target];
+  if(intent.angle==='front')return ['front'];
+  const target=viTargetSlot(intent.raw);
+  const family=intent.angle||viRoleFamily(target);
+  if(family==='front')return ['front'];
+  const left=family+'Left', right=family+'Right';
+  const direction=intent.dir==='left'?left:intent.dir==='right'?right:target;
+  if(direction===left||direction===right)return [direction,family];
+  return [family,left,right];
 }
 async function visual175References(c,intent){
-  const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 17.8: lipsește portretul original.');
-  const face=await visual1743OriginalHead(full);
+  const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 17.7: lipsește portretul original.');
+  const head=(blob,key)=>visual1743OriginalHead(blob,c.refBoxes?.[key]).catch(()=>blob);
+  const face=await head(full,c.photo), refs=[face], labels=['canonical face; primary identity reference'];
+  let bodyKey=null, bodyRef=null;
   if(visual174NeedsBody(intent)&&!looksYoung(c)){
-    const body=await viBodyFallback(c);
-    if(body)return {refs:[body.b,face],labels:['original uncropped full-person reference; primary body geometry and silhouette','canonical face; facial identity only']};
+    const primary=chatBodyKey(c);
+    for(const key of new Set([primary,...viBodyKeys(c)])){
+      if(!key || (key===c.photo && primary!==c.photo))continue;
+      const blob=key===c.photo?full:await DB.get(key).catch(()=>null);
+      if(!blob)continue;
+      bodyKey=key;
+      bodyRef=await personCrop(blob,key,true).catch(()=>null)||blob;
+      break;
+    }
   }
-  const refs=[face],labels=['canonical face; primary identity reference'];
   const slots=visual177Slots(intent);
-  for(const r of (c.visualIdentity?.refs||[]).filter(r=>r.approved&&r.key&&r.key!==c.photo&&slots.includes(r.role))){
-    const b=await DB.get(r.key).catch(()=>null);if(!b)continue;refs.push(await visual1743OriginalHead(b));labels.push('approved facial geometry at requested orientation; same character');break;
+  const approved=(c.visualIdentity?.refs||[]).filter(r=>r.approved&&r.key&&r.key!==c.photo&&r.key!==bodyKey&&slots.includes(r.role));
+  approved.sort((a,b)=>Number(b.role===slots[0])-Number(a.role===slots[0]));
+  for(const r of approved){
+    const b=await DB.get(r.key).catch(()=>null);if(!b)continue;
+    refs.push(await head(b,r.key));
+    labels.push('approved supplemental face; use facial geometry only and follow the requested head direction');
+    break;
   }
-  return {refs,labels};
+  if(bodyRef){refs.push(bodyRef);labels.push('full-person reference for visible natural build and proportions only; use image 1 for facial identity');}
+  return {refs,labels,bodyKey};
 }
 async function visual161Generate(c,intent,signal,opt){
   if(!rwReady()||S.rw!=='on')throw new Error('Motor 16.1: configurează Runware înainte de generare.');
   if(photoCreditBlocked&&S.imgCheck!=='off')throw new Error('Evaluatorul nu are credit; generarea a fost oprită.');
-  const {refs,labels}=await visual175References(c,intent);
+  const {refs,labels,bodyKey}=await visual175References(c,intent);
   const permanent=canonicalAgeText(c,c.visualIdentity?.permanent||'').slice(0,1200);
   const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (permanent ? '. Permanent character design: '+permanent : '') + '. All reference images depict one character. Preserve the canonical identity; do not average different appearances. Match the requested framing with margin around the visible subject.', model=S.wkChat||'ancorat';
   if(rwCapLeft()<rwPer())throw new Error('Plafon Runware insuficient.');
-  const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:visual174NeedsBody(intent)?1536:1024,px2:1024,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
-  return {blob,prompt,engine:'visual161',refs:labels.join(' + '),bounded:true};
+  const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:1024,px2:1024,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
+  return {blob,prompt,engine:'visual161',refs:labels.join(' + '),bounded:true,bodyKey};
 }
 
 function photoRequestLock(text){
@@ -3500,10 +3520,11 @@ async function refBodySigs(c){
 }
 // cea mai apropiată referință cu același fel de poză (în picioare / așezată, din față / întoarsă)
 async function photoBodySigs(c, opt = {}){
-  if(!opt.usePortraitBody) return refBodySigs(c);
-  const key = c.photo, blob = key ? await DB.get(key).catch(() => null) : null;
+  if(!Object.hasOwn(opt,'bodyKey')&&!opt.usePortraitBody) return refBodySigs(c);
+  const key=Object.hasOwn(opt,'bodyKey')?opt.bodyKey:c.photo;
+  const blob = key ? await DB.get(key).catch(() => null) : null;
   const sig = blob ? await measuredBody(blob) : null;
-  return sig && c.photo === key ? [{pose:'full',sig}] : [];
+  return sig && (Object.hasOwn(opt,'bodyKey')||c.photo===key) ? [{pose:'full',sig}] : [];
 }
 async function bodyMatch(c, sig, refs, comparableOnly = false){
   refs = refs || await refBodySigs(c); if(!sig || !refs.length) return null;
@@ -5534,8 +5555,10 @@ async function checkPhotoOnce(c, blob, shot, signal, together, asked, opt = {}){
   pstage(signal, '🔍 Se uită dacă a ieșit bine', 97);
   if(!c.photo) throw new Error('Lipsește portretul de referință.');
   if(!aiReady()) throw new Error('API vizual Anthropic indisponibil.');
-  const [full, body] = await Promise.all([DB.get(c.photo), c.photoFull && !together && !opt.usePortraitBody && framingOf(shot).k!=='close' ? DB.get(c.photoFull).catch(() => null) : null]);
-  const fb = !together && opt.usePortraitBody && framingOf(shot).k!=='close' ? full : body;
+  const bodyKey=Object.hasOwn(opt,'bodyKey')?opt.bodyKey:opt.usePortraitBody?c.photo:c.photoFull;
+  const hasBody=!together&&bodyKey&&framingOf(shot).k!=='close';
+  const [full,body]=await Promise.all([DB.get(c.photo),hasBody&&bodyKey!==c.photo?DB.get(bodyKey).catch(()=>null):null]);
+  const fb=hasBody&&bodyKey===c.photo?full:body;
   if(!full) throw new Error('Portretul nu poate fi citit.');
   const angle = !together && !opt.partner && framingOf(shot).k === 'close' ? await viPortraitAngle(c,shot).catch(()=>null) : null;
   const angleBlob = angle?.img instanceof Blob ? angle.img : null;
@@ -5734,14 +5757,15 @@ function reviewPublicationDecision(d,previous,reason,opt,shot){
 async function verifyStudioPhoto(c, blob, shot, signal, opt){
   const diagnostic = {runware:typeof rwImageMeta !== 'undefined' ? rwImageMeta.get(blob) : null,visualStatus:S.imgCheck === 'off' ? 'dezactivat' : 'neapelat'};
   const failure = message => Object.assign(new Error(message), {photoKind:'local',photoDiagnostic:diagnostic, reviewBlob:blob});
-  const bodyVisible = !opt.together && !!(opt.usePortraitBody ? c.photo : c.photoFull) && framingOf(shot).k !== 'close';
+  const bodyKey=Object.hasOwn(opt,'bodyKey')?opt.bodyKey:opt.usePortraitBody?c.photo:c.photoFull;
+  const bodyVisible = !opt.together && !!bodyKey && framingOf(shot).k !== 'close';
   const [faceResult, body] = await Promise.all([
     localFace(blob,c),
     bodyVisible ? Promise.all([photoBodySigs(c,opt), measuredBody(blob)]).then(([refs,sig]) => bodyMatch(c,sig,refs,true)).catch(() => null) : null
   ]);
   const face = faceResult.d;
   const faceLimit = idMax(c);
-  Object.assign(diagnostic,{face,faceLimit,pose:faceResult.pose,poseRefs:faceResult.poseRefs,poseAudit:faceResult.poseAudit,faceVia:faceResult.via,faceReason:faceResult.reason||null,body,bodyLimit:bodyVisible && body != null ? bodyGate(c) : null,reference:!bodyVisible ? 'fără comparație corp' : opt.usePortraitBody ? 'portret' : 'poza întreagă / fișa de corp',spontaneous:!!opt.spontaneous});
+  Object.assign(diagnostic,{face,faceLimit,pose:faceResult.pose,poseRefs:faceResult.poseRefs,poseAudit:faceResult.poseAudit,faceVia:faceResult.via,faceReason:faceResult.reason||null,body,bodyLimit:bodyVisible && body != null ? bodyGate(c) : null,reference:!bodyVisible ? 'fără comparație corp' : bodyKey===c.photo ? 'portret' : 'poza întreagă / fișa de corp',spontaneous:!!opt.spontaneous});
   const faceMismatch = face != null && face > faceLimit;
   const borderlineFace = faceMismatch && opt.sceneWardrobe && (viSceneRole(shot) !== 'front' || face - faceLimit <= .10);
   const hardFace = faceMismatch && (!borderlineFace || S.imgCheck === 'off');
@@ -5846,7 +5870,8 @@ async function boundedScene(c, shot, signal, opt){
 }
 function spontaneous171Intent(shot){
   const raw=String(shot||'').trim();
-  return {raw,shot:raw,frame:'mid',angle:'front',rules:['One person only, ordinary candid photograph','Follow the current scene and activity; preserve facial identity','Keep face clearly visible, natural anatomy']};
+  const frame=framingOf(raw).k;
+  return {raw,shot:raw,frame:frame==='close'||frame==='full'?frame:'mid',rules:['One person only, ordinary candid photograph','Follow the current scene and activity; preserve facial identity','Keep face clearly visible, natural anatomy']};
 }
 async function makeScenePhoto0(c, shot, signal, opt = {}){
   if(opt.kind==='chat' && opt.spont && !opt.together && !opt.partner && c.photo && exposureMode(shot)==='clothed' && (!opt.requestedExposure || opt.requestedExposure==='clothed')) return visual161Generate(c,spontaneous171Intent(shot),signal,opt);
@@ -13109,11 +13134,12 @@ async function askPhoto0(spont, target, mode, opt = {}){
       : await renderPerson(c, shot, busy.signal, {together, asked, miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont, verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,usePortraitBody:chatBodyKey(c) === c.photo});
     const tVerify = performance.now();
     reviewScene = shot;
-    reviewOptions = {asked:[...asked],together,requestedExposure:sceneOpt.requestedExposure,partner:!!sceneOpt.partner,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off',spontaneous:!!spont};
+    const usedBodyReference=Object.hasOwn(R,'bodyKey')?{bodyKey:R.bodyKey}:{};
+    reviewOptions = {asked:[...asked],together,requestedExposure:sceneOpt.requestedExposure,partner:!!sceneOpt.partner,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off',spontaneous:!!spont,...usedBodyReference};
     const studioDiagnostic = {};
     const diagnosticBase = {version:APP_VER,age:canonicalPhotoAge(c),ageSource:photoAgeSource(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)};
     const bodyNotice = verifyIdentity
-      ? await verifyStudioPhoto(c,R.blob,shot,busy.signal,{...sceneOpt,asked,diagnosticOut:studioDiagnostic,allowBodyUnknown:true,sceneWardrobe:true,spontaneous:!!spont,together,usePortraitBody:chatBodyKey(c) === c.photo,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off'}).catch(e=>{ if(e.photoDiagnostic) e.photoDiagnostic={...diagnosticBase,...e.photoDiagnostic,runware:e.photoDiagnostic.runware||diagnosticBase.runware,status:'nepublicată'}; throw e; }) : '';
+      ? await verifyStudioPhoto(c,R.blob,shot,busy.signal,{...sceneOpt,...usedBodyReference,asked,diagnosticOut:studioDiagnostic,allowBodyUnknown:true,sceneWardrobe:true,spontaneous:!!spont,together,usePortraitBody:chatBodyKey(c) === c.photo,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off'}).catch(e=>{ if(e.photoDiagnostic) e.photoDiagnostic={...diagnosticBase,...e.photoDiagnostic,runware:e.photoDiagnostic.runware||diagnosticBase.runware,status:'nepublicată'}; throw e; }) : '';
     const ageDiag = {...studioDiagnostic,version:APP_VER,status:'acceptată automat',age:canonicalPhotoAge(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,ageSource:photoAgeSource(c),face:R.fd??null,faceLimit:idMax(c),body:R.bd??null,bodyLimit:bodyGate(c),runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,reference:studioDiagnostic.reference || 'corp neverificat',visualStatus:studioDiagnostic.visualStatus && studioDiagnostic.visualStatus !== 'neapelat' ? studioDiagnostic.visualStatus : R.check ? 'evaluat anterior' : S.imgCheck === 'off' ? 'dezactivat' : !aiReady() ? 'API vizual Anthropic indisponibil' : 'neapelat pentru acest cadru',calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)};
     if(!together && !duoBoth && !peopleIn && c.photo && ageReviewNeeded(R)){
       ageDiag.status='nepublicată — vârstă aparentă';
