@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.8.3';
+const APP_VER = '17.8.4';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -4165,6 +4165,12 @@ async function kitBuildSheets(c, o, step, valid){
     step('fisaCorp');
     return bsheetGen(c, !!o.force && !bsheetOf(c).length, () => step('fisaCorp'), only ? {only,firstPass:true} : {}).catch(() => false);
   };
+  if(o.fillMissing){
+    const {faceAngles,bodyPoses}=missingUsableSheet(c);
+    if(faceAngles.length)await face(faceAngles);
+    if(bodyPoses.length)await body(bodyPoses);
+    return;
+  }
   const staged = !o.force && !sheetOf(c).length && !bsheetOf(c).length && !c.sheetTry && !c.bsheetTry;
   let faceReady = false, bodyReady = false;
   if(staged){
@@ -9348,21 +9354,17 @@ function drawSheet(c, box){
   const busyMe = sheetBusy === c.id;
   const queued=sheetRefreshQueues.get(c.id);
   const refreshKey=kitKey(c)+'|'+bodyVer(c);
-  const refreshLabel=queued?.key===refreshKey?'↻ Continuă refacerea fișei':v.length?'↻ Refă fișa':'🧩 Fă fișa acum';
+  const refreshLabel=queued?.key===refreshKey?'↻ Continuă refacerea fișei':'↻ Refă fișa';
   const K = kitState(c), kb = kitBusy.has(c.id);
-  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfKit"><b>🧬 Pachetul de identitate ${K.ok ? '<span class="kok">✅ complet</span>' : `<span class="kno">${kb ? '⏳ se completează' : '⚠️ ' + K.miss.length + ' de completat'}</span>`}</b><small>Tot ce folosește aplicația ca să-l reproducă la fel în orice poză (chat, grup, stories, avatare). Se reface singur când schimbi o poză.</small>
-    <ul class="kitl">${K.items.map(x => `<li class="${x.ok ? 'ok' : x.warn ? 'warn' : 'no'}"><span>${x.ok ? '✅' : x.warn ? '⚠️' : '⏳'} ${esc(x.l)}</span><small>${esc(x.v || '')}</small></li>`).join('')}</ul>
+  const pending=missingUsableSheet(c);
+  const canComplete=sheetOn(c)&&(!K.ok||pending.faceAngles.length||pending.bodyPoses.length);
+  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfKit"><details><summary>Verificări ale reperelor</summary>
+    <ul class="kitl">${K.items.filter(x=>x.k!=='fisa'&&x.k!=='fisaCorp').map(x => `<li class="${x.ok ? 'ok' : x.warn ? 'warn' : 'no'}"><span>${x.ok ? '✅' : x.warn ? '⚠️' : '⏳'} ${esc(x.l)}</span><small>${esc(x.v || '')}</small></li>`).join('')}</ul>
     ${looksYoung(c) ? `<small style="margin-top:8px;color:#ffb020">🔒 Nu pare clar adult(ă) după poză${c.ageLook && c.ageLook.a != null ? ` (vârsta estimată: ${c.ageLook.a} de ani, din ${c.ageLook.n} ${c.ageLook.n === 1 ? 'poză' : 'poze'}${c.ageLook.ta != null ? '; după descrierea pozei: ~' + c.ageLook.ta : ''})` : ''}: fișa corpului, schimbările de corp și conținutul intim sunt oprite pentru acest personaj. Măsurarea se reface singură când are mai multe poze ale feței (după „Completează”). <button class="btn sm" id="pfAgeRe" type="button">↻ Măsoară din nou</button></small>` : ''}
     ${sheetDropOf(c).size && S.imgProv !== 'none' ? `<small style="margin-top:6px">✂️ Scoase din fișă, pentru că rămâneau sub prag: ${[...sheetDropOf(c)].map(a => SHEET_RO[a] || a).join(', ')}. <button class="btn sm" id="pfDropRe" type="button">↺ Mai încearcă</button></small>` : ''}
-    ${!K.ok && S.imgProv !== 'none' ? `<div class="btns"><button class="btn sm pri" id="pfKitGo"${kb ? ' disabled' : ''}>${kb ? '<span class="spin"></span> Se completează…' : '🧬 Completează acum'}</button></div>` : ''}</div>`);
+    </details></div>`);
   { const ar = box.querySelector('#pfAgeRe'); if(ar) ar.onclick = async () => { ar.disabled = true; ar.innerHTML = '<span class="spin"></span> Măsor…'; delete c.ageLook; try{ await identityOf(c); }catch(e){} await ageLook(c).catch(() => {}); const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } toast(looksYoung(c) ? '🔒 Tot nu pare clar adult(ă) după poze.' : '✅ Pare clar adult(ă): funcțiile de corp sunt pornite.', 3500); }; }   // 11.8
   { const dr = box.querySelector('#pfDropRe'); if(dr) dr.onclick = async () => { const a = [...sheetDropOf(c)]; delete c.sheetDrop; if(c.sheetWeakTry) for(const x of a) delete c.sheetWeakTry.a[x]; await saveChars(); dr.disabled = true; dr.innerHTML = '<span class="spin"></span>'; await sheetGen(c, false, null, {only:a, redo:true}).catch(() => false); const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } }; }   // 12.2
-  { const kg = box.querySelector('#pfKitGo'); if(kg) kg.onclick = async () => { kg.disabled = true; kg.innerHTML = '<span class="spin"></span> Se completează…';
-      if(kitBusy.has(c.id)) for(let i = 0; i < 240 && kitBusy.has(c.id); i++) await sleep(500);   // 9.93: se completa deja în fundal: îl așteaptă
-      await kitBuild(c, {gen:true, force:true, toast:true, onStep:st => { if(kg.isConnected && st) kg.innerHTML = '<span class="spin"></span> ' + esc((K.items.find(x => x.k === st) || {l:st}).l) + (refProg.n && (st === 'fisa' || st === 'fisaCorp') ? ` · ${refProg.i} din ${refProg.n}` : ''); }}).catch(() => {});
-      { const K2 = kitState(c), left = K2.items.filter(x => !x.ok && !x.warn), warn = K2.items.filter(x => x.warn);
-        toast(left.length ? '⏳ N-au ieșit încă: ' + left.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + '. Încearcă din nou peste câteva minute.' : warn.length ? '✅ Gata. ⚠️ ' + warn.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + ': vezi motivul în listă.' : '✅ Pachetul de identitate e complet.', 5000); }
-      const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } }; }
   box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, făcute o dată din poza de profil și verificate în telefon (intră doar cele aproape identice). La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a încerca o variantă nouă a acelui reper.' : 'Se face singură după prima poză din chat (~7–15 imagini, o dată).'}</small>
     ${v.length ? `<div class="shgrid">${v.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${sheetOn(c) ? `<button type="button" class="shx" data-shx="${esc(x.ang)}" aria-label="Nu seamănă: refă unghiul">✕</button>` : ''}${x.weak && sheetOn(c) ? `<button type="button" class="shok" data-sok="${esc(x.ang)}" aria-label="E bună: folosește-l">✓</button>` : ''}<figcaption>${esc(SHEET_RO[x.ang] || x.ang)}<br>${x.weak ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.d != null ? '👤 ' + idPct(x.d) + '%' : '—'}</figcaption></figure>`).join('')}</div>` : ''}
     ${bv.length ? `<small style="margin-top:6px">🧍 Fișa de corp (din poza întreagă, verificată prin măsurare; se alege după poziția din scenă):</small><div class="shgrid">${bv.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${sheetOn(c) ? `<button type="button" class="shx" data-bsx="${esc(x.pose)}" aria-label="Nu seamănă: refă poziția">✕</button>` : ''}${x.weak && sheetOn(c) ? `<button type="button" class="shok" data-bok="${esc(x.pose)}" aria-label="E bună: folosește-o">✓</button>` : ''}<figcaption>${esc(BSHEET_RO[x.pose] || x.pose)}<br>${x.weak ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.bd != null && !BSHEET_NOBODY.has(x.pose) ? '🧍 ' + bodyPct(x.bd) + '%' : BSHEET_NOBODY.has(x.pose) ? 'Unghi fără scor de siluetă' : 'Siluetă nemăsurată'}</figcaption></figure>`).join('')}</div>` : c.photoFull && S.idSheet !== 'off' ? '<small style="margin-top:6px">🧍 Fișa de corp (¾, profil, așezată) se face singură după fișa feței.</small>' : ''}
@@ -9370,9 +9372,23 @@ function drawSheet(c, box){
     ${(() => { const st = sheetStale(c).length + bsheetStale(c).length + (closeStale(c) ? 1 : 0); return st ? `<small style="margin-top:6px">🔄 ${st} ${st === 1 ? 'reper e făcut' : 'repere sunt făcute'} pentru corpul de dinainte: se refac la „Completează”, iar până atunci rămân cele vechi.</small>` : ''; })()}
     ${v.length || bv.length ? '<div class="btns" style="margin-top:6px"><button class="btn sm" id="pfSheetSave" type="button">⬇ Salvează toate pozele din fișă</button></div>' : ''}
     ${sheetOn(c) && c.photoFull && !looksYoung(c) ? '<div class="btns"><button class="btn sm" id="pfBodyRev" type="button">🧍 Adaptează reperele la corpul de acum</button></div>' : ''}
-    ${sheetOn(c) ? `<div class="btns"><button class="btn sm" id="pfSheetGo"${busyMe ? ' disabled' : ''}>${busyMe ? '<span class="spin"></span> Se face…' : refreshLabel}</button></div>` : ''}
+    ${sheetOn(c) ? `<div class="btns">
+      ${canComplete?`<button class="btn sm pri" id="pfKitGo"${kb||busyMe?' disabled':''}>Completează reperele lipsă</button>`:''}
+      ${v.length||bv.length||queued?.key===refreshKey?`<button class="btn sm" id="pfSheetGo"${kb||busyMe?' disabled':''}>${refreshLabel}</button>`:''}
+    </div>` : ''}
     ${rej.length ? `<small style="margin-top:8px">🎲 Ai respins la poze: ${esc(rej.join(', '))}. Pozele noi pun accent pe asta (scade singur în 2 săptămâni). <button class="btn sm" id="pfPfbX" type="button">Uită</button></small>` : ''}</div>`);
   const el = box.lastElementChild; hydrate(el);
+  const complete=el.querySelector('#pfKitGo');
+  if(complete)complete.onclick=async ()=>{
+    if(kitBusy.has(c.id)||sheetBusy){toast('O fișă se procesează deja.');return;}
+    complete.disabled=true;
+    complete.textContent='Se completează…';
+    try{
+      await kitBuild(c,{gen:true,force:true,fillMissing:true});
+      toast(referenceKitLine(c),5500);
+    }catch(error){toast(error.message||'Completarea s-a oprit.',5500);}
+    if(el.isConnected){el.remove();box.querySelector('#pfKit')?.remove();drawSheet(c,box);}
+  };
   // 9.93: pozele din fișă se văd mari (cu ⬇ Salvează) și se pot salva toate
   const sk = [...v, ...bv].map(x => x.k);
   el.querySelectorAll('.shgrid img').forEach(im => { im.style.cursor = 'zoom-in'; im.onclick = () => viewImg(im.dataset.k || im.getAttribute('data-k') || im.dataset.sk, sk); });
@@ -9389,7 +9405,7 @@ function drawSheet(c, box){
     const ang = bt.dataset.shx; bt.disabled = true; bt.innerHTML = '<span class="spin"></span>';
     toast(`🧩 Refac „${SHEET_RO[ang] || ang}”: încerc întâi o variantă, cel mult trei în total.`, 3000);
     const report={received:0,saved:0};
-    try{await sheetReject(c,ang,null,report);}catch(error){report.reason=error.message;}
+    try{await sheetReject(c,ang,()=>drawProfileReferenceStatus(c),report);}catch(error){report.reason=error.message;}
     toast(sheetRefreshMessage(report,SHEET_RO[ang]||ang),6500);
     if(el.isConnected){el.remove();const kk=$('#pfKit');if(kk)kk.remove();drawSheet(c,box);}
   });
@@ -9399,7 +9415,7 @@ function drawSheet(c, box){
     const pose = bt.dataset.bsx; bt.disabled = true; bt.innerHTML = '<span class="spin"></span>';
     toast(`🧍 Refac „${BSHEET_RO[pose] || pose}”: încerc întâi o variantă, cel mult trei în total.`, 3000);
     const report={received:0,saved:0};
-    try{await bsheetReject(c,pose,null,report);}catch(error){report.reason=error.message;}
+    try{await bsheetReject(c,pose,()=>drawProfileReferenceStatus(c),report);}catch(error){report.reason=error.message;}
     toast(sheetRefreshMessage(report,BSHEET_RO[pose]||pose),6500);
     if(el.isConnected){el.remove();const kk=$('#pfKit');if(kk)kk.remove();drawSheet(c,box);}
   });
@@ -9419,7 +9435,10 @@ function drawSheet(c, box){
     const bodyPoses=c.photoFull&&!looksYoung(c)?Object.keys(BSHEET_VIEWS):[];
     const report={received:0,saved:0,faceDone:queue.faceDone,bodyDone:queue.bodyDone};
     const signal=new AbortController().signal;
-    const progress=label=>{go.innerHTML='<span class="spin"></span> '+esc(label);};
+    const progress=label=>{
+      go.innerHTML='<span class="spin"></span> '+esc(label);
+      drawProfileReferenceStatus(c);
+    };
     try{
       const face=faceAngles.filter(angle=>!queue.faceDone.has(angle));
       if(face.length)await sheetGen(c,true,angle=>progress(SHEET_RO[angle]||angle),{only:face,report,signal});
@@ -9432,6 +9451,7 @@ function drawSheet(c, box){
     if(el.isConnected){el.remove();const kk=$('#pfKit');if(kk)kk.remove();drawSheet(c,box);}
   };
   const x = el.querySelector('#pfPfbX'); if(x) x.onclick = async () => { delete c.pfb; await saveChars(); el.remove(); const kk = $('#pfKit'); if(kk) kk.remove(); drawSheet(c, box); };
+  drawProfileReferenceStatus(c);
   fidHead(c);   // 10.2
 }
 /* 🏠 7.0: casa personajului: camerele descrise o dată și refolosite în poze */
@@ -9529,28 +9549,36 @@ function drawFidCard(c, box){
 const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 function fidHead(c){
   const h = $('#pfFidH'); if(!h || !profIs(c)) return;
-  const photo = (c.stil || 'photo') === 'photo', K = c.photo && photo ? kitState(c) : null, kb = kitBusy.has(c.id);
+  const photo = (c.stil || 'photo') === 'photo', kb = kitBusy.has(c.id);
   const a = auditOf(c), fresh = auditFresh(c), open = auditOpen(c), s = statsOf(c), et = etalonOf(c), last = et[et.length - 1], must = mustOf(c), sc = idScore(c);   // 11.6 (F6)
-  const todo = [];
-  if(!c.photo) todo.push('pune o poză de profil: după ea se păstrează fața');
-  if(K && !K.ok) todo.push(kb ? 'reperele se completează acum' : plural(K.miss.length, 'reper lipsă', 'repere lipsă') + ': ' + K.items.filter(x => !x.ok && !x.warn).map(x => x.l.replace(/^\S+\s/, '')).slice(0, 3).join(', '));
-  if(c.photo && photo && !a) todo.push('descrierea nu e verificată cu pozele');
-  else if(c.photo && photo && !fresh) todo.push('descrierea sau pozele s-au schimbat: verifică din nou');
-  if(open.length) todo.push(plural(open.length, 'contradicție', 'contradicții') + ' între text și poze');
-
   const chip = (t, v, w) => v == null ? '' : `<span class="fidchip${w ? ' w' : ''}">${t} <b>${v}${typeof v === 'number' ? '%' : ''}</b></span>`;
-  const act = !c.photo ? '' : K && !K.ok && !kb ? '🧬 Completează și verifică' : c.photo && photo && (!a || !fresh) ? '🔎 Verifică descrierea cu pozele' : open.length ? '✍️ Rezolvă contradicțiile' : '';
+  const act = !c.photo || !photo ? '' : !fresh ? 'Verifică descrierea cu pozele' : open.length ? 'Rezolvă contradicțiile' : '';
   h.innerHTML = `<b>🎯 Fidelitatea · ${esc(c.name)}</b>${sc ? `<div class="idbig"><b>${sc.n}</b><span>/100 · nota de identitate<small>${sc.low.length ? 'Cele mai mari scăderi: ' + sc.low.map(p => esc(p.l) + ' −' + p.lost.toFixed(1) + ' p').join(', ') : 'totul e în regulă'}</small></span></div>` : ''}
     ${sc ? '<details class="hint"><summary>Din ce se calculează nota</summary><p>Nota arată separat reperele existente și asemănarea măsurată. Un unghi fără procent poate conta ca reper dacă este acceptat. Un profil complet poate avea sub 100.</p><ul>' + sc.parts.map(p => '<li>' + esc(p.l) + ' · ' + Math.round(p.v * 100) + '% · −' + p.lost.toFixed(1) + ' p</li>').join('') + '</ul></details>' : ''}
     <div class="fidchips">${chip('👤 fața', s.face, s.face != null && s.face < 70)}${chip('🧍 corpul', s.body, s.body != null && s.body < 70)}${chip('🎨 culori', s.look, s.look != null && s.look < 70)}${s.n ? `<span class="fidchip dim">din ${plural(s.n, 'poză', 'poze')}</span>` : '<span class="fidchip dim">cifrele apar de la prima poză</span>'}</div>
-    <small class="fidtodo">${todo.length ? '⚠️ ' + todo.map(esc).join(' · ') : c.photo ? `✅ Reperele sunt complete${a ? ', descrierea e verificată' : ''}${must.length ? ', ' + plural(must.length, 'trăsătură obligatorie', 'trăsături obligatorii') : ''}.` : ''}</small>
+    ${!c.photo?'<small class="fidtodo">Adaugă un portret pentru a verifica identitatea.</small>':''}
     ${act ? `<div class="btns"><button class="btn sm pri" id="pfFidGo">${act}</button></div>` : ''}
     ${c.photo && photo ? `<div class="btns">${sc && sc.n < 90 && !kb ? '<button class="btn sm" id="pfIdFix">🛠️ Repară</button>' : ''}<button class="btn sm" id="pfLook">🎛️ Reglează aspectul</button></div>` : ''}`;
   const st = (k, t) => { const e = $('#pfFs_' + k); if(e) e.textContent = t; };
-  st('ref', !c.photo ? 'fără poză de profil' : !K ? '' : K.ok ? '✅ complete' : kb ? '⏳ se completează' : '⚠️ ' + K.miss.length + ' lipsă');
+  st('ref','');
   st('desc', !c.photo || !photo ? '' : !a ? 'neverificată' : !fresh ? '⚠️ de reverificat' : open.length ? '⚠️ ' + plural(open.length, 'contradicție', 'contradicții') : '✅ verificată' + (must.length ? ' · ' + must.length + ' obligatorii' : ''));
   st('rez', [s.face != null ? '👤 ' + s.face + '%' : '', last && last.score != null ? '🎯 ' + last.score : ''].filter(Boolean).join(' · ') || 'încă nimic');
-  const go = $('#pfFidGo'); if(go) go.onclick = () => fidGo(c, go);
+  const go=$('#pfFidGo');
+  if(go)go.onclick=async ()=>{
+    if(auditFresh(c)&&auditOpen(c).length){auditSheet(c);return;}
+    if(!aiReady()){toast('Verificarea descrierii necesită cheia Claude.',5000);return;}
+    go.disabled=true;
+    go.textContent='Verific descrierea…';
+    try{
+      const result=await auditRun(c);
+      if(profIs(c)){
+        drawPics(c);
+        if(result?.n)auditSheet(c);
+        else toast(auditFresh(c)?'Descrierea a fost verificată.':'Verificarea descrierii nu s-a terminat.',5000);
+      }
+    }catch(error){toast(error.message||'Verificarea descrierii s-a oprit.',5000);}
+    finally{if(go.isConnected){go.disabled=false;go.textContent=act;}}
+  };
   const fx = $('#pfIdFix'); if(fx) fx.onclick = () => idRepair(c, fx);   // 11.6 (F6)
   const lk = $('#pfLook'); if(lk) lk.onclick = () => lookTune(c);   // 11.6 (F5)
 }
@@ -12870,7 +12898,8 @@ function pfChips(c){
 }
 function profileSectionTab(section){
   if(section.dataset.profilePanel) return section.dataset.profilePanel;
-  if(section.id === 'pfMixSec' || section.querySelector('#pfPics,#pfAv,#pfStk,#pfVName') || section.classList.contains('pfDuo')) return 'studio';
+  if(section.querySelector('#pfPics') || section.classList.contains('pfDuo')) return 'studio';
+  if(section.querySelector('#pfAv,#pfStk')) return 'album';
   if(section.querySelector('#pfPrefs,#pfMem,#pfJrn,#pfFacts,#pfRulesL')) return 'memorie';
   return 'profil';
 }
@@ -12889,9 +12918,9 @@ function pfTabsInit(){
     group.append(...nodes);
   };
   fold('Viață, locuri și legături', 'profil', '#pfCity,#pfLife,#pfAgenda,#pfSoc');
-  fold('Fișe și verificări de identitate', 'studio', '#pfPics');
-  fold('Stări și stickere', 'studio', '#pfAv,#pfStk');
-  fold('Setări avansate', 'studio', '#pfMixSec');
+  fold('Fișa de identitate', 'studio', '#pfPics');
+  fold('Avatar viu și stickere', 'album', '#pfAv,#pfStk');
+  fold('Voce și modele de conversație', 'profil', '#pfVName,#pfMixSec');
   fold('Fapte și preferințe', 'memorie', '#pfFacts,#pfPrefs');
   fold('Jurnal și amintiri', 'memorie', '#pfJrn,#pfMem');
   const panels = [...body.querySelectorAll(':scope > .pfSec,:scope > [data-profile-panel]')];
@@ -12917,20 +12946,34 @@ function pfTabsInit(){
 function profileReferenceStatus(c){
   return {
     face:!c.photo ? 'Lipsește portretul' : c.faceEmb?.k?.split('|')[1] === c.photo && c.faceEmb.d?.length ? 'Amprentă disponibilă' : 'Portret ales',
-    body:!c.photoFull ? 'Lipsește reperul întreg' : !bodyTextOk(c) ? 'Reper ales · descriere indisponibilă' :
-      c.bodyFull.source === 'local' ? 'Proporții măsurate local' : 'Descris din poza întreagă'
+    body:!c.photoFull ? 'Lipsește reperul întreg' : c.bodySig?.k===c.photoFull&&c.bodySig?.v
+      ? 'Siluetă măsurată' : 'Reper ales'
+  };
+}
+function referenceKitCounts(c){
+  const angles=new Set(eligibleSheetFaces(c).map(ref=>ref.angle));
+  const body=new Set(bsheetOf(c).filter(ref=>ref.k&&!ref.weak).map(ref=>ref.pose));
+  return {angles,body};
+}
+function missingUsableSheet(c){
+  const {angles,body}=referenceKitCounts(c);
+  const removed=sheetDropOf(c);
+  return {
+    faceAngles:Object.keys(SHEET_VIEWS).filter(angle=>!angles.has(angle)&&!removed.has(angle)),
+    bodyPoses:c.photoFull&&!looksYoung(c)?Object.keys(BSHEET_VIEWS).filter(pose=>!body.has(pose)):[]
   };
 }
 function referenceKitLine(c){
-  const angles=new Set(eligibleSheetFaces(c).map(ref=>ref.angle));
-  const body=new Set(bsheetOf(c).filter(ref=>ref.k&&!ref.weak).map(ref=>ref.pose));
+  if(!c.photo || (c.stil||'photo')!=='photo')return '';
+  const {angles,body}=referenceKitCounts(c);
   const current=kitReferenceSteps.get(c.id);
   const phase=current && current.portrait===c.photo ? ({
     intreaga:'Se pregătește reperul de corp.',aproape:'Se pregătește portretul de aproape.',
     fisa:'Se pregătesc unghiurile feței.',fisaCorp:'Se pregătesc pozițiile corpului.'
-  }[current.name]||'Se verifică reperele.') : '';
+  }[current.name]||'Se verifică reperele.') : sheetBusy===c.id ? 'Se actualizează fișa.' : '';
+  const bodyLine=c.photoFull&&!looksYoung(c) ? 'Corp: '+body.size+' din '+Object.keys(BSHEET_VIEWS).length+' poziții utilizabile.' : '';
   return [
-    phase, 'Unghiuri eligibile ale feței: '+angles.size+'. Poziții disponibile ale corpului: '+body.size+'.',
+    phase, 'Față: '+angles.size+' din '+Object.keys(SHEET_VIEWS).length+' unghiuri utilizabile.', bodyLine,
     '¾ stânga: '+(angles.has('l34')||angles.has('l34s')?'disponibil':'lipsește')+
       ' · ¾ dreapta: '+(angles.has('r34')||angles.has('r34s')?'disponibil':'lipsește')
   ].filter(Boolean).join(' ');
@@ -12942,7 +12985,11 @@ function drawProfileReferenceStatus(c){
   if(face) face.textContent = state.face;
   if(body) body.textContent = state.body;
   const kit=$('#pfStudioKitStatus');
-  if(kit)kit.textContent=referenceKitLine(c);
+  if(kit){
+    const line=referenceKitLine(c);
+    kit.textContent=line;
+    kit.hidden=!line;
+  }
 }
 /* 14.3: 👯 editorul de duo. Două feluri: personaje noi (câte o filă pentru fiecare: poza de profil, nume, pe scurt, personalitate,
    aspect, cum vorbește) sau două personaje de-ale tale (pozele, fișele și identitatea lor se refolosesc; chaturile lor rămân neatinse).
@@ -13173,12 +13220,8 @@ async function charProfile(id, push = true){
         <button class="profileReference" id="pfReferenceBody">${c.photoFull ? `<img data-lk="${esc(c.photoFull)}" data-t="m" alt="">` : '<div class="profileRefEmpty">＋</div>'}<b>Reper corp întreg</b><small id="pfStudioBodyStatus"></small></button>
       </div>
       <p id="pfStudioKitStatus" class="hint" role="status"></p>
-      <p class="profileWardrobe"><b>Ținută</b><span>${esc(c.outfitLock || 'Liberă')}</span></p>
-      <p class="profileWardrobe"><b>Verificare strictă</b><span>${c.strictIdentity ? 'Activă' : 'Oprită'}</span></p>
-      ${c.photo ? '<button class="btn pri" id="pfVerifyStudio">Completează și verifică</button>' : ''}
     </section>
     ${duoOn(c) ? duoCardsHTML(c) : ''}
-        ${c.aspect && !duoOn(c) ? `<div class="pfSec" data-profile-panel="studio"><h3>Cum arată</h3><p>${esc(c.aspect)}</p></div>` : ''}
     <div class="pfSec"><h3><span>💞 Relația voastră</span></h3><div class="relbox"><span class="lv" id="pfRelName"></span><small id="pfRelSub"></small><button class="btn sm" id="pfRelSet" style="margin-left:auto">Schimbă</button></div><div class="relbar"><i id="pfRelBar"></i></div><div id="pfBond" class="bond"></div></div>
     <div class="pfSec"><h3><span>📌 Regulile voastre</span><button class="btn sm" id="pfRules">Vezi / adaugă</button></h3><ul class="facts" id="pfRulesL"></ul></div>
     <div class="pfSec"><h3><span>👯 Oameni pe care îi cunoaște</span><button class="btn sm" id="pfSocMap">🕸️ Harta</button></h3><div id="pfSoc"></div></div>
@@ -13264,8 +13307,6 @@ async function charProfile(id, push = true){
   $('#pfStudioEdit').onclick = () => openEditor(id);
   $('#pfReferencePortrait').onclick = () => c.photo ? viewImg(c.photo,[c.photo]) : openEditor(id);
   $('#pfReferenceBody').onclick = () => c.photo || c.photoFull ? pfFullSheet(c) : openEditor(id);
-  const verify = $('#pfVerifyStudio');
-  if(verify) verify.onclick = async () => { await fidGo(c,verify); drawProfileReferenceStatus(c); };
   $('#pfMoments').onclick = () => openAlbum(c);
   const showWx = () => weatherOf(c).then(w => { const el = $('#pfWx'); if(el) el.textContent = w ? `Acum în ${w.city}: ${wxLine(w)}. Intră în conversații și în poze.` : (c.city ? 'Nu găsesc orașul ăsta. Încearcă alt nume.' : 'Vremea reală de acolo intră în conversații și în poze (Open-Meteo, gratuit).'); }).catch(() => { const el = $('#pfWx'); if(el) el.textContent = 'Nu pot citi vremea acum (internet?).'; });
   showWx();
