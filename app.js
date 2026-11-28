@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.6';
+const APP_VER = '17.7.7';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1476,12 +1476,12 @@ function visual161Intent(raw){
   const l=photoRequestLock(t), face=/doar (?:cu )?fata|numai fata|face only|portret facial/.test(n), close=face||l.frame==='close'||/\b(?:portret|de aproape|selfie de aproape)\b/.test(n);
   const chest=/de la piept in sus|piept in sus|chest[- ]up|from the chest up/.test(n);
   const crop=/pana la genunchi|head to knees/.test(n)?'knees':/pana la coapse|head to thighs/.test(n)?'thighs':/pana la talie|de la talie in sus|waist[- ]up|head to waist/.test(n)?'waist':null;
-  const frame=l.frame==='full'?'full':close||chest?'close':'mid';
+  const frame=l.frame==='full'?'full':crop?'mid':close||chest?'close':'mid';
   if(!frame)return null;
   const angle=/\b(?:90 (?:de grade|degrees)|din profil|profil lateral|side profile)\b/.test(n)?'side':/\b(?:35|40|45) (?:de grade|degrees)\b|trei sferturi|three.quarter|¾|3\/4/.test(n)?'three':'front';
   const dir=/dreapta imaginii|image right|spre dreapta/.test(n)?'right':/stanga imaginii|image left|spre stanga/.test(n)?'left':'';
   const selfie=/\bselfie\b/.test(n)&&!/nu (?:este|e) (?:un )?selfie|not (?:a )?selfie|fara selfie|no selfie/.test(n), noProps=/fara (?:[^.!?]{0,80}\b)?(?:obiecte|cana|telefon|maini)|no (?:props|objects|hands)/.test(n), noHands=/fara (?:[^.!?]{0,45}\b)?maini|no hands/.test(n);
-  const rules=[frame==='full'?'Full-body photo, entire person head to feet inside frame, both shoes visible with floor below and space above head':face?'Close-up face only portrait, hairline to chin':chest?'Close-up chest up, crop above waist, lower edge at chest, no waist or lap':frame==='mid'?(crop?'Medium portrait, head to '+crop+', include the requested boundary in frame':'Medium portrait, flexible crop; no exact lower boundary requested'):'Close-up head and shoulders only, crop at collarbones, chest and lower torso outside frame',angle==='side'?'Strict side profile, head turned 90 degrees':angle==='three'?'Three-quarter view, head turned 45 degrees, both eyes visible':'Frontal view, looking toward camera'];
+  const rules=[frame==='full'?'Full-body photo, entire person head to feet inside frame, both shoes visible with floor below and space above head':face?'Close-up face only portrait, hairline to chin':chest?'Close-up chest up, crop above waist, lower edge at chest, no waist or lap':frame==='mid'?(crop?'Medium portrait, head to '+crop+', include the requested boundary in frame':'Medium portrait, flexible crop; no exact lower boundary requested'):'Close-up head and shoulders portrait, face prominent, flexible lower edge unless the request specifies a boundary',angle==='side'?'Strict side profile, head turned 90 degrees':angle==='three'?'Three-quarter view, head turned 45 degrees, both eyes visible':'Frontal view, looking toward camera'];
   if(dir&&angle!=='front')rules[1]+=' toward the image '+dir;
   if(l.daylight)rules.push('Natural daylight, daytime');
   if(/\bseara\b|\bevening\b/.test(n))rules.push('Evening lighting');
@@ -2039,7 +2039,7 @@ function isolatedFacePlan(ch, intent){
 }
 async function planShot(c, ch, {promised = '', exclude = null, signal, together = false, fix = '', cam:camForce = '', requestedExposure = ''} = {}){
   const intent=!together&&!camForce&&(!requestedExposure||requestedExposure==='clothed')?visual161Intent(fix||photoAsk(ch,exclude)):null;
-  if(intent)return {visual161:intent,isolated:true,faceOnly:intent.face,requestedExposure:'clothed',pov:false,cam:intent.frame,posture:null,ro:{camera:intent.frame,loc:'Scenă explicită'},samePlace:false,sameOutfit:false,people:[],self:true,planned:intent.shot,asked:[...intent.rules],shot:intent.shot,where:null,together:false};
+  if(intent)return {visual161:intent,isolated:true,faceOnly:intent.face,requestedExposure:'clothed',pov:false,cam:intent.frame,posture:null,ro:{camera:intent.frame,loc:'Scenă explicită'},samePlace:false,sameOutfit:false,people:[],self:true,planned:intent.shot,asked:[intent.raw],shot:intent.shot,where:null,together:false};
   const portrait = !together && !camForce && (fix ? portraitIntent(fix) : latestFaceIntent(ch,exclude));
   if(portrait) return isolatedFacePlan(ch,portrait);
   pstage(signal, '🎬 Își alege locul și cadrul', 22);
@@ -19304,10 +19304,22 @@ function bind(){
       const ch=chat,c=cur,btn=e.target.closest('[data-review-reeval]');
       if(m._reevaluating) return; m._reevaluating=true; btn.disabled=true;
       try{ const blob=await DB.get(m.reviewImg); if(!blob) throw Error('Fotografia nu mai este disponibilă.');
-        const shot=m.reviewScene||'';
+        let shot=m.reviewScene||'';
+        let asked=m.reviewOptions?.asked||m.reviewAsked||m.asked||[];
+        const marker='. Explicit user request (Romanian or English): ';
+        const markerAt=shot.indexOf(marker);
+        if(markerAt>=0){
+          const raw=shot.slice(markerAt+marker.length);
+          const original=visual161Intent(raw);
+          if(original && asked.includes('Close-up head and shoulders only, crop at collarbones, chest and lower torso outside frame')){
+            const previousRules=new Set([...original.rules,'Close-up head and shoulders only, crop at collarbones, chest and lower torso outside frame']);
+            asked=[raw,...asked.filter(rule=>!previousRules.has(rule))];
+            shot=original.shot;
+          }
+        }
         if(!shot) throw Error('Scena originală lipsește; verificare manuală necesară.');
         const fresh={}; let reason='';
-        try{ reason=await verifyStudioPhoto(c,blob,shot,undefined,{diagnosticOut:fresh,sceneWardrobe:true,allowBodyUnknown:true,usePortraitBody:chatBodyKey(c)===c.photo,...m.reviewOptions,asked:m.reviewOptions?.asked||m.reviewAsked||m.asked||[]})||''; }
+        try{ reason=await verifyStudioPhoto(c,blob,shot,undefined,{diagnosticOut:fresh,sceneWardrobe:true,allowBodyUnknown:true,usePortraitBody:chatBodyKey(c)===c.photo,...m.reviewOptions,asked})||''; }
         catch(e){ if(!e.photoDiagnostic)throw e; Object.assign(fresh,e.photoDiagnostic); reason=String(e.message||e); }
         const previous=m.photoDiagnostic||{};
         m.photoDiagnostic={...previous,...fresh,runware:previous.runware,calls:previous.calls,version:APP_VER,status:'nepublicată',visualError:fresh.visualError||''};
