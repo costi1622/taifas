@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.8.4';
+const APP_VER = '17.8.6';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -2848,9 +2848,9 @@ function redoReferenceBatch(spent){
 function referenceCapacity(model, report){
   if(report && S.rw==='on'){
     if(!rwReady()){report.reason='Verifică cheia Runware din Setări → Poze.';return 0;}
-    const remaining=Math.floor(rwCapLeft()/rwPer());
-    if(remaining<1)report.reason='Plafonul zilnic Runware este atins.';
-    return remaining;
+    const daily=Math.max(0,Math.floor(rwCapLeft()/rwPer()));
+    if(!daily)report.reason='Plafonul zilnic Runware este atins.';
+    return daily;
   }
   const remaining=Math.floor(rwFor(model) ? rwCapLeft()/rwPer() : capLeft()/(neurPerPhoto(model)||5000));
   if(report && remaining<1)report.reason='Plafonul de imagini este atins.';
@@ -2871,7 +2871,7 @@ function sheetRefreshMessage(report, label='Refacerea fișei'){
   const received=report.received, saved=report.saved;
   const result=saved ? `Salvate ${saved} repere din ${received} imagini primite.`
     : received ? `Am primit ${received} imagini. Niciuna nu a trecut verificările necesare pentru înlocuire.`
-    : 'Generatorul nu a returnat imagini.';
+    : report.reason ? 'Nicio imagine primită.' : 'Generatorul nu a returnat imagini.';
   return `${label}. ${result}${report.reason?' '+report.reason:''}`;
 }
 const sheetRefreshQueues=new Map();
@@ -2920,7 +2920,7 @@ async function sheetGen(c, force, onStep, o = {}){
   const mdl = rwFor('ancorat') ? 'ancorat' : (S.wkChat || 'ancorat');
   let sl = false; { const afford = referenceCapacity(mdl,report);
     while(want.length && (report ? want.length : o.redo ? 1 : Math.max(4, want.length * 2)) > afford){ want.pop(); sl = true; } }
-  if(sl&&report&&!report.reason)report.reason='Plafonul estimat permite doar o parte din fișă.';
+  if(sl&&report&&!report.reason)report.reason='Limitele de generare permit momentan doar o parte din fișă.';
   if(!want.length) return false;   // nu consumă ultima parte din plafon
   const k0 = c.photo; sheetBusy = c.id; keepAwake(true); if(!o.redo){ const at = sl ? Date.now() - 7 * 864e5 + 3600e3 : Date.now(); c.sheetTry = {k:k0, at, set:SHEET_SET(), bv:bodyVer(c)}; c.sheetFill = {k:k0, at, set:SHEET_SET(), bv:bodyVer(c)}; }   // tăiat de plafon: restul, peste o oră await saveChars();
   try{
@@ -2943,7 +2943,7 @@ async function sheetGen(c, force, onStep, o = {}){
       let stop = false, weakC = null, gotAny = false, bestAny = null, rf = 0; const RF = o.redo ? 1 : 2;   // 11.9: rafinări ale feței
       const idImg = cr || base;
       const refresh = refreshExistingReference(force, o, h0, bodyVer(c)) && h0.d != null && h0.d < mx && c.sheet?.rv === descriptorVersion;
-      const TR = o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : SHEET_TRIES;
+      const TR = o.redo ? REFERENCE_REDO_MAX : refresh||o.onePerSlot ? 1 : SHEET_TRIES;
       const comparable = c.sheet?.rv === descriptorVersion && (h0?.bv || 0) === bodyVer(c);
       const accept=x=>redoReferenceAccept(x,h0,comparable,'d',!!report);
       for(let t = 0; t < TR && !stop; ){
@@ -3489,6 +3489,7 @@ async function bsheetGen(c, force, onStep, o = {}){
   prioSort(want, BSHEET_PRIO);   // 11.1 (V6)
   const mdl = rwFor('ancorat') ? 'ancorat' : (S.wkChat || 'ancorat');
   const afford=referenceCapacity(mdl,report);
+  if(report&&want.length>afford&&!report.reason)report.reason='Limitele de generare permit momentan doar o parte din fișă.';
   while(want.length && (report ? want.length : o.redo ? 1 : want.length*2+1)>afford)want.pop();
   if(!want.length) return false;   // nu consumă ultima parte din plafon
   const k0 = c.photoFull; sheetBusy = c.id; keepAwake(true); if(!o.redo){ const pp = c.bsheetTry && c.bsheetTry.k === k0 && c.bsheetTry.p ? c.bsheetTry.p : {}; for(const x of want) pp[x] = Date.now(); c.bsheetTry = {k:k0, at:Date.now(), n:want.join(','), p:pp}; } await saveChars();
@@ -3510,7 +3511,7 @@ async function bsheetGen(c, force, onStep, o = {}){
       const previous = have.find(x => x.pose === pose);
       const comparable = (previous?.bv || 0) === bodyVer(c);
       const refresh = refreshExistingReference(force, o, previous, bodyVer(c)) && (noBody || previous.bd != null && previous.bd <= tol);
-      let keep = null, loose = null, weak = null, stop = false, gotAny=false; const BT = o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : 3;
+      let keep = null, loose = null, weak = null, stop = false, gotAny=false; const BT = o.redo ? REFERENCE_REDO_MAX : refresh||o.onePerSlot ? 1 : 3;
       for(let t = 0; t < BT && !stop; ){
         const target=o.redo?redoReferenceBatch(t):t===0?Math.min(BT,o.firstPass?1:2):BT-t;
         const count=report||o.redo?Math.min(target,referenceCapacity(mdl,report)):target;
@@ -4158,17 +4159,21 @@ async function kitBuildSheets(c, o, step, valid){
   const face = async only => {
     if(!await wait()) return false;
     step('fisa');
-    return sheetGen(c, !!o.force && !sheetOf(c).length, () => step('fisa'), only ? {only} : {}).catch(() => false);
+    const options=only?{only}:{};
+    if(o.sheetReport)options.report=o.sheetReport;
+    return sheetGen(c,!!o.force&&!sheetOf(c).length,()=>step('fisa'),options).catch(()=>false);
   };
   const body = async only => {
     if(!await wait()) return false;
     step('fisaCorp');
-    return bsheetGen(c, !!o.force && !bsheetOf(c).length, () => step('fisaCorp'), only ? {only,firstPass:true} : {}).catch(() => false);
+    const options=only?{only,firstPass:true}:{};
+    if(o.sheetReport)options.report=o.sheetReport;
+    return bsheetGen(c,!!o.force&&!bsheetOf(c).length,()=>step('fisaCorp'),options).catch(()=>false);
   };
   if(o.fillMissing){
     const {faceAngles,bodyPoses}=missingUsableSheet(c);
     if(faceAngles.length)await face(faceAngles);
-    if(bodyPoses.length)await body(bodyPoses);
+    if(!o.sheetReport?.stopped&&bodyPoses.length)await body(bodyPoses);
     return;
   }
   const staged = !o.force && !sheetOf(c).length && !bsheetOf(c).length && !c.sheetTry && !c.bsheetTry;
@@ -4221,10 +4226,12 @@ async function kitBuild0(c, o = {}){
         await kitBuildSheets(c, o, step, valid);
         if(!valid()) return false;
         step('detalii'); try{ await detailGen(c); }catch(e){}
-        for(let i = 0; i < 240 && sheetBusy && valid(); i++) await sleep(500);
-        if(!valid()) return false;
-        step('consens'); try{ const n3 = await consFix(c); if(n3 && o.toast) toast(`🤝 ${c.name}: ${n3} ${n3 === 1 ? 'unghi refăcut' : 'unghiuri refăcute'} (ieșiseră din grup).`, 3000); }catch(e){}   // 10.5 (R3)
-        step('slabe'); try{ const n4 = await weakFix(c); if(n4 && o.toast) toast(`🧩 ${c.name}: ${n4} ${n4 === 1 ? 'unghi slab refăcut' : 'unghiuri slabe refăcute'}.`, 3000); }catch(e){}   // 13.6 (3)
+        if(!o.fillMissing){
+          for(let i = 0; i < 240 && sheetBusy && valid(); i++) await sleep(500);
+          if(!valid()) return false;
+          step('consens'); try{ const n3 = await consFix(c); if(n3 && o.toast) toast(`🤝 ${c.name}: ${n3} ${n3 === 1 ? 'unghi refăcut' : 'unghiuri refăcute'} (ieșiseră din grup).`, 3000); }catch(e){}
+          step('slabe'); try{ const n4 = await weakFix(c); if(n4 && o.toast) toast(`🧩 ${c.name}: ${n4} ${n4 === 1 ? 'unghi slab refăcut' : 'unghiuri slabe refăcute'}.`, 3000); }catch(e){}
+        }
         if(aiReady()){ step('pasaport2'); try{ await passportMulti(c); }catch(e){} }   // 9.99 (4)
       }
       if(!o.gen){ step('detalii'); try{ await detailGen(c); }catch(e){} }   // 11.0 (A2): fără cost
@@ -6300,13 +6307,6 @@ async function genImage(prompt, ref, signal, ref2, opt = {}){
    aceeași mărime și PNG ca pe Cloudflare, fără accelerare (acceleration:none). Cost real per poză citit din răspuns (includeCost).
    Cheia: în Worker (secretul RUNWARE_KEY, ruta /v1/proxy/runware) sau, opțional, în telefon. Plafon zilnic în $; la eroare
    sau plafon atins, poza merge pe Cloudflare ca înainte. */
-function rw173Reserve(n,now=Date.now()){
- const key='taifas-rw173-submissions';let rows=[];
- try{rows=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(rows))rows=[];}catch(e){rows=[];}
- rows=rows.filter(x=>Number.isFinite(x.t)&&Number.isFinite(x.n)&&x.n>0&&x.t<=now&&now-x.t<600000);
- n=Math.max(1,Math.ceil(Number(n)||1));if(rows.reduce((a,x)=>a+x.n,0)+n>12)throw new Error('Runware: limită locală de 12 imagini solicitate în 10 minute. Încearcă mai târziu.');
- rows.push({t:now,n});localStorage.setItem(key,JSON.stringify(rows));
-}
 const RW_KL = 'runware:400@2', RW_KV = 'runware:400@6', RW_URL = 'https://api.runware.ai/v1';
 // 11.6 (K1): FLUX.2 klein 9B KV = același model 9B, cu reperele calculate o dată și ținute în memorie între pași (până la ~2,5× mai repede
 // cu repere, același preț). Revine singur la klein 9B (o săptămână) dacă Runware refuză modelul; „Klein 9B clasic” din Setări îl alege mereu.
@@ -6473,7 +6473,6 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1){
   if(refs.length) task.inputs = {referenceImages: await Promise.all(refs.slice(0, f3 ? 10 : 4).map(async b => 'data:image/jpeg;base64,' + await b64C(b)))};
   const referenceManifest = await rwReferenceManifest(refs.slice(0,f3 ? 10 : 4));
   if(signal?.aborted) throw new DOMException('oprit','AbortError');
-  rw173Reserve(task.numberResults);
   const direct = rwDirect(), url = direct ? RW_URL : wkUrl() + '/proxy/runware/v1';
   const t0 = performance.now();
   const tac = new AbortController(), tT = setTimeout(() => tac.abort(), RW_TO.ms), onAb = () => tac.abort();   // 10.8: limită de timp
@@ -9381,11 +9380,13 @@ function drawSheet(c, box){
   const complete=el.querySelector('#pfKitGo');
   if(complete)complete.onclick=async ()=>{
     if(kitBusy.has(c.id)||sheetBusy){toast('O fișă se procesează deja.');return;}
+    const report={received:0,saved:0};
+    if(!referenceCapacity('ancorat',report)){toast(report.reason,7000);return;}
     complete.disabled=true;
     complete.textContent='Se completează…';
     try{
-      await kitBuild(c,{gen:true,force:true,fillMissing:true});
-      toast(referenceKitLine(c),5500);
+      await kitBuild(c,{gen:true,force:true,fillMissing:true,sheetReport:report});
+      toast(report.reason||report.received ? sheetRefreshMessage(report,'Completarea fișei') : referenceKitLine(c),6500);
     }catch(error){toast(error.message||'Completarea s-a oprit.',5500);}
     if(el.isConnected){el.remove();box.querySelector('#pfKit')?.remove();drawSheet(c,box);}
   };
@@ -9558,7 +9559,7 @@ function fidHead(c){
     <div class="fidchips">${chip('👤 fața', s.face, s.face != null && s.face < 70)}${chip('🧍 corpul', s.body, s.body != null && s.body < 70)}${chip('🎨 culori', s.look, s.look != null && s.look < 70)}${s.n ? `<span class="fidchip dim">din ${plural(s.n, 'poză', 'poze')}</span>` : '<span class="fidchip dim">cifrele apar de la prima poză</span>'}</div>
     ${!c.photo?'<small class="fidtodo">Adaugă un portret pentru a verifica identitatea.</small>':''}
     ${act ? `<div class="btns"><button class="btn sm pri" id="pfFidGo">${act}</button></div>` : ''}
-    ${c.photo && photo ? `<div class="btns">${sc && sc.n < 90 && !kb ? '<button class="btn sm" id="pfIdFix">🛠️ Repară</button>' : ''}<button class="btn sm" id="pfLook">🎛️ Reglează aspectul</button></div>` : ''}`;
+    ${c.photo && photo ? '<div class="btns"><button class="btn sm" id="pfIdFix">Îmbunătățește fidelitatea</button><button class="btn sm" id="pfLook">🎛️ Reglează aspectul</button></div>' : ''}`;
   const st = (k, t) => { const e = $('#pfFs_' + k); if(e) e.textContent = t; };
   st('ref','');
   st('desc', !c.photo || !photo ? '' : !a ? 'neverificată' : !fresh ? '⚠️ de reverificat' : open.length ? '⚠️ ' + plural(open.length, 'contradicție', 'contradicții') : '✅ verificată' + (must.length ? ' · ' + must.length + ' obligatorii' : ''));
@@ -9579,7 +9580,7 @@ function fidHead(c){
     }catch(error){toast(error.message||'Verificarea descrierii s-a oprit.',5000);}
     finally{if(go.isConnected){go.disabled=false;go.textContent=act;}}
   };
-  const fx = $('#pfIdFix'); if(fx) fx.onclick = () => idRepair(c, fx);   // 11.6 (F6)
+  const fx = $('#pfIdFix'); if(fx) fx.onclick = () => idRepair(c);
   const lk = $('#pfLook'); if(lk) lk.onclick = () => lookTune(c);   // 11.6 (F5)
 }
 // butonul de sus: completează reperele (dacă lipsește ceva), măsoară reperul în telefon, verifică descrierea cu pozele
@@ -18315,10 +18316,51 @@ function idScore(c){
   const low = parts.filter(p => p.lost >= .05).sort((x, y) => (x.v - 1) * x.w - (y.v - 1) * y.w).slice(0, 2);
   return {n, parts, low};
 }
-async function idRepair(c, btn){
-  if(!c) return;
-  delete c.sheetFill; delete c.sheetTry; delete c.bsheetTry; delete c.closeTry; delete c.autoFullTried; delete c.sheetWeakTry; delete c.sheetDrop; kitRan.delete(c.id); await saveChars();   // 11.6: reîncearcă acum ce lipsește sau a ieșit slab (fără să aștepte 7 zile)
-  await fidGo(c, btn);
+function idRepairTargets(c){
+  const {faceAngles,bodyPoses}=missingUsableSheet(c);
+  const ordered=[...new Set(['l34','r34',...SHEET_PRIO,...faceAngles])];
+  const face=ordered.filter(angle=>faceAngles.includes(angle)).slice(0,2);
+  return face.length?{face,body:[]}:{face:[],body:bodyPoses.slice(0,2)};
+}
+function idRepair(c){
+  const score=idScore(c);
+  if(!score)return;
+  const targets=idRepairTargets(c);
+  const slots=[...targets.face.map(angle=>SHEET_RO[angle]||angle),...targets.body.map(pose=>BSHEET_RO[pose]||pose)];
+  const chat=score.parts.find(part=>part.k==='chat');
+  const showGenerate=slots.length&&sheetOn(c);
+  const panel=openSheet(`<h4>Îmbunătățește fidelitatea</h4><div class="pad">
+    ${score.low.length?`<ul>${score.low.map(part=>`<li>${esc(part.l)} · ${part.lost.toFixed(1)} puncte pierdute</li>`).join('')}</ul>`:''}
+    ${showGenerate?`<p>Următoarele repere de încercat: <b>${slots.map(esc).join(', ')}</b>. Se cere câte o imagine pentru fiecare.</p>`:''}
+    ${chat?`<p>Media feței în pozele din chat este ${Math.round(chat.v*100)}%. Se actualizează pe măsură ce apar fotografii noi măsurate.</p>`:''}
+    <p id="idImproveResult" role="status"></p>
+    <div class="btns">${showGenerate?'<button type="button" class="btn pri" id="idImproveGenerate">Încearcă reperele propuse</button>':''}
+    <button type="button" class="btn" data-close>Închide</button></div></div>`);
+  const button=panel.querySelector('#idImproveGenerate');
+  if(!button)return;
+  const key=kitKey(c)+'|'+bodyVer(c);
+  const status=panel.querySelector('#idImproveResult');
+  button.onclick=async ()=>{
+    if(key!==kitKey(c)+'|'+bodyVer(c)){status.textContent='Reperele s-au schimbat. Redeschide recomandările.';return;}
+    if(sheetBusy||kitBusy.has(c.id)){status.textContent='O fișă se procesează deja.';return;}
+    const missing=missingUsableSheet(c);
+    const face=targets.face.filter(angle=>missing.faceAngles.includes(angle));
+    const body=targets.body.filter(pose=>missing.bodyPoses.includes(pose));
+    if(!face.length&&!body.length){status.textContent='Reperele propuse sunt deja disponibile.';button.hidden=true;return;}
+    button.disabled=true;
+    const report={received:0,saved:0};
+    const onStep=slot=>{status.textContent='Pregătesc '+(SHEET_RO[slot]||BSHEET_RO[slot]||slot)+'…';};
+    const options={report,onePerSlot:true,signal:new AbortController().signal};
+    try{
+      if(face.length)await sheetGen(c,false,onStep,{...options,only:face});
+      else await bsheetGen(c,false,onStep,{...options,only:body});
+    }catch(error){report.reason=error.message;}
+    status.textContent=sheetRefreshMessage(report,'Repere propuse');
+    if(report.saved){
+      if(profIs(c))drawPics(c);
+      button.hidden=true;
+    }else button.disabled=false;
+  };
 }
 
 // (F5) Reglează aspectul
