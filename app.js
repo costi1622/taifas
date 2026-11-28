@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.5';
+const APP_VER = '17.7.6';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1582,6 +1582,29 @@ async function visual175References(c,intent){
     if(manual){
       refs.push(manual);
       labels.push('supplemental face from a manually selected profile photo at the requested angle; use image 1 for identity');
+    }
+  }
+  if(refs.length===1 && c.sheet){
+    const family=viRoleFamily(slots[0]);
+    const angles=family==='three'?['l34','r34','l34s','r34s']:family==='side'?['side','side2']:[];
+    const directional=slots.length===2;
+    const excluded=new Set([c.photo,c.photoFull,bodyKey,...(c.visualIdentity?.refs||[]).map(r=>r.key)]);
+    const candidates=sheetOf(c).filter(r=>angles.includes(r.ang)&&!r.weak)
+      .sort((a,b)=>angles.indexOf(a.ang)-angles.indexOf(b.ang));
+    pickSheet: for(const row of candidates){
+      for(const [key,distance,box,accepted] of [[row.k,row.d,row.box,row.okU],[row.k2,row.d2,row.box2,false]]){
+        if(!key||excluded.has(key)||refOut(c,key))continue;
+        if(!accepted&&!(Number.isFinite(distance)&&distance<=sheetMaxOf(c,row.ang)))continue;
+        const blob=await DB.get(key).catch(()=>null);
+        if(!blob)continue;
+        if(directional){
+          const faces=await faceDescs(blob).catch(()=>[]);
+          if(faces.length!==1||viAtlasSlot(viPose(faces[0].lm))!==slots[0])continue;
+        }
+        refs.push(await visual1743OriginalHead(blob,box).catch(()=>blob));
+        labels.push('identity sheet: '+SHEET_RO[row.ang]+'. Use this head turn for pose; image 1 defines identity.');
+        break pickSheet;
+      }
     }
   }
   if(bodyRef){refs.push(bodyRef);labels.push('full-person reference for visible natural build and proportions only; use image 1 for facial identity');}
