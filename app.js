@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.2';
+const APP_VER = '17.7.3';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -18931,29 +18931,80 @@ async function vaultNewToken(){
 // 8.20: ce nu pleacă niciodată într-un backup și nu poate fi suprascris de o restaurare:
 // cheile, adresele la care pleacă ele, seiful și blocarea (hash-ul PIN-ului s-ar sparge ușor dintr-un fișier)
 const SECRET_SETTINGS = ['key', 'wkTok', 'rwKey', 'wkBase', 'prov', 'vault', 'vaultHas', 'lock', 'pinHash', 'pinSalt', 'pinLen', 'pinV', 'bioId'];
-async function exportAll(share){
-  toast('Pregătesc backup-ul…');
-  const out = {app:'taifas2', v:APP_VER, date:new Date().toISOString(), data:{}};
+async function buildBackup(date){
+  const header=JSON.stringify({app:'taifas2',v:APP_VER,date}).slice(0,-1);
+  const parts=[header,',"data":{'];
+  let separator='';
   for(const k of await DB.keys()){
-    if(k === 'studio-draft') continue;
+    if(k==='studio-draft'||/^aud:|^th[msxyzf]:/.test(String(k)))continue;
     let v = await DB.get(k);
-    if(String(k).startsWith('aud:')) continue;   // înregistrările vocale nu intră în backup (se refac la nevoie)
-    if(/^th[msxyzf]:/.test(String(k))) continue;      // 9.13: nici miniaturile pozelor (se refac singure); 9.87: nici pozele mărite 2×
+    if(v===undefined)continue;
     if(k === 'settings'){ v = {...v}; for(const x of SECRET_SETTINGS) delete v[x]; }
     if(v instanceof Blob) v = {__blob:await blobToB64(v), type:v.type};
-    out.data[k] = v;
+    const value=JSON.stringify(v);
+    if(value===undefined)continue;
+    parts.push(new Blob([separator,JSON.stringify(String(k)),':',value]));
+    separator=',';
   }
-  const name = `Taifas-backup-${new Date().toISOString().slice(0, 10)}.json`, blob = new Blob([JSON.stringify(out)], {type:'application/json'});
-  // 8.5: „Trimite” = meniul de partajare al telefonului (Google Drive, e-mail…); altfel descărcare în telefon
-  let done = false;
-  if(share){
-    try{ const f = new File([blob], name, {type:'application/json'});
-      if(navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:'Backup Taifas'}); done = true; } }
-    catch(e){ if(e.name === 'AbortError') return; }
+  if(!separator)throw new Error('Nu există date de exportat.');
+  parts.push('}}');
+  return new Blob(parts,{type:'application/json'});
+}
+let backupPreparing=false;
+async function exportAll(share){
+  if(backupPreparing){ toast('Backup-ul se pregătește deja.'); return; }
+  backupPreparing=true;
+  toast('Pregătesc backup-ul…',10000);
+  try{
+    await scFlush();
+    const date=new Date().toISOString(), blob=await buildBackup(date);
+    const name=`Taifas-backup-${date.slice(0,10)}.json`;
+    const markSent=async () => {
+      S.bkLast=Date.now();
+      delete S.bkSnooze;
+      try{ await saveSettings(); }
+      catch(e){ toast('Fișierul a fost trimis, dar data backup-ului nu a putut fi salvată.',5000); return; }
+      drawBk();
+      if(!$('#vHome').hidden)renderHome();
+    };
+    let payload;
+    try{
+      if(navigator.share&&navigator.canShare){
+        const candidate={files:[new File([blob],name,{type:blob.type})],title:'Backup Taifas'};
+        if(navigator.canShare({files:candidate.files}))payload=candidate;
+      }
+    }catch(e){}
+    const sheet=openSheet(`<h4>Backup Taifas pregătit</h4><div class="pad">
+      <p>${(blob.size/1048576).toFixed(1)} MB</p>
+      <p id="bkResult" role="status"></p><div class="btns">
+      <button class="btn ${share&&payload?'':'pri'}" id="bkDownload">Descarcă backup-ul</button>
+      ${payload?`<button class="btn ${share?'pri':''}" id="bkSend">Trimite backup-ul</button>`:''}
+      <button class="btn" data-close>Închide</button></div></div>`);
+    const status=sheet.querySelector('#bkResult');
+    sheet.querySelector('#bkDownload').onclick=() => {
+      try{
+        download(blob,name);
+        status.textContent='Verifică folderul Descărcări.';
+        void markSent();
+      }catch(e){ status.textContent='Descărcarea nu a pornit. Încearcă din nou.'; }
+    };
+    const send=sheet.querySelector('#bkSend');
+    if(send)send.onclick=async () => {
+      send.disabled=true;
+      try{
+        await navigator.share(payload);
+        status.textContent='Backup trimis.';
+        await markSent();
+      }catch(e){
+        if(e.name!=='AbortError')status.textContent='Partajarea a eșuat. Poți descărca fișierul.';
+      }finally{ send.disabled=false; }
+    };
+  }catch(e){
+    console.warn('Backup Taifas',e);
+    toast('Backup-ul nu a putut fi pregătit. ' + (e?.message||'Încearcă din nou.'),6500);
+  }finally{
+    backupPreparing=false;
   }
-  if(!done) download(blob, name);
-  S.bkLast = Date.now(); delete S.bkSnooze; saveSettings();
-  toast('💾 Backup gata (' + (blob.size / 1048576).toFixed(1) + ' MB).'); drawBk(); if(!$('#vHome').hidden) renderHome();
 }
 // 8.5: amintirea de backup (pe Acasă) și starea din Setări
 const bkDue = () => S.bkEvery !== 'off' && chars.length && Date.now() - (S.bkLast || 0) > 7 * 864e5 && Date.now() > (S.bkSnooze || 0);
