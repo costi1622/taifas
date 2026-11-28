@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.3';
+const APP_VER = '17.7.4';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -19010,9 +19010,60 @@ async function exportAll(share){
 const bkDue = () => S.bkEvery !== 'off' && chars.length && Date.now() - (S.bkLast || 0) > 7 * 864e5 && Date.now() > (S.bkSnooze || 0);
 function bkAgo(){ if(!S.bkLast) return 'niciodată'; const d = Math.floor((Date.now() - S.bkLast) / 864e5); return d < 1 ? 'azi' : d === 1 ? 'ieri' : `acum ${d} zile`; }
 function drawBk(){ const el = $('#stBkInfo'); if(el) el.textContent = 'Ultimul backup: ' + bkAgo() + '.'; }
+async function readBackup(file){
+  if(!file.size)throw new Error('Fișierul este gol.');
+  if(file.size<=8*1024*1024)return JSON.parse(await file.text());
+  const prefix=await file.slice(0,65536).text();
+  const header=/^\s*\{\s*"app"\s*:\s*"taifas2"\s*,\s*"v"\s*:\s*"[^"\\]*"\s*,\s*"date"\s*:\s*"[^"\\]*"\s*,\s*"data"\s*:\s*\{/.exec(prefix);
+  if(!header){
+    if(file.size<=64*1024*1024)return JSON.parse(await file.text());
+    throw new Error('Antet necunoscut pentru un backup mare.');
+  }
+  const result=JSON.parse(header[0]+'}}');
+  result.data=Object.create(null);
+  let depth=0, quoted=false, escaped=false, parts=[], closed=false, end='', entries=0;
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  for(let offset=new Blob([header[0]]).size;offset<file.size;offset+=1048576){
+    const chunk=file.slice(offset,offset+1048576);
+    const text=decoder.decode(await chunk.arrayBuffer(),{stream:offset+chunk.size<file.size});
+    let start=0;
+    for(let i=0;i<text.length;i++){
+      if(closed){end+=text.slice(i);if(end.trim().length>1)throw new Error('Conținut după încheierea backupului.');break;}
+      const ch=text[i];
+      if(quoted){
+        if(escaped)escaped=false;
+        else if(ch==='\\')escaped=true;
+        else if(ch==='"')quoted=false;
+      }else if(ch==='"')quoted=true;
+      else if(ch==='{'||ch==='[')depth++;
+      else if(depth===0&&(ch===','||ch==='}')){
+        parts.push(text.slice(start,i));
+        const record=JSON.parse('{'+parts.join('')+'}');
+        const keys=Object.keys(record);
+        if(keys.length!==1)throw new Error('Înregistrare de backup lipsă.');
+        const key=keys[0], value=record[key];
+        result.data[key]=value && typeof value==='object' && Object.hasOwn(value,'__blob')?decodeBackupMedia(value):value;
+        entries++;
+        parts=[];
+        start=i+1;
+        closed=ch==='}';
+      }else if(ch==='}'||ch===']')depth--;
+    }
+    if(!closed)parts.push(text.slice(start));
+    if(offset% (32*1048576)<1048576)toast('Citesc backup-ul… '+Math.floor(100*(offset+chunk.size)/file.size)+'%',6000);
+  }
+  if(!entries||!closed||end.trim()!=='}')throw new Error('Backup-ul se termină înainte de ultima înregistrare.');
+  return result;
+}
+function decodeBackupMedia(value){
+  if(typeof value.__blob!=='string'||(value.type!=null&&typeof value.type!=='string'))throw new Error('Fișier media invalid în backup.');
+  const parts=[];
+  for(let i=0;i<value.__blob.length;i+=1048576)parts.push(b64ToBlob(value.__blob.slice(i,i+1048576),value.type));
+  return new Blob(parts,{type:value.type??'image/png'});
+}
 async function importAll(file){
   try{
-    const j = JSON.parse(await file.text());
+    const j = await readBackup(file);
     if(!j || j.app !== 'taifas2' || !j.data || typeof j.data !== 'object' || Array.isArray(j.data) || !Object.keys(j.data).length) throw new Error('Nu e un backup Taifas 2 cu date.');
     const settings = j.data.settings ?? {};
     if(typeof settings !== 'object' || Array.isArray(settings)) throw new Error('Setările din backup sunt invalide.');
