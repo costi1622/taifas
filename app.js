@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.7';
+const APP_VER = '17.7.8';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -5133,6 +5133,38 @@ const fdist = (a, b) => { if(!a || !b || a.length !== b.length) return 9;
   if(a.length > 200){ let d = 0, na = 0, nb = 0; for(let i = 0; i < a.length; i++){ d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; } return 1 - d / (Math.sqrt(na * nb) || 1); }
   return Math.sqrt(a.reduce((t, v, i) => t + (v - b[i]) ** 2, 0)); };
 // distanța dintre fața din poză și fața personajului: sub ~0,5 = aceeași persoană (null = n-am putut măsura)
+async function sheetPoseDistance(c,generated,pose){
+  const angles=pose.role==='three'?['l34','r34','l34s','r34s']:pose.role==='side'?['side','side2']:[];
+  const excluded=new Set([c.photo,c.photoFull,...(c.visualIdentity?.refs||[]).map(r=>r.key)]);
+  const rows=sheetOf(c).filter(r=>angles.includes(r.ang)&&!r.weak);
+  if(!rows.length)return null;
+  const original=await DB.get(c.photo);
+  const faces=original?await faceDescs(original):[];
+  if(faces.length!==1)return null;
+  const compare=face=>{
+    const pairs=[[generated.d,face.d,(generated.j||'f')===(face.j||'f')],
+      [generated.j==='a'?generated.fa:generated.d,face.j==='a'?face.fa:face.d,true]];
+    for(const [a,b,compatible] of pairs){
+      if(compatible&&a?.length&&a.length===b?.length)return fdist(a,b);
+    }
+    return null;
+  };
+  const canonical=compare(faces[0]);
+  if(!Number.isFinite(canonical))return null;
+  let best=null;
+  for(const row of rows){
+    for(const [key,d,approved] of [[row.k,row.d,row.okU],[row.k2,row.d2,false]]){
+      if(!key||excluded.has(key)||refOut(c,key))continue;
+      if(!approved&&!(Number.isFinite(d)&&d<=sheetMaxOf(c,row.ang)))continue;
+      const blob=await DB.get(key).catch(()=>null);
+      const refs=blob?await faceDescs(blob).catch(()=>[]):[];
+      if(refs.length!==1||!viPoseCompatible(pose,viPose(refs[0].lm)))continue;
+      const distance=compare(refs[0]);
+      if(Number.isFinite(distance)&&(!best||distance<best.distance))best={distance,angle:row.ang};
+    }
+  }
+  return best?{d:Math.max(canonical,best.distance),angle:best.angle,canonical,sheet:best.distance}:null;
+}
 async function idDistance(c, blob){
   const errors=[];
   const got = await faceDescs(blob); if(!got.length) return {d:null,n:0,reason:'detector: nicio față în fotografia generată'};
@@ -5168,7 +5200,13 @@ async function idDistance(c, blob){
       if(!matched||d<matched.d)matched={d,slot};
     }
     if(matched){best=matched.d;via='reper aprobat '+VI_ROLES[matched.slot];}
-    else if(target!=='front'){best=null;via=null;errors.push('fără descriptor comparabil pentru '+target);}
+    else if(target!=='front'){
+      const sheet=await sheetPoseDistance(c,g,pose).catch(e=>{errors.push(String(e.message||e));return null;});
+      if(sheet){
+        best=sheet.d;via='portret principal + fișă: '+SHEET_RO[sheet.angle];poseRefs++;
+        poseAudit.push({slot:target,status:'compared',source:'sheet',canonical:sheet.canonical,d:sheet.sheet});
+      }else{best=null;via=null;errors.push('fără descriptor comparabil pentru '+target);}
+    }
   }
   return {d:best == null ? null : Math.round(best * 1000) / 1000, n:got.length, via, pose, poseRefs, poseAudit, j:got[0]?.j || 'f', reason:best==null?('niciun descriptor compatibil; repere principale '+ref.length+'; '+errors.join('; ')):null};
 }
