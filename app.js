@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.8';
+const APP_VER = '17.7.9';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1607,7 +1607,10 @@ async function visual175References(c,intent){
       }
     }
   }
-  if(bodyRef){refs.push(bodyRef);labels.push('full-person reference for visible natural build and proportions only; use image 1 for facial identity');}
+  if(bodyRef){
+    refs.push(bodyRef);
+    labels.push('full-person reference for visible natural build and proportions. When the user asks to keep the outfit from the full-body photo, match the clothing and shoes visible in this image. Use image 1 for facial identity');
+  }
   return {refs,labels,bodyKey};
 }
 async function visual161Generate(c,intent,signal,opt){
