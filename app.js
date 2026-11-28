@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.0';
+const APP_VER = '17.8.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1525,13 +1525,16 @@ function visual177Slots(intent){
   return target==='front'?['front']:target==='three'?['threeLeft','threeRight']:target==='side'?['sideLeft','sideRight']:[target];
 }
 async function visual175References(c,intent){
-  const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 17.7: lipsește portretul original.');
-  const face=await visual1743OriginalHead(full), refs=[face], labels=['canonical face; primary identity reference'];
-  const slots=visual177Slots(intent);
-  const approved=(c.visualIdentity?.refs||[]).filter(r=>r.approved&&r.key&&r.key!==c.photo&&slots.includes(r.role));
-  for(const r of approved){const b=await DB.get(r.key).catch(()=>null);if(!b)continue;refs.push(await visual1743OriginalHead(b));labels.push('approved facial geometry at requested orientation; same character');break;}
+  const full=c.photo?await DB.get(c.photo):null;if(!full)throw new Error('Motor 17.8: lipsește portretul original.');
+  const face=await visual1743OriginalHead(full);
   if(visual174NeedsBody(intent)&&!looksYoung(c)){
-    const body=await viBodyFallback(c);if(body){const crop=await personCrop(body.b,body.k,true).catch(()=>null);refs.push(crop||body.b);labels.push('original full-person reference; preserve visible natural body proportions; ignore clothing and background');}
+    const body=await viBodyFallback(c);
+    if(body)return {refs:[body.b,face],labels:['original uncropped full-person reference; primary body geometry and silhouette','canonical face; facial identity only']};
+  }
+  const refs=[face],labels=['canonical face; primary identity reference'];
+  const slots=visual177Slots(intent);
+  for(const r of (c.visualIdentity?.refs||[]).filter(r=>r.approved&&r.key&&r.key!==c.photo&&slots.includes(r.role))){
+    const b=await DB.get(r.key).catch(()=>null);if(!b)continue;refs.push(await visual1743OriginalHead(b));labels.push('approved facial geometry at requested orientation; same character');break;
   }
   return {refs,labels};
 }
@@ -1542,7 +1545,7 @@ async function visual161Generate(c,intent,signal,opt){
   const permanent=canonicalAgeText(c,c.visualIdentity?.permanent||'').slice(0,1200);
   const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (permanent ? '. Permanent character design: '+permanent : '') + '. All reference images depict one character. Preserve the canonical identity; do not average different appearances. Match the requested framing with margin around the visible subject.', model=S.wkChat||'ancorat';
   if(rwCapLeft()<rwPer())throw new Error('Plafon Runware insuficient.');
-  const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:1024,px2:1024,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
+  const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:visual174NeedsBody(intent)?1536:1024,px2:1024,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
   return {blob,prompt,engine:'visual161',refs:labels.join(' + '),bounded:true};
 }
 
