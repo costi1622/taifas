@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.5.0';
+const APP_VER = '17.6.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1475,12 +1475,13 @@ function visual161Intent(raw){
   if(/\b(?:impreuna|cu mine|together|aceeasi|same scene|ca inainte|din nou|again|oglinda|mirror)\b/.test(n)||exposureMode(t)!=='clothed')return null;
   const l=photoRequestLock(t), face=/doar (?:cu )?fata|numai fata|face only|portret facial/.test(n), close=face||l.frame==='close'||/\b(?:portret|de aproape|selfie de aproape)\b/.test(n);
   const chest=/de la piept in sus|piept in sus|chest[- ]up|from the chest up/.test(n);
+  const crop=/pana la genunchi|head to knees/.test(n)?'knees':/pana la coapse|head to thighs/.test(n)?'thighs':/pana la talie|de la talie in sus|waist[- ]up|head to waist/.test(n)?'waist':null;
   const frame=l.frame==='full'?'full':close||chest?'close':'mid';
   if(!frame)return null;
   const angle=/\b(?:90 (?:de grade|degrees)|din profil|profil lateral|side profile)\b/.test(n)?'side':/\b(?:35|40|45) (?:de grade|degrees)\b|trei sferturi|three.quarter|¾|3\/4/.test(n)?'three':'front';
   const dir=/dreapta imaginii|image right|spre dreapta/.test(n)?'right':/stanga imaginii|image left|spre stanga/.test(n)?'left':'';
   const selfie=/\bselfie\b/.test(n)&&!/nu (?:este|e) (?:un )?selfie|not (?:a )?selfie|fara selfie|no selfie/.test(n), noProps=/fara (?:[^.!?]{0,80}\b)?(?:obiecte|cana|telefon|maini)|no (?:props|objects|hands)/.test(n), noHands=/fara (?:[^.!?]{0,45}\b)?maini|no hands/.test(n);
-  const rules=[frame==='full'?'Full-body photo, entire person head to feet inside frame, both shoes visible with floor below and space above head':face?'Close-up face only portrait, hairline to chin':chest?'Close-up chest up, crop above waist, lower edge at chest, no waist or lap':frame==='mid'?'Medium portrait, follow the requested crop and pose':'Close-up head and shoulders only, crop at collarbones, chest and lower torso outside frame',angle==='side'?'Strict side profile, head turned 90 degrees':angle==='three'?'Three-quarter view, head turned 45 degrees, both eyes visible':'Frontal view, looking toward camera'];
+  const rules=[frame==='full'?'Full-body photo, entire person head to feet inside frame, both shoes visible with floor below and space above head':face?'Close-up face only portrait, hairline to chin':chest?'Close-up chest up, crop above waist, lower edge at chest, no waist or lap':frame==='mid'?(crop?'Medium portrait, head to '+crop+', include the requested boundary in frame':'Medium portrait, flexible crop; no exact lower boundary requested'):'Close-up head and shoulders only, crop at collarbones, chest and lower torso outside frame',angle==='side'?'Strict side profile, head turned 90 degrees':angle==='three'?'Three-quarter view, head turned 45 degrees, both eyes visible':'Frontal view, looking toward camera'];
   if(dir&&angle!=='front')rules[1]+=' toward the image '+dir;
   if(l.daylight)rules.push('Natural daylight, daytime');
   if(/\bseara\b|\bevening\b/.test(n))rules.push('Evening lighting');
@@ -1489,7 +1490,7 @@ function visual161Intent(raw){
   if(/gradina|garden/.test(n))rules.push('In the garden');
   rules.push(selfie?'Direct selfie, camera outside frame':'Stationary camera, ordinary photograph');
   if(noProps)rules.push('No unrequested props');if(noHands&&frame==='close')rules.push('Hands outside frame');
-  return {frame,face,chest,angle,dir,selfie,rules,raw:t,shot:rules.join('. ')+'. Explicit user request (Romanian or English): '+t};
+  return {frame,crop,face,chest,angle,dir,selfie,rules,raw:t,shot:rules.join('. ')+'. Explicit user request (Romanian or English): '+t};
 }
 function visual161Prompt(intent,labels,age=null){return ['Create one ordinary fully clothed photograph. Follow the current request only; do not copy the reference background, lighting, pose, clothing or temporary hair condition unless explicitly requested. Unspecified scene details are flexible; identity is not. Preserve the reference facial identity, permanent hair color and natural proportions. Keep the same facial geometry, eye spacing, nose shape, jawline, age-related skin texture and distinguishing marks. Do not beautify, rejuvenate or reshape the person. Where a body reference is supplied, preserve its shoulder width, torso and limb proportions in the visible region. Do not infer changes to hidden anatomy. Unless requested otherwise, ordinary dry hair and appropriate clothing.',...(age==null?[]:[`Character age: ${age} years. Preserve age-consistent facial appearance.`]),...intent.rules,'Current user request: '+intent.raw,...labels.map((x,i)=>'Image '+(i+1)+': '+x),'When the original outfit is explicitly requested, reproduce the visible fabric pattern, neckline, sleeve shape and fastenings rather than inventing a similar garment. Photorealistic, natural anatomy.'].join('. ');}
 // 17.4.1: only original or explicitly approved body references in the direct route.
@@ -1497,8 +1498,8 @@ async function visual174Body(c){
   if(looksYoung(c))return null;
   for(const key of viBodyKeys(c)){
     const b=await DB.get(key).catch(()=>null);if(!b)continue;
-    const crop=await personCrop(b,key).catch(()=>null);
-    const blob=await headHide(crop||await wholeRef(b),'visual174:'+key);
+    const crop=await personCrop(b,key,true).catch(()=>null);
+    const blob=await headHide(crop||b,'visual176:'+key);
     if(blob)return blob;
   }
   return null;
@@ -1507,7 +1508,7 @@ function visual174NeedsBody(intent){return intent.frame==='full'||intent.frame==
 function visual174Size(intent){return intent.frame==='full'?'832x1248':undefined;}
 // 17.4.3: native original pixels, no synthetic enlargement or generated fallback.
 function visual1743Crop(W,H,box){
-  const side=Math.min(W,H,Math.max(box.w*W,box.h*H)*1.85);
+  const side=Math.min(W,H,Math.max(box.w*W,box.h*H)*1.45);
   return {side,x:Math.max(0,Math.min(W-side,(box.x+box.w/2)*W-side/2)),y:Math.max(0,Math.min(H-side,(box.y+box.h/2)*H-side/2)),out:Math.max(1,Math.min(1024,Math.round(side)))};
 }
 async function visual1743OriginalHead(full){
@@ -1530,7 +1531,7 @@ async function visual161Generate(c,intent,signal,opt){
   if(!rwReady()||S.rw!=='on')throw new Error('Motor 16.1: configurează Runware înainte de generare.');
   if(photoCreditBlocked&&S.imgCheck!=='off')throw new Error('Evaluatorul nu are credit; generarea a fost oprită.');
   const {refs,labels}=await visual175References(c,intent);
-  const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)), model=S.wkChat||'ancorat';
+  const prompt=visual161Prompt(intent,labels,canonicalPhotoAge(c)) + (c.visualIdentity?.permanent ? '. Permanent character design: '+canonicalAgeText(c,c.visualIdentity.permanent).slice(0,1200) : ''), model=S.wkChat||'ancorat';
   if(rwCapLeft()<rwPer())throw new Error('Plafon Runware insuficient.');
   const blob=await genImage(prompt,refs[0],signal,refs[1],{rw:true,prov:'worker',model,force:{two:refs.length>1,px:1024},px1:1024,px2:768,size:visual174Size(intent),extra:refs.slice(2),multi:1,why:'chat'});
   return {blob,prompt,engine:'visual161',refs:labels.join(' + '),bounded:true};
@@ -1539,7 +1540,7 @@ async function visual161Generate(c,intent,signal,opt){
 function photoRequestLock(text){
   const t=String(text||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   const close=/de la piept in sus|piept in sus|chest[- ]up|de la umeri in sus|umeri in sus|shoulders up|head and shoulders|chest up|prim[- ]plan|close[- ]?up|headshot|portret facial|face only|portret de aproape/.test(t);
-  const full=/corp(?:ul)? intreg|din cap pana in picioare|full[- ]?body|head to (?:toe|feet)|whole body/.test(t);
+  const full=/corp(?:ul)? intreg|din cap pana in picioare|(?:de la|din) cap pana (?:la|in) (?:talpi|picioare|varful picioarelor)|(?:de la|din) cap pana jos|full[- ]?body|head to (?:toes?|feet)|whole body/.test(t);
   const daylight=/lumina naturala|lumina zilei|pe timp de zi|natural daylight|daylight|daytime/.test(t);
   return {frame:close!==full?(close?'close':'full'):null,daylight};
 }
@@ -1818,6 +1819,8 @@ function poseLineRo(ps){
 function framingOf(shot){
   const t = cleanPhotoScene(shot).toLowerCase();
   if(/^(?:priority outfit: fully clothed\. keep or restore clothing appropriate to the scene\. scene: )?full-body photo, entire person head to feet inside frame/.test(t)) return {k:'full',p:'Full-body photo: entire person from head to feet, no cropped limbs'};
+  if(/medium portrait, head to (knees|thighs|waist)/.test(t)) return {k:'mid',p:'Medium portrait: head to '+t.match(/medium portrait, head to (knees|thighs|waist)/)[1]+', requested boundary visible'};
+  if(/medium portrait, flexible crop/.test(t)) return {k:'mid',p:'Medium portrait: flexible lower boundary, follow explicit request'};
   if(/close-up chest up, crop above waist/.test(t)) return {k:'close',p:'Chest-up portrait, lower edge at chest, no waist, lap or hands'};
   if(/face only portrait/.test(t)) return {k:'close',p:'Tight facial portrait from hairline to just below chin, no torso, no extended camera arm; stationary camera'};
   if(POV_RE.test(t)){   // 10.1 (S1): din ochii tăi, nu selfie
@@ -3514,7 +3517,8 @@ const ARC_TGT = .62;   // 14.0: ținta ArcFace (asemănare); distanța = 1 − a
 const fRet = (opt = {}) => opt.idLeg ? FACE_RET : fdModeNow() === 'a' ? 1 - ARC_TGT : .33, fRet2 = (opt = {}) => opt.idLeg ? FACE_RET2 : fdModeNow() === 'a' ? 1 - ARC_TGT : .35;   // 10.9: a doua trecere de retuș (sub 0,38 ≈ 95%)   // retușul feței: doar peste pragul ăsta (9.94: 0,36, mai strict)
 // reperul de corp: doar persoana (după segmentare), cu o margine mică, centrată pe pătrat; în memorie, pe poză
 const bodyCropCache = new Map();
-async function personCrop(blob, key){
+async function personCrop(blob, key, nativeAspect=false){
+  if(nativeAspect && key) key += ":native176";
   if(key && bodyCropCache.has(key)) return bodyCropCache.get(key);
   const u = URL.createObjectURL(blob);
   try{
@@ -3524,9 +3528,9 @@ async function personCrop(blob, key){
     if(x1 < 0 || (x1 - x0) * (y1 - y0) < 256 * 256 * .03) return null;   // nicio persoană clară
     const px = (x1 - x0) * .06 + 2, py = (y1 - y0) * .04 + 2;
     const bx = Math.max(0, (x0 - px) / 256 * W), by = Math.max(0, (y0 - py) / 256 * H), bw = Math.min(W, (x1 + px) / 256 * W) - bx, bh = Math.min(H, (y1 + py) / 256 * H) - by;
-    const K = 768, s = K / Math.max(bw, bh), cv = document.createElement('canvas'); cv.width = cv.height = K;
+    const K = 768, s = K / Math.max(bw, bh), cv = document.createElement('canvas'); cv.width = nativeAspect ? Math.max(1,Math.round(bw*s)) : K; cv.height = nativeAspect ? Math.max(1,Math.round(bh*s)) : K;
     const g = cv.getContext('2d'); g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, K, K);
-    g.drawImage(im, bx, by, bw, bh, (K - bw * s) / 2, (K - bh * s) / 2, bw * s, bh * s);
+    g.drawImage(im, bx, by, bw, bh, (cv.width - bw * s) / 2, (cv.height - bh * s) / 2, bw * s, bh * s);
     const out = await new Promise(r => cv.toBlob(r, 'image/jpeg', .92));
     if(key){ bodyCropCache.set(key, out); if(bodyCropCache.size > 12) bodyCropCache.delete(bodyCropCache.keys().next().value); }
     return out;
@@ -5763,6 +5767,8 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
     if(hardBody) throw failure('Poza a rămas nepublicată: diferență clară la măsurarea proporțiilor față de reperul de corp.');
     const quality = ordinary ? ordinaryQualityReview(checked,shot) : '';
     if(ordinary && !checked) throw failure('Poza a rămas nepublicată: evaluatorul vizual nu a putut verifica fotografia. Verifică manual fotografia.');
+    if(opt.visual161 && checked?.face != null && checked.face < 7) throw failure('Poza a rămas nepublicată: fidelitate facială vizuală insuficientă.');
+    if(opt.visual161 && bodyVisible && !(checked?.body >= 7)) throw failure('Poza a rămas nepublicată: proporțiile vizibile nu sunt confirmate de evaluator.');
     if(opt.visual161 && checked?.missing?.length) throw failure('Poza a rămas nepublicată: detalii solicitate lipsă — '+checked.missing.join('; '));
     if(quality) throw failure('Poza a rămas nepublicată: '+quality+'. Verifică manual fotografia.');
     if(face == null && !(checked?.face >= 9)) throw failure('Poza a rămas nepublicată: comparatorul local nu a furnizat un rezultat; evaluare vizuală '+(checked?.face ?? '—')+'/10. Verifică manual fotografia existentă, fără regenerare.');
