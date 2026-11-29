@@ -6061,7 +6061,20 @@ async function compareChatBodyReferences(c,m){
   if(rwCapLeft() < rwPer()) throw Error('După prima imagine, plafonul Runware nu mai acoperă a doua generare.');
   const variant = await rwRun(rw.prompt,changed,rw.w,rw.h,signal,rw.model,1,seed);
   const images = await Promise.all([baseline,variant].map(async blob=>'data:image/jpeg;base64,'+await b64C(blob)));
-  openSheet(`<h4>Comparație repere de corp</h4><div class="pad"><p>Același prompt, model și seed (${seed}). S-a schimbat doar imaginea 2. Rezultatele sunt afișate local.</p><div class="refgrid">${images.map((url,i)=>`<figure><img src="${esc(url)}" alt="${i ? 'Portret folosit pentru corp' : 'Reper corp întreg'}"><figcaption>${i ? 'B · Portretul drept reper de corp' : 'A · Reper corp întreg'}</figcaption></figure>`).join('')}</div></div>`);
+  const labels = ['A · Reper corp întreg','B · Portretul drept reper de corp'];
+  const panel = openSheet(`<h4>Comparație repere de corp</h4><div class="pad"><p>Același prompt, model și seed (${seed}). S-a schimbat doar imaginea 2.</p><div class="body-ab">${images.map((url,i)=>`<figure><button type="button" data-body-ab-zoom aria-label="Mărește sau micșorează varianta ${i ? 'B' : 'A'}" aria-pressed="false"><img src="${esc(url)}" alt="${labels[i]}"></button><figcaption>${labels[i]}</figcaption></figure>`).join('')}</div><div class="btns"><button class="btn" type="button" data-close>Închide</button></div></div>`);
+  panel.querySelector('.sheet').classList.add('body-ab-sheet');
+  panel.querySelectorAll('[data-body-ab-zoom]').forEach(button=>{
+    button.onclick = () => {
+      const figure = button.closest('figure');
+      const grid = figure.parentElement;
+      const zoom = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed',String(zoom));
+      grid.classList.toggle('focused',zoom);
+      figure.classList.toggle('focused',zoom);
+      if(zoom) figure.scrollIntoView({block:'nearest'});
+    };
+  });
 }
 /* 13.3: ce rămâne din total după pașii numiți (salvare, pregătirea reperelor, raportul pozei) */
 const TM_KEYS = ['scena', 'cadru', 'schite', 'variante', 'alegere', 'final', 'retus', 'verificare', 'reparare', 'garantie', 'masurare', 'finisare'];
