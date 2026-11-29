@@ -2417,9 +2417,9 @@ async function etalonToRef(c, k){
   return {ok:true, done};
 }
 // 16.0.7.7: canonical source, native pixels, no generated close-reference substitution.
-async function canonicalSceneHead(c, full, id, fr, variant=0){
+async function canonicalSceneHead(c, full, id, fr, variant=0, sourceOnly=false){
   const box = await viLocalBox(full);
-  if(!box) return headRefOf(c, full, id);
+  if(!box) return sourceOnly ? full : headRefOf(c, full, id);
   const u = URL.createObjectURL(full);
   try{
     const im = await loadImgEl(u), W=im.naturalWidth,H=im.naturalHeight;
@@ -2739,23 +2739,24 @@ async function sheetGen(c, force, onStep, o = {}){
   if(!want.length) return false;   // nu consumă ultima parte din plafon
   const k0 = c.photo; sheetBusy = c.id; keepAwake(true); if(!o.redo){ const at = sl ? Date.now() - 7 * 864e5 + 3600e3 : Date.now(); c.sheetTry = {k:k0, at, set:SHEET_SET(), bv:bodyVer(c)}; c.sheetFill = {k:k0, at, set:SHEET_SET(), bv:bodyVer(c)}; }   // tăiat de plafon: restul, peste o oră await saveChars();
   try{
-    const crs = closeOf(c);
-    const [base, ref, cr] = await Promise.all([DB.get(k0), profDesc(c).catch(() => null), crs ? DB.get(crs.img).catch(() => null) : null]);
+    const crs = manualRedo ? null : closeOf(c);
+    const [base, ref, savedClose] = await Promise.all([DB.get(k0), profDesc(c).catch(() => null), crs ? DB.get(crs.img).catch(() => null) : null]);
     if(!base || !ref) return false;   // fără față măsurabilă în profil nu se poate verifica
+    const portraitHead = manualRedo ? await canonicalSceneHead(c,base,null,{k:'mid'},0,true).catch(()=>null) : null;
+    const cr = manualRedo ? (portraitHead && portraitHead !== base ? portraitHead : null) : savedClose;
     const out = [];
     let doneN = 0, noRes = 0; refProg.lbl = 'fața'; refProg.i = 0; refProg.n = want.length;
     const one = async ang => {   // 11.1 (V1, V2): un unghi; două unghiuri în același timp
       if(c.photo !== k0) return;
       const vw = SHEET_VIEWS[ang], mxN = sheetMaxOf(null, ang);
       const manual = manualRedo;
-      const primaryThreeQuarter = ang === 'l34' || ang === 'r34';
-      const mx = manual && primaryThreeQuarter ? Math.min(sheetMaxOf(c,ang),.38) : sheetMaxOf(c,ang);
+      const mx = manual ? mxN : sheetMaxOf(c,ang);
       if(onStep) onStep(ang, doneN);
       const p = `Edit this exact photo: the same person, photographed from ${vw}. Head and shoulders, ${SHEET_LIT[ang] ? 'softly blurred background' : 'plain softly blurred background, even soft light'}. Keep the exact same face and identity, hairstyle, skin and age, and the same clothes.${bodyHint(c)}${manual ? manualFaceReferencePrompt(ang) : ''} ${photoHairInstruction('')}${STIL_TAG.photo}`;
       const p2 = cr ? p + (manual ? ' Image 1 is the primary portrait. Use the close-up in image 2 only for facial detail, with eyewear determined by image 1.' : ' Image 2 is a close-up of the same person: use it for the exact face (face shape, eyes, eyebrows, nose, lips, skin, glasses); everything else from image 1.') : p;
       const cands = [], h0 = have.find(y => y.ang === ang), needTwo = !(h0 && h0.k && !force);
       let stop = false, gotAny = false, bestAny = null, rf = 0; const RF = o.redo ? 1 : 2;   // 11.9: rafinări ale feței
-      const idImg = manual ? base : cr || base;
+      const idImg = cr || base;
       const refresh = refreshExistingReference(force, o, h0, bodyVer(c)) && h0.d != null && h0.d < mx && c.sheet?.rv === PROFD_V;
       const TR = o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : SHEET_TRIES;
       const comparable = c.sheet?.rv === PROFD_V && (h0?.bv || 0) === bodyVer(c);
@@ -2771,7 +2772,7 @@ async function sheetGen(c, force, onStep, o = {}){
         // 11.9: niciunul destul de asemănător → a doua trecere: același cadru (unghi, păr, haine, lumină), doar fața refăcută după portret
         while(!refresh && !stop && (!o.redo || t < TR && capacity() > 0) && rf < RF && bestAny && sheetRefineOn() && !cands.some(x => x.d != null && x.strict)){
           rf++;
-          const pr = `Edit image 1: keep the pose, head angle, expression, framing, hair, clothes, light and background of image 1 exactly as they are. Change only the face so it is exactly the face of the person in image 2: the same face shape, eyes, eyebrows, nose, lips, jawline, skin and age${!manual && /glasses/i.test(c.physEn || '') ? ', the same glasses' : ''}.${manual ? ' Image 2 is the primary portrait. Match its eyewear exactly, including the absence of glasses.' : ''} Photorealistic, natural, seamless. ${photoHairInstruction('')}${STIL_TAG.photo}`;
+          const pr = `Edit image 1: keep the pose, head angle, expression, framing, hair, clothes, light and background of image 1 exactly as they are. Change only the face so it is exactly the face of the person in image 2: the same face shape, eyes, eyebrows, nose, lips, jawline, skin and age${!manual && /glasses/i.test(c.physEn || '') ? ', the same glasses' : ''}.${manual ? ' Image 2 comes from the primary portrait. Match its eyewear exactly, including the absence of glasses.' : ''} Photorealistic, natural, seamless. ${photoHairInstruction('')}${STIL_TAG.photo}`;
           let rbs = []; try{ rbs = await genMany(pr, bestAny.b, idImg, {model:mdl, size:'768x1024', force:{two:true}, px1:1024, px2:768, p1:pr, quiet:true, why:'profil', signal:o.signal,...provider}, o.redo ? 1 : 2); }catch(e){ if(o.redo) stop = true; break; }
           if(o.redo) t += Math.max(1, rbs.length);
           for(const b of rbs) await take(b,true);
@@ -2785,9 +2786,9 @@ async function sheetGen(c, force, onStep, o = {}){
           gotAny = true; const fs = await faceDescs(b).catch(() => []);
           const best = fs.length ? fs.map(f => ({f, d:fdist(f.d, ref)})).sort((x, y) => x.d - y.d)[0] : null;
           if(!best) return;
-          if(!bestAny || best.d < bestAny.d) bestAny = {b, d:best.d};   // 11.9: cel mai apropiat de până acum (se rafinează)
           const d = Math.round(best.d * 1000) / 1000;
-          if(best.d < mxN && faceSheetScorePass(d)) cands.push({strict:best.d < mx, b, d, box:{x:best.f.box.x / best.f.W, y:best.f.box.y / best.f.H, w:best.f.box.w / best.f.W, h:best.f.box.h / best.f.H}, ...(refined ? {rf:true} : {})});
+          if(!bestAny || d < bestAny.d) bestAny = {b,d};
+          if(faceSheetScorePass(d) && (manual || best.d < mxN)) cands.push({strict:manual || best.d < mx, b, d, box:{x:best.f.box.x / best.f.W, y:best.f.box.y / best.f.H, w:best.f.box.w / best.f.W, h:best.f.box.h / best.f.H}, ...(refined ? {rf:true} : {})});
       }
       const strict = cands.filter(x => x.strict);
       const use = o.redo ? strict.filter(x => redoReferenceAccept(x,h0,comparable,'d')) : strict.length ? strict : cands;
@@ -2825,9 +2826,12 @@ async function sheetGen(c, force, onStep, o = {}){
 async function sheetReject(c, ang, onStep){
   if(!manualFaceSheetOn(c) || (!sheetOn(c) && !rwFor('ancorat'))) return false;
   const v = sheetOf(c), x = v.find(y => y.ang === ang); if(!x && !sheetDropOf(c).has(ang)) return false;   // 12.2: și un unghi scos
-  c.sheetRej = c.sheetRej || {}; c.sheetRej[ang] = Math.min(3, (c.sheetRej[ang] || 0) + 1); await saveChars();   // 11.2: cel vechi rămâne până iese unul nou
-  if(c.sheetDrop && Array.isArray(c.sheetDrop.a)) c.sheetDrop.a = c.sheetDrop.a.filter(a => a !== ang);   // 12.2
-  return await sheetGen(c, false, onStep, {only:[ang], redo:true, strictFaceRedo:true, signal:new AbortController().signal}).catch(() => false);
+  const ok = await sheetGen(c, false, onStep, {only:[ang], redo:true, strictFaceRedo:true, signal:new AbortController().signal}).catch(() => false);
+  if(ok && c.sheetDrop?.a?.includes(ang)){
+    c.sheetDrop.a = c.sheetDrop.a.filter(a => a !== ang);
+    await saveChars();
+  }
+  return ok;
 }
 // cele mai potrivite unghiuri pentru scena cerută
 function sheetPick(c, shot, n = 2){
@@ -8966,7 +8970,7 @@ function drawSheet(c, box){
       { const K2 = kitState(c), left = K2.items.filter(x => !x.ok && !x.warn), warn = K2.items.filter(x => x.warn);
         toast(left.length ? '⏳ N-au ieșit încă: ' + left.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + '. Încearcă din nou peste câteva minute.' : warn.length ? '✅ Gata. ⚠️ ' + warn.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + ': vezi motivul în listă.' : '✅ Pachetul de identitate e complet.', 5000); }
       const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } }; }
-  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, generate din portret și verificate pe dispozitiv. Procentul indică asemănarea facială estimată. Reperele generate sub 90% sau fără scor rămân inactive. La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a reface doar acel unghi. Reperul actual rămâne dacă alternativa nu trece verificarea. Pentru cele două unghiuri ¾, refacerea urmărește minimum 95%.' : 'Se face singură după prima poză din chat (~7–15 imagini, o dată).'}</small>
+  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, generate din portret și verificate pe dispozitiv. Procentul indică asemănarea facială estimată. Reperele generate sub 90% sau fără scor rămân inactive. La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a reface doar acel unghi. Reperul actual rămâne dacă alternativa nu trece verificarea. Refacerea acceptă un candidat de minimum 90% care trece verificarea de asemănare.' : 'Se face singură după prima poză din chat (~7–15 imagini, o dată).'}</small>
     ${v.length ? `<div class="shgrid">${v.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${manualFaceSheetOn(c) ? `<button type="button" class="shx" data-shx="${esc(x.ang)}" aria-label="Nu seamănă: refă unghiul">✕</button>` : ''}${x.weak && faceSheetScorePass(x.d) && sheetOn(c) ? `<button type="button" class="shok" data-sok="${esc(x.ang)}" aria-label="E bună: folosește-l">✓</button>` : ''}<figcaption>${esc(SHEET_RO[x.ang] || x.ang)}<br>${!faceSheetActive(x) ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.d != null ? '👤 ' + idPct(x.d) + '%' : '—'}</figcaption></figure>`).join('')}</div>` : ''}
     ${bv.length ? `<small style="margin-top:6px">🧍 Fișa de corp (din poza întreagă, verificată prin măsurare; se alege după poziția din scenă):</small><div class="shgrid">${bv.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${sheetOn(c) ? `<button type="button" class="shx" data-bsx="${esc(x.pose)}" aria-label="Nu seamănă: refă poziția">✕</button>` : ''}${x.weak && sheetOn(c) ? `<button type="button" class="shok" data-bok="${esc(x.pose)}" aria-label="E bună: folosește-o">✓</button>` : ''}<figcaption>${esc(BSHEET_RO[x.pose] || x.pose)}<br>${x.weak ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.bd != null && !BSHEET_NOBODY.has(x.pose) ? '🧍 ' + bodyPct(x.bd) + '%' : BSHEET_NOBODY.has(x.pose) ? 'Unghi fără scor de siluetă' : 'Siluetă nemăsurată'}</figcaption></figure>`).join('')}</div>` : c.photoFull && S.idSheet !== 'off' ? '<small style="margin-top:6px">🧍 Fișa de corp (¾, profil, așezată) se face singură după fișa feței.</small>' : ''}
     ${v.some(x => !faceSheetActive(x)) || bv.some(x => x.weak) ? `<small style="margin-top:6px">⚠️ = măsurat ca mai puțin asemănător${fdModeNow() === 'a' ? ' (judecător: ArcFace)' : ''}. La față nu se folosește; la corp se folosește oricum (silueta se compară greu între poziții diferite). ✓ = e bun, folosește-l; ✕ = refă-l.</small>` : ''}
@@ -8993,7 +8997,15 @@ function drawSheet(c, box){
     const ang = bt.dataset.shx; bt.disabled = true; bt.innerHTML = '<span class="spin"></span>'; redoInfo = null;
     toast(`🧩 Refac „${SHEET_RO[ang] || ang}”: încerc întâi o variantă, cel mult trei în total.`, 3000);
     const ok = await sheetReject(c, ang).catch(() => false), ri = redoInfo, x2 = sheetOf(c).find(y => y.ang === ang);
-    toast(ok ? `🧩 „${SHEET_RO[ang] || ang}” e refăcut${x2 && x2.d != null ? ': ' + idPct(x2.d) + '%' + (x2.weak ? ' (încă ⚠️, dar mai aproape)' : '') : ''}` : ri && ri.n === false ? `„${SHEET_RO[ang] || ang}”: generatorul n-a răspuns acum. Încearcă din nou peste câteva minute.` : `„${SHEET_RO[ang] || ang}”: cea de acum${ri && ri.old != null ? ' (' + idPct(ri.old) + '%)' : ''} rămâne în fișă. Nu am găsit o înlocuire care să treacă verificarea.`, 5000);   // 11.5
+    const name = SHEET_RO[ang] || ang;
+    const oldScore = Number.isFinite(ri?.old) ? ' (' + idPct(ri.old) + '%)' : '';
+    const bestScore = Number.isFinite(ri?.best) ? idPct(ri.best) : null;
+    const reason = !ri ? 'Verifică dacă portretul principal este accesibil și măsurabil.'
+      : !ri.n ? 'Generatorul nu a întors imagini.'
+      : bestScore == null ? 'Aplicația nu a putut măsura fața din imagini.'
+      : bestScore < FACE_SHEET_MIN_SCORE ? `Cel mai bun candidat: ${bestScore}%. Prag: ${FACE_SHEET_MIN_SCORE}%.`
+      : `Cel mai bun candidat: ${bestScore}%. Reperul existent a avut o distanță facială mai mică.`;
+    toast(ok ? `🧩 „${name}” e refăcut: ${idPct(x2.d)}%.` : `„${name}”${oldScore} rămâne în fișă. ${reason}`, 8500);
     el.remove(); const kk = $('#pfKit'); if(kk) kk.remove(); drawSheet(c, box); });
   // 11.2: ✕ pe o poziție de corp: se reface doar ea; cea veche rămâne dacă nu iese una nouă
   el.querySelectorAll('[data-bsx]').forEach(bt => bt.onclick = async e => {
