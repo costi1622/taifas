@@ -14,6 +14,7 @@ function toast(t, ms = 2600){ const el = $('#toast'); el.textContent = t; clearT
 const LATER = {};   // 8.19: ce face fiecare sarcină de fundal cu rezultatul ei (direct sau din lotul Batch)
 const DB = {
   db: null,
+  restoreTask: null,
   pf: new Map(),   // 11.7: citite din timp la pornire (o singură dată)
   open(){ return new Promise((res, rej) => {
     const r = indexedDB.open('taifas2', 1);
@@ -21,28 +22,51 @@ const DB = {
     r.onsuccess = () => { this.db = r.result; for(const k of ['imeta', 'settings', 'chars', 'groups', 'feed']) this.pf.set(k, this._req('readonly', s => s.get(k))); res(); };
     r.onerror = () => rej(r.error);
   }); },
-  _req(mode, fn){ return new Promise((res, rej) => {
-    const st = this.db.transaction('kv', mode).objectStore('kv');
-    const q = fn(st); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
-  }); },
+  _req(mode, fn){
+    if(mode === 'readwrite' && this.restoreTask){
+      return this.restoreTask.then(()=>undefined,()=>this._req(mode,fn));
+    }
+    return new Promise((resolve,reject)=>{
+      const tx = this.db.transaction('kv',mode);
+      const request = fn(tx.objectStore('kv'));
+      tx.onabort = () => reject(tx.error || new Error('Stocarea locală a anulat operațiunea.'));
+      request.onerror = () => reject(request.error);
+      if(mode === 'readonly') request.onsuccess = () => resolve(request.result);
+      else tx.oncomplete = () => resolve(request.result);
+    });
+  },
   get(k){ if(this.pf.has(k)){ const p = this.pf.get(k); this.pf.delete(k); return p; } return this._req('readonly', s => s.get(k)); },
   set(k, v){ this.pf.delete(k); return this._req('readwrite', s => s.put(v, k)); },
   del(k){ return this._req('readwrite', s => s.delete(k)); },
   keys(){ return this._req('readonly', s => s.getAllKeys()); },
+  snapshot(){ return new Promise((resolve,reject)=>{
+    const tx = this.db.transaction('kv','readonly'), rows = [];
+    const request = tx.objectStore('kv').openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if(cursor){ rows.push([cursor.key,cursor.value]); cursor.continue(); }
+    };
+    request.onerror = () => reject(request.error);
+    tx.onabort = () => reject(tx.error || Error('Citirea backup-ului a fost anulată.'));
+    tx.oncomplete = () => resolve(rows);
+  }); },
   clear(){ return this._req('readwrite', s => s.clear()); },
-  replaceAll(rows){ return new Promise((resolve, reject) => {
-    const tx = this.db.transaction('kv', 'readwrite');
-    tx.oncomplete = () => { this.pf.clear(); resolve(); };
-    tx.onabort = () => reject(tx.error || new Error('Restaurarea a fost anulată.'));
-    const store = tx.objectStore('kv');
-    try {
-      store.clear();
-      for(const [key, value] of rows) store.put(value, key);
-    } catch(error) {
-      tx.abort();
-      reject(error);
-    }
-  }); }
+  replaceAll(rows){
+    if(this.restoreTask) return Promise.reject(Error('O restaurare este deja în curs.'));
+    const task = new Promise((resolve,reject)=>{
+      const tx = this.db.transaction('kv','readwrite');
+      tx.oncomplete = () => { this.pf.clear(); resolve(); };
+      tx.onabort = () => reject(tx.error || Error('Restaurarea a fost anulată.'));
+      const store = tx.objectStore('kv');
+      try{
+        store.clear();
+        for(const [key,value] of rows) store.put(value,key);
+      }catch(error){ tx.abort(); reject(error); }
+    });
+    this.restoreTask = task;
+    task.catch(()=>{ if(this.restoreTask === task) this.restoreTask = null; });
+    return task;
+  }
 };
 
 /* ───────── stare ───────── */
@@ -102,6 +126,7 @@ async function saveChat(c = cur, ch = chat){
   delete ch._sumBusy;
   const tid = ch.tid || 'main';
   await DB.set(chatKey(c.id, tid), ch);
+  if(ch.dead || !charById(c.id)) return;
   const last = [...ch.msgs].reverse().find(m => (m.text || m.img) && !m.err);
   const preview = last ? (last.img && !last.text ? '📷 Poză' : (last.role === 'user' ? 'Tu: ' : '') + last.text.replace(/\*/g, '').slice(0, 90)) : '';
   const t = threadsOf(c).find(x => x.id === tid);
@@ -3904,8 +3929,14 @@ const kitBusy = new Set();
 const JOBS = new Map(), JOBS_DONE = []; let jobSeq = 0, hidAt = 0;
 async function jobRun(label, fn){
   const id = ++jobSeq, j = {label, hid:false, away:false}; JOBS.set(id, j);
-  try{ return await fn(); }
-  finally{ JOBS.delete(id); if(j.hid && document.hidden) JOBS_DONE.push(label); else if(j.away) toast(`✅ Gata cât ai lipsit: ${label}.`, 4500); }
+  try{
+    const result = await fn();
+    if(result !== false){
+      if(j.hid && document.hidden) JOBS_DONE.push(label);
+      else if(j.away) toast(`✅ Gata cât ai lipsit: ${label}.`,4500);
+    }
+    return result;
+  }finally{ JOBS.delete(id); }
 }
 document.addEventListener('visibilitychange', () => {
   if(document.hidden){ hidAt = Date.now(); for(const j of JOBS.values()) j.hid = true; return; }
@@ -6050,7 +6081,7 @@ const RW_TRANSIENT = /temporarily unavailable|high demand|overload|try again|tim
    Aplicația trimitea multe deodată (schițele + fișele + poza întreagă din fundal), iar coada modelului le respingea.
    Acum: cel mult 2 cereri Runware în același timp; ce rulează în fundal (fișe, poza întreagă automată, cadre pentru apel)
    așteaptă cât timp faci o poză tu; la „aglomerat” se așteaptă cât cere Runware (+ decalaj), de cel mult 4 ori. */
-const RW_MAX = 2; let rwActive = 0, rwFg = 0, rwBg = 0; const rwWait = [];
+const RW_MAX = 2; let rwActive = 0, rwFg = 0, rwBg = 0; const rwWait = new Set();
 // 14.0 (6): ce s-a întâmplat de fapt
 function rwWhy(e){
   const m = String((e && e.message) || e || '') + ' ' + ((e && e.code) || '');
@@ -6073,18 +6104,35 @@ function rwPauseLeft(){
   return Math.max(0, ms);
 }
 const rwBgHold = () => rwFg > 0;   // ca în 12.8
-const rwSlot = async fg => {
-  while(rwActive >= (fg ? RW_MAX + (rwBg > 0 ? 1 : 0) : RW_MAX) || (!fg && rwBgHold())) await new Promise(r => { rwWait.push(r); setTimeout(r, 1500); });
+const rwWake = () => { for(const wake of [...rwWait]) wake(); };
+const rwSlot = async (fg,signal) => {
+  const checkAbort = () => { if(signal?.aborted) throw new DOMException('Oprit','AbortError'); };
+  checkAbort();
+  while(rwActive >= (fg ? RW_MAX + (rwBg > 0 ? 1 : 0) : RW_MAX) || (!fg && rwBgHold())){
+    await new Promise(resolve=>{
+      const wake = () => {
+        rwWait.delete(wake);
+        signal?.removeEventListener('abort',wake);
+        resolve();
+      };
+      rwWait.add(wake);
+      signal?.addEventListener('abort',wake,{once:true});
+    });
+    checkAbort();
+  }
   rwActive++; if(!fg) rwBg++;
 };
-const rwFree = fg => { rwActive = Math.max(0, rwActive - 1); if(fg === false) rwBg = Math.max(0, rwBg - 1); const w = rwWait.splice(0); w.forEach(f => f()); };
+const rwFree = fg => { rwActive = Math.max(0,rwActive - 1); if(!fg) rwBg = Math.max(0,rwBg - 1); rwWake(); };
 async function rwRun(...a){
   const signal = a[4], fg = !!signal;   // cu signal = ceva ce aștepți tu; fără = lucru din fundal
   if(fg) rwFg++;
   try{
     for(let t = 0; ; t++){
-      await rwSlot(fg); let held = true;
-      try{ return await rwRun1(...a); }
+      await rwSlot(fg,signal); let held = true;
+      try{
+        if(signal?.aborted) throw new DOMException('Oprit','AbortError');
+        return await rwRun1(...a);
+      }
       catch(e){
         if(a[7] != null || e.name === 'AbortError' || t >= 3 || !RW_TRANSIENT.test(String(e.message || '') + ' ' + (e.code || ''))) throw e;
         const ms = Math.min(15000, (e.retryAfter ? e.retryAfter * 1000 : [2000, 4000, 7000][t] || 7000) + Math.random() * 900);
@@ -6095,7 +6143,7 @@ async function rwRun(...a){
         held = false; rwFree(fg); await naps(ms, signal);
       } finally { if(held) rwFree(fg); }
     }
-  } finally { if(fg){ rwFg = Math.max(0, rwFg - 1); rwFgEnd = Date.now(); } }
+  } finally { if(fg){ rwFg = Math.max(0, rwFg - 1); rwFgEnd = Date.now(); rwWake(); } }
 }
 const rwImageMeta = new WeakMap();
 function inheritPhotoMeta(source, target){
@@ -6654,8 +6702,12 @@ async function gSave(g = grp, gc = g === grp ? gchat : null){
   if(!g || !gc || gc.dead || !groups.includes(g)) return;
   if(gc.world?.enabled){living15Sync(gc,gMembers(g));lwTimeline(gc,gMembers(g));}
   const last = [...gc.msgs].reverse().find(m => (m.text || m.img) && !m.err && m.role !== 'sys');
-  g.lastAt = Date.now(); g.last = last ? (last.role === 'user' ? 'Tu: ' : gName(last) + ': ') + (last.img && !last.text ? '📷 Poză' : plain(last.text).slice(0, 80)) : '';
-  await DB.set('grp:' + g.id, gc); await saveGroups();
+  const preview = last ? (last.role === 'user' ? 'Tu: ' : gName(last) + ': ') + (last.img && !last.text ? '📷 Poză' : plain(last.text).slice(0,80)) : '';
+  await DB.set('grp:' + g.id,gc);
+  if(gc.dead || !groups.includes(g)) return;
+  g.last = preview;
+  if(Number.isFinite(last?.ts)) g.lastAt = last.ts;
+  await saveGroups();
 }
 function gSendBtn(){ const b = $('#gSend'), st = !!gbusy && !$('#gInp').value.trim(); b.classList.toggle('stop', st); b.innerHTML = st ? SEND_STOP : SEND_GO; }
 const gViewing = g => grp === g && !$('#vGroup').hidden && !document.hidden;
@@ -11408,7 +11460,12 @@ function findQuoted(ch, idx, frag){
   if(!best || bs < .6) return null;
   return {id:best.id, name:S.userName.trim() || 'Tu', text:plain(best.text).slice(0, 140)};
 }
-const naps = (ms, sig) => new Promise(r => { const t = setTimeout(r, ms); if(sig) sig.addEventListener('abort', () => { clearTimeout(t); r(); }, {once:true}); });
+const naps = (ms,sig) => new Promise(resolve=>{
+  if(sig?.aborted){ resolve(); return; }
+  const done = () => { clearTimeout(timer); sig?.removeEventListener('abort',done); resolve(); };
+  const timer = setTimeout(done,ms);
+  sig?.addEventListener('abort',done,{once:true});
+});
 // 5: cât ar dura să scrie (sau să înregistreze) mesajul pe telefon
 function typeMs(m){
   const t = String(m.text || ''), L = plain(t).length + (t.match(/\*[^*]*\*/g) || []).join('').length * .3;
@@ -18917,15 +18974,18 @@ async function vaultNewToken(){
 const SECRET_SETTINGS = ['key', 'wkTok', 'rwKey', 'wkBase', 'prov', 'vault', 'vaultHas', 'lock', 'pinHash', 'pinSalt', 'pinLen', 'pinV', 'bioId'];
 async function exportAll(share){
   toast('Pregătesc backup-ul…');
-  const out = {app:'taifas2', v:APP_VER, date:new Date().toISOString(), data:{}};
-  for(const k of await DB.keys()){
-    if(k === 'studio-draft') continue;
-    let v = await DB.get(k);
-    if(String(k).startsWith('aud:')) continue;   // înregistrările vocale nu intră în backup (se refac la nevoie)
-    if(/^th[msxyzf]:/.test(String(k))) continue;      // 9.13: nici miniaturile pozelor (se refac singure); 9.87: nici pozele mărite 2×
-    if(k === 'settings'){ v = {...v}; for(const x of SECRET_SETTINGS) delete v[x]; }
-    if(v instanceof Blob) v = {__blob:await blobToB64(v), type:v.type};
-    out.data[k] = v;
+  const out = {app:'taifas2',v:APP_VER,date:new Date().toISOString(),data:Object.create(null)};
+  try{
+    if(scPend){ const pending = scPend.pr; scFlush(); await pending; }
+    for(let [k,v] of await DB.snapshot()){
+      if(k === 'studio-draft' || String(k).startsWith('aud:') || /^th[msxyzf]:/.test(String(k))) continue;
+      if(k === 'settings'){ v = {...v}; for(const x of SECRET_SETTINGS) delete v[x]; }
+      if(v instanceof Blob) v = {__blob:await blobToB64(v),type:v.type};
+      out.data[k] = v;
+    }
+  }catch(error){
+    toast('Backup-ul nu a putut fi pregătit: ' + String(error.message || error),5500);
+    return;
   }
   const name = `Taifas-backup-${new Date().toISOString().slice(0, 10)}.json`, blob = new Blob([JSON.stringify(out)], {type:'application/json'});
   // 8.5: „Trimite” = meniul de partajare al telefonului (Google Drive, e-mail…); altfel descărcare în telefon
