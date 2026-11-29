@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.9.3';
+const APP_VER = '17.9.4';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -3093,6 +3093,22 @@ const sheetMaxOf = (c, ang) => (ang === 'side' || ang === 'side2' ? .52 : ang ==
 const sheetOn = c => S.idSheet !== 'off' && ((S.rw === 'on' && rwDirect()) || (S.imgProv === 'worker' && !!S.wkBase)) && !!c && !!c.photo && (c.stil || 'photo') === 'photo';
 const sheetOf = c => c && c.sheet && c.sheet.k === c.photo ? (c.sheet.v || []).filter(x => SHEET_VIEWS[x.ang]) : [];   // 12.2: doar unghiurile de acum
 let sheetBusy = null;
+function lowSheetView(lm){
+  const points=[36,45,30,8].map(i=>lm?.[i]);
+  if(!points.every(p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return null;
+  const [left,right,nose,chin]=points;
+  const x=(left[0]+right[0])/2,y=(left[1]+right[1])/2;
+  const dx=chin[0]-x,dy=chin[1]-y,length=dx*dx+dy*dy;
+  if(length<1)return null;
+  const ratio=((nose[0]-x)*dx+(nose[1]-y)*dy)/length;
+  return ratio>0&&ratio<.36;
+}
+async function commitGeneratedSheet(c,field,next){
+  const previous=c[field];
+  c[field]=next;
+  try{await saveChars();}
+  catch(error){if(c[field]===next)c[field]=previous;throw error;}
+}
 function refreshExistingReference(force, options, reference, version){
   return !!(force && !options.redo && reference?.k && !reference.weak && (reference.bv || 0) === version);
 }
@@ -3124,6 +3140,7 @@ async function sheetGen(c, force, onStep, o = {}){
   if(sl&&report&&!report.reason)report.reason='Limitele de generare permit momentan doar o parte din fișă.';
   if(!want.length) return false;   // nu consumă ultima parte din plafon
   const k0 = c.photo; sheetBusy = c.id; keepAwake(true); if(!o.redo){ const at = sl ? Date.now() - 7 * 864e5 + 3600e3 : Date.now(); c.sheetTry = {k:k0, at, set:SHEET_SET(), bv:bodyVer(c)}; c.sheetFill = {k:k0, at, set:SHEET_SET(), bv:bodyVer(c)}; }   // tăiat de plafon: restul, peste o oră await saveChars();
+  const createdKeys=[];
   try{
     const crs = closeOf(c);
     const [base, ref, cr] = await Promise.all([DB.get(k0), profDesc(c).catch(() => null), crs ? DB.get(crs.img).catch(() => null) : null]);
@@ -3181,6 +3198,14 @@ async function sheetGen(c, force, onStep, o = {}){
           const best = fs.map(f => ({f,d:fdist(f.d,ref)})).filter(x=>Number.isFinite(x.d)).sort((x,y)=>x.d-y.d)[0];
           const d=best?Math.round(best.d*1000)/1000:null;
           const box=best?{x:best.f.box.x/best.f.W,y:best.f.box.y/best.f.H,w:best.f.box.w/best.f.W,h:best.f.box.h/best.f.H}:null;
+          if(ang==='low'){
+            const low=fs.length===1?lowSheetView(fs[0].lm):null;
+            if(low!==true){
+              if(report)report.angleRejected=(report.angleRejected||0)+1;
+              addSheetCandidate(report,b,{d,box,reason:low===false?'Poziția feței nu indică o vedere de jos.':'Unghiul de jos nu a putut fi măsurat.'});
+              return false;
+            }
+          }
           if(slot){
             const actual=fs.length===1?viAtlasSlot(viPose(fs[0].lm)):null;
             if(!(slot==='side'?viRoleFamily(actual||'')==='side':actual===slot)){
@@ -3205,7 +3230,7 @@ async function sheetGen(c, force, onStep, o = {}){
       if(use.length)out.push({ang,cands:use});
       else if(!report && weakC && (!o.redo||!!h0?.weak) && (!h0||weakC.d<(h0.d??9)))out.push({ang,cands:[weakC]});
       else if(!gotAny&&!h0)noRes++;
-      if(gotAny)report?.faceDone?.add(ang);
+
       doneN++; refProg.i = doneN;
     };
     await pool(want, report?1:sheetPar(), one);
@@ -3222,7 +3247,7 @@ async function sheetGen(c, force, onStep, o = {}){
       const good = pool.some(x => !x.weak), pool2 = good ? pool.filter(x => !x.weak) : pool.slice(0, 1);   // 11.4: o rezervă ⚠️ cedează locul oricărui unghi bun
       const top = pool2.slice(0, 2), drop = pool.filter(x => x.k && !top.includes(x));
       if(h && !excl && top[0].k === h.k && (top[1] ? top[1].k : undefined) === h.k2) continue;   // nimic mai bun
-      for(const x of top) if(!x.k){ x.k = await saveImg(x.b); changed = true; }
+      for(const x of top) if(!x.k){ x.k = await saveImg(x.b); createdKeys.push(x.k); changed = true; }
       const e = {ang:o.ang, k:top[0].k, d:top[0].d, box:top[0].box, bv:bvNow, ...(top[0].weak ? {weak:true} : {})}; if(top[1]){ e.k2 = top[1].k; e.d2 = top[1].d; e.box2 = top[1].box; }
       if(h) v.splice(v.indexOf(h), 1, e); else v.push(e);
       dels.push(...drop.map(x => x.k)); if(excl){ if(h.k) dels.push(h.k); if(h.k2) dels.push(h.k2); }
@@ -3230,10 +3255,15 @@ async function sheetGen(c, force, onStep, o = {}){
     if(!changed) return false;
     v.sort((a, b) => all.indexOf(a.ang) - all.indexOf(b.ang));
     const rv=(!have.length||c.sheet?.rv===descriptorVersion||out.length===v.length)?descriptorVersion:undefined;
-    c.sheet = {k:k0, v, at:Date.now(), rv}; await saveChars();
+    await commitGeneratedSheet(c,"sheet",{k:k0,v,at:Date.now(),rv});
+    createdKeys.length=0;
+    for(const row of out)report?.faceDone?.add(row.ang);
     if(report)report.saved+=out.length;
     for(const k of dels) delImg(k).catch(() => {});
     return true;
+  } catch(error){
+    await Promise.all(createdKeys.map(k=>delImg(k).catch(()=>{})));
+    throw error;
   } finally { sheetBusy = null; keepAwake(false); refProg.n = 0; }
 }
 // 9.99 (5): un unghi care nu-ți place: îl scoți, se reface doar el (mai strict), și ține minte că l-ai respins
@@ -3714,6 +3744,7 @@ async function bsheetGen(c, force, onStep, o = {}){
   while(want.length && (report ? want.length : o.redo ? 1 : want.length*2+1)>afford)want.pop();
   if(!want.length) return false;   // nu consumă ultima parte din plafon
   const k0 = c.photoFull; sheetBusy = c.id; keepAwake(true); if(!o.redo){ const pp = c.bsheetTry && c.bsheetTry.k === k0 && c.bsheetTry.p ? c.bsheetTry.p : {}; for(const x of want) pp[x] = Date.now(); c.bsheetTry = {k:k0, at:Date.now(), n:want.join(','), p:pp}; }
+  const createdKeys=[];
   try{
     await saveChars();
     const base = await DB.get(k0);
@@ -3733,14 +3764,14 @@ async function bsheetGen(c, force, onStep, o = {}){
       const previous = have.find(x => x.pose === pose);
       const comparable = (previous?.bv || 0) === bodyVer(c);
       const refresh = refreshExistingReference(force, o, previous, bodyVer(c)) && (noBody || previous.bd != null && previous.bd <= tol);
-      let keep = null, loose = null, weak = null, stop = false, gotAny=false; const BT = o.redo ? REFERENCE_REDO_MAX : refresh||o.onePerSlot ? 1 : 3;
+      let keep = null, loose = null, weak = null, stop = false; const BT = o.redo ? REFERENCE_REDO_MAX : refresh||o.onePerSlot ? 1 : 3;
       for(let t = 0; t < BT && !stop; ){
         const target=o.redo?redoReferenceBatch(t):t===0?Math.min(BT,o.firstPass?1:2):BT-t;
         const count=report||o.redo?Math.min(target,referenceCapacity(mdl,report)):target;
         if(count <= 0) break;
         let bs; try{ bs=await generateSheetVariants(report,p2,base,cr,{model:mdl,size:'832x1248',force:cr?{two:true}:{two:false,px:1024},px1:1024,px2:768,p1:p,quiet:true,why:'profil',signal:o.signal},count); }catch(e){ if(report||o.redo||t)break; t++; continue; }
         t += Math.max(1, bs.length);
-        gotAny ||= bs.length>0;
+
         for(let b of bs){
           addUsage(c.id, imgPrice(), 'img', null, 'fisa');
           try{ if(b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
@@ -3767,7 +3798,7 @@ async function bsheetGen(c, force, onStep, o = {}){
         const fallback=loose||weak;
         if(fallback&&(previous.bd==null||(fallback.bd!=null&&fallback.bd<previous.bd)))keep={...fallback,weak:true};
       }
-      if(gotAny)report?.bodyDone?.add(pose);
+
       if(keep && noBody) keep.bd = null;   // întinsă / profil: silueta nu se compară (afișa 0%)
       if(keep) out.push(keep);
       doneN++; refProg.i = doneN;
@@ -3778,12 +3809,20 @@ async function bsheetGen(c, force, onStep, o = {}){
     for(let i = out.length - 1; i >= 0; i--){ const x = out[i], h = have.find(y => y.pose === x.pose); if(h && ((x.weak && !h.weak) || (x.weak && h.weak && h.bd != null && x.bd != null && x.bd >= h.bd) || (!report && !o.redo && (h.bv || 0) === bodyVer(c) && !h.weak && h.bd != null && x.bd != null && x.bd > h.bd))) out.splice(i, 1); }
     if(!out.length) return false;
     const old = have.filter(x => out.some(y => y.pose === x.pose)), v = have.filter(x => !old.includes(x));
-    for(const o of out) v.push({pose:o.pose, k:await saveImg(o.b), bd:o.bd, sig:o.sig, bv:bodyVer(c), ...(o.weak ? {weak:true} : {})});
+    for(const o of out){
+      const k=await saveImg(o.b);createdKeys.push(k);
+      v.push({pose:o.pose,k, bd:o.bd, sig:o.sig, bv:bodyVer(c), ...(o.weak ? {weak:true} : {})});
+    }
     v.sort((a, b) => all.indexOf(a.pose) - all.indexOf(b.pose));
-    c.bsheet = {k:k0, v, at:Date.now()}; await saveChars();   // 11.1: în paralel, ordinea de sosire nu contează
+    await commitGeneratedSheet(c,"bsheet",{k:k0,v,at:Date.now()});
+    createdKeys.length=0;
+    for(const row of out)report?.bodyDone?.add(row.pose);   // 11.1: în paralel, ordinea de sosire nu contează
     if(report)report.saved+=out.length;
     for(const o of old) delImg(o.k).catch(() => {});
     return true;
+  } catch(error){
+    await Promise.all(createdKeys.map(k=>delImg(k).catch(()=>{})));
+    throw error;
   } finally { sheetBusy = null; keepAwake(false); refProg.n = 0; }
 }
 // poza de corp potrivită scenei: așezată, din profil, ¾ sau poza întreagă (toată silueta, încadrată fără tăieturi)
@@ -9744,9 +9783,10 @@ function drawSheet(c, box){
       const body=bodyPoses.filter(pose=>!queue.bodyDone.has(pose));
       if(!report.stopped&&body.length)await bsheetGen(c,true,pose=>progress(BSHEET_RO[pose]||pose),{only:body,report,signal});
     }catch(error){report.reason=error.message;}
-    if((queue.faceDone.size||queue.bodyDone.size)&&(queue.faceDone.size<faceAngles.length||queue.bodyDone.size<bodyPoses.length))sheetRefreshQueues.set(c.id,queue);
+    if(queue.faceDone.size<faceAngles.length||queue.bodyDone.size<bodyPoses.length)sheetRefreshQueues.set(c.id,queue);
     else sheetRefreshQueues.delete(c.id);
-    toast(sheetRefreshMessage(report),7500);
+    const pending=faceAngles.length+bodyPoses.length-queue.faceDone.size-queue.bodyDone.size;
+    toast(sheetRefreshMessage(report)+(pending?" Repere restante: "+pending+".":""),7500);
     if(el.isConnected){el.remove();const kk=$('#pfKit');if(kk)kk.remove();drawSheet(c,box);}
   };
   const x = el.querySelector('#pfPfbX'); if(x) x.onclick = async () => { delete c.pfb; await saveChars(); el.remove(); const kk = $('#pfKit'); if(kk) kk.remove(); drawSheet(c, box); };
@@ -13252,7 +13292,7 @@ function profileReferenceStatus(c){
 }
 function referenceKitCounts(c){
   const angles=new Set(eligibleSheetFaces(c).map(ref=>ref.angle));
-  const body=new Set(bsheetOf(c).filter(ref=>ref.k&&!ref.weak).map(ref=>ref.pose));
+  const body=new Set(bsheetOf(c).filter(ref=>ref.k&&ref.k!==c.photo&&ref.k!==c.photoFull&&!ref.weak&&(ref.bv||0)===bodyVer(c)).map(ref=>ref.pose));
   return {angles,body};
 }
 function missingUsableSheet(c){
