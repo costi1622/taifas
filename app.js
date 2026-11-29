@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.7.29';
+const APP_VER = '16.0.7.12';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1487,7 +1487,7 @@ function cleanPhotoScene(shot,opt={}){
 }
 function ageIdentityLead(c){const a=canonicalPhotoAge(c);return 'PERMANENT IDENTITY: preserve the reference facial features, natural skin texture, hair color and body proportions. '+(a==null?'Keep the reference apparent age. ':`The character is ${a} years old; preserve this exact adult age appearance without aging or rejuvenating. `)+'Scene, clothing, pose and lighting must not change identity. Preserve the reference hair pigmentation even when wet or backlit; highlights are not a change of hair color. Do not introduce gray or white strands unless present in the canonical reference. ';}
 function ageReviewNeeded(r){if(r?.lk?.ageInfo?.reliable===false)return false;return !!(r?.lk?.bad?.includes('age') || r?.lookWarn?.includes('vârsta aparentă') || (Number.isFinite(r?.lk?.age)&&Math.abs(r.lk.age)>=8));}
-function photoDetails62(m){const d=m.photoDiagnostic; if(!d)return '';const f=n=>Number.isFinite(n)?String(Math.round(n*1000)/1000):'—';const rw=d.runware;return [d.visualAttempts?.length?'Încercări evaluator: '+JSON.stringify(d.visualAttempts):'','Diagnostic '+(d.version||'16.0.6.4')+' · '+d.status,'Vârstă declarată: '+f(d.age)+' · abatere față de reper: '+f(d.ageDelta),d.ageSource?'Sursa vârstei: '+d.ageSource.source+(d.ageSource.min!=null?' · interval '+d.ageSource.min+'–'+d.ageSource.max:''):'',d.ageInfo?'Estimare locală: imagine '+f(d.ageInfo.generated)+' / reper '+f(d.ageInfo.reference)+' · '+(d.ageInfo.reliable?'plauzibilă':'nesigură'):' ','Față: '+f(d.face)+' · prag '+f(d.faceLimit)+' · corp: '+f(d.body)+' · prag '+f(d.bodyLimit),d.faceReason?'Comparator local: '+d.faceReason:'',d.pose?'Poziție facială estimată: '+d.pose.role+' · indice yaw '+f(d.pose.yaw)+' · repere compatibile '+(d.poseRefs??0)+' · comparație '+(d.faceVia||'standard')+(d.poseRefs===0?' · fără reper compatibil confirmat':''):'',d.poseAudit?.length?'Audit repere comparator: '+JSON.stringify(d.poseAudit):'',rw?'Runware: '+rw.model+' · '+rw.refs+' repere · '+rw.w+'×'+rw.h:'Metadate Runware indisponibile pentru imaginea finală',rw?.taskUUID?'Cerere imagine finală: '+rw.taskUUID:'',rw?.prompt?'Prompt efectiv al cererii: '+rw.prompt:'',rw?.referenceManifest?'Repere efective (ordine, octeți, rezoluție, SHA-256): '+JSON.stringify(rw.referenceManifest.map(({thumbnail,...r})=>r)):'',rw?.params?'Parametri: '+JSON.stringify(rw.params):'',d.visualStatus?'Comparație vizuală: '+d.visualStatus:'',d.visualError?'Eroare evaluator: '+d.visualError:'',Object.hasOwn(d,'visualAsked')?'Respectarea cererii: '+f(d.visualAsked)+' / 10':'',d.visualMissing?.length?'Detalii neîndeplinite: '+d.visualMissing.join('; '):'',d.visualFix?'Corecție evaluator: '+d.visualFix:'',d.visualAnatomy?'Audit anatomie: '+JSON.stringify(d.visualAnatomy):'',d.visualLimbIntegrity?'Integritate membre: '+d.visualLimbIntegrity:'',Object.hasOwn(d,'visualHands')?'Mâini: '+f(d.visualHands)+' / 10 · încadrare: '+f(d.visualFraming)+' / 10':'',d.calls?.length?'Cereri Runware din interval (pot include fundal): '+JSON.stringify(d.calls):''].filter(Boolean).join('\n');}
+function photoDetails62(m){const d=m.photoDiagnostic; if(!d)return '';const f=n=>Number.isFinite(n)?String(Math.round(n*1000)/1000):'—';const rw=d.runware;return [d.visualAttempts?.length?'Încercări evaluator: '+JSON.stringify(d.visualAttempts):'','Diagnostic '+(d.version||'16.0.6.4')+' · '+d.status,'Vârstă declarată: '+f(d.age)+' · abatere față de reper: '+f(d.ageDelta),d.ageSource?'Sursa vârstei: '+d.ageSource.source+(d.ageSource.min!=null?' · interval '+d.ageSource.min+'–'+d.ageSource.max:''):'',d.ageInfo?'Estimare locală: imagine '+f(d.ageInfo.generated)+' / reper '+f(d.ageInfo.reference)+' · '+(d.ageInfo.reliable?'plauzibilă':'nesigură'):' ','Față: '+f(d.face)+' · prag '+f(d.faceLimit)+' · corp: '+f(d.body)+' · prag '+f(d.bodyLimit),rw?'Runware: '+rw.model+' · '+rw.refs+' repere · '+rw.w+'×'+rw.h:'Metadate Runware indisponibile pentru imaginea finală',rw?.taskUUID?'Cerere imagine finală: '+rw.taskUUID:'',rw?.prompt?'Prompt efectiv al cererii: '+rw.prompt:'',rw?.referenceManifest?'Repere efective (ordine, octeți, rezoluție, SHA-256): '+JSON.stringify(rw.referenceManifest.map(({thumbnail,...r})=>r)):'',rw?.params?'Parametri: '+JSON.stringify(rw.params):'',d.visualStatus?'Comparație vizuală: '+d.visualStatus:'',d.visualError?'Eroare evaluator: '+d.visualError:'',Object.hasOwn(d,'visualAsked')?'Respectarea cererii: '+f(d.visualAsked)+' / 10':'',d.visualMissing?.length?'Detalii neîndeplinite: '+d.visualMissing.join('; '):'',d.visualFix?'Corecție evaluator: '+d.visualFix:'',d.visualAnatomy?'Audit anatomie: '+JSON.stringify(d.visualAnatomy):'',d.visualLimbIntegrity?'Integritate membre: '+d.visualLimbIntegrity:'',Object.hasOwn(d,'visualHands')?'Mâini: '+f(d.visualHands)+' / 10 · încadrare: '+f(d.visualFraming)+' / 10':'',d.calls?.length?'Cereri Runware din interval (pot include fundal): '+JSON.stringify(d.calls):''].filter(Boolean).join('\n');}
 function photoReferenceThumbs(m){const refs=m?.photoDiagnostic?.runware?.referenceManifest||[];return refs.length?`<div><small>Repere Runware efective (miniaturi locale)</small><div style="display:flex;flex-wrap:wrap;gap:8px">${refs.map(r=>`<div><small>Reper ${esc(String(r.index))}</small>${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumbnail||'')?`<img style="display:block;width:96px;height:auto" src="${esc(r.thumbnail)}" alt="Reper ${esc(String(r.index))}">`:'<small>Miniatură indisponibilă</small>'}</div>`).join('')}</div></div>`:'';}
 function idPrompt(c, shot, fr, R, fix, two, opt = {}){
   const phys = physFull(c, R && R.id, shot) ? ` Permanent physical traits (exactly as in the reference): ${physFull(c, R && R.id, shot)}.` : '';
@@ -1834,34 +1834,20 @@ function portraitIntent(text){
   if(!/^(?:(?:vreau|doresc|trimite mi|trimite|fa mi|fa|arata mi|da mi|send me|give me|take) )?(?:(?:doar|numai|strict|only|just) )?(?:(?:un|o|a) )?(?:portret facial|portret al fetei|portret cu fata|poza cu fata|poza doar cu fata|prim plan facial|face only portrait|facial portrait|face portrait|headshot|face only)\b/.test(t)) return null;
   // Only isolate supported standalone portraits; complex requests retain the general planner.
   let rest=t.replace(/^.*?(?:portret facial|portret al fetei|portret cu fata|poza cu fata|poza doar cu fata|prim plan facial|face only portrait|facial portrait|face portrait|headshot|face only)\b/,'').trim();
-  const angle=/trei sferturi|three quarter|3 4/.test(rest)?'three-quarter view, head turned 40 degrees away from frontal, nose visibly off center, far cheek foreshortened':/din profil|profil lateral|side profile|90 de grade|90 degrees/.test(rest)?'strict side profile, head turned 90 degrees, only near eye visible, nose in silhouette, looking straight ahead': 'frontal view';
+  const angle=/trei sferturi|three quarter|3 4/.test(rest)?'three-quarter view, head turned 40 degrees away from frontal, nose visibly off center, far cheek foreshortened':/din profil|side profile/.test(rest)?'side profile': 'frontal view';
   const expression=/zambet|smil/.test(rest)?'natural smile':'relaxed expression';
-  rest=rest.replace(/din trei sferturi|three quarter(?: view)?|3 4|din profil(?: lateral)?(?: complet)?|profil lateral(?: complet)?|side profile|la 90 de grade|at 90 degrees|90 degrees|cu expresie relaxata|cu o expresie relaxata|with a relaxed expression|relaxed expression|din fata|frontal|cu un zambet natural|cu zambet natural|zambet natural|natural smile|with a natural smile|fara cana sau alte obiecte in cadru|fara cana|fara obiecte(?: in cadru)?|fara maini(?: in cadru)?|no (?:cup|mug|props|objects|hands)(?: in frame)?|doar|numai|only|te rog|please|\bsi\b|\band\b/g,'').trim();
+  rest=rest.replace(/din trei sferturi|three quarter(?: view)?|3 4|din profil|side profile|din fata|frontal|cu un zambet natural|cu zambet natural|zambet natural|natural smile|with a natural smile|fara cana sau alte obiecte in cadru|fara cana|fara obiecte(?: in cadru)?|fara maini(?: in cadru)?|no (?:cup|mug|props|objects|hands)(?: in frame)?|doar|numai|only|te rog|please/g,'').trim();
   if(rest) return null;
   return {angle,expression};
-}
-function explicitPortraitPlan(text){
-  const t=String(text||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  if(!/^(?:trimite-mi|trimite mi|fa-mi|fa mi|vreau|doresc|send me|give me)\s+(?:un |o |a )?(?:portret|fotografie de aproape|poza de aproape|close-up portrait)\b/.test(t))return null;
-  if(/\b(?:impreuna|cu mine|together|full body|corp intreg|oglinda|mirror)\b/.test(t))return null;
-  const side=/profil|90 de grade|90 degrees/.test(t), three=/trei sferturi|three.quarter|¾|3\/4|(?:35|40|45) de grade/.test(t);
-  const dir=/dreapta|right/.test(t)?'right':/stanga|left/.test(t)?'left':'';
-  if(!side&&!three&&!/frontal|din fata/.test(t))return null;
-  const angle=(side?'strict side profile, head turned 90 degrees':three?'three-quarter view, head turned 35 degrees, both eyes visible':'frontal view')+(dir?' toward the image '+dir:'');
-  const expression=/zambet|smile/.test(t)?'natural subtle smile':'relaxed expression';
-  const place=/gradina|garden/.test(t)?'in the garden, natural daylight':/fundal neutru|neutral background/.test(t)?'neutral background':null;
-  const remainder=t.replace(/^(?:trimite-mi|trimite mi|fa-mi|fa mi|vreau|doresc|send me|give me)\s+(?:un |o |a )?(?:portret|fotografie de aproape|poza de aproape|close-up portrait)/,'').replace(/[^a-z0-9 ]/g,' ').replace(/\b(?:din|de|la|cu|si|in|pe|spre|a|o|un|complet|profil|frontal|fata|intoarsa|aproximativ|grade|degrees|35|40|45|90|3|4|dreapta|stanga|imaginii|amandoi|ochii|vizibili|zambet|discret|natural|gradina|lumina|naturala|mainile|relaxate|fara|cana|telefon|alte|obiecte|maini|cadru|fundal|neutru|te|rog)\b/g,'').trim();
-  if(remainder)return null;
-  return {angle,expression,place};
 }
 function plainFaceIntent(text){return !!portraitIntent(text);}
 function latestFaceIntent(ch, exclude){
   const m=ch.msgs.filter(x=>x!==exclude && x.role==='user' && x.text && !x.err && !x.pending && !x.pendingImg).slice(-1)[0];
-  return m ? (explicitPortraitPlan(m.text)||portraitIntent(m.text)) : null;
+  return m ? portraitIntent(m.text) : null;
 }
 function isolatedFacePlan(ch, intent){
-  const shot='Close-up headshot, face only portrait. Tight crop from hairline to just below chin, face fills most of frame, no torso or extended arm. Eye-level stationary camera, '+intent.angle+', '+intent.expression+', entire face and hairline visible, soft even daylight, '+(intent.place||'neutral blurred background')+', ordinary clothing at neckline only. No hands, props, cup, steam or phone in frame.';
-  return {faceOnly:true,requestedExposure:'clothed',pov:false,cam:'close',posture:null,ro:{camera:'Portret facial',loc:'Fundal neutru',pozitie:intent.angle,tinuta:'Îmbrăcat',maini:'În afara cadrului'},samePlace:false,sameOutfit:false,people:[],self:true,planned:shot,asked:['Tight facial portrait with unobstructed face','No visible hands or props',intent.angle,intent.expression,...(intent.place?[intent.place]:[])],shot,where:null,together:false};
+  const shot='Close-up headshot, face only portrait. Tight crop from hairline to just below chin, face fills most of frame, no torso or extended arm. Eye-level stationary camera, '+intent.angle+', '+intent.expression+', entire face and hairline visible, soft even daylight, neutral blurred background, ordinary clothing at neckline only. No hands, props, cup, steam or phone in frame.';
+  return {faceOnly:true,requestedExposure:'clothed',pov:false,cam:'close',posture:null,ro:{camera:'Portret facial',loc:'Fundal neutru',pozitie:intent.angle,tinuta:'Îmbrăcat',maini:'În afara cadrului'},samePlace:false,sameOutfit:false,people:[],self:true,planned:shot,asked:['Tight facial portrait with unobstructed face','No visible hands or props',intent.angle,intent.expression],shot,where:ch.where,together:false};
 }
 async function planShot(c, ch, {promised = '', exclude = null, signal, together = false, fix = '', cam:camForce = '', requestedExposure = ''} = {}){
   const portrait = !together && !camForce && (fix ? portraitIntent(fix) : latestFaceIntent(ch,exclude));
@@ -2028,9 +2014,9 @@ async function fdPersist(blob){
   if(!fp) return faceDescs0(blob);
   const m = fdMem.get(fp); if(m){ fdMem.delete(fp); fdMem.set(fp, m); return m; }
   const p = (async () => {
-    const fv = await fdMode() === 'a' ? 'a3' : 3;   // 14.0: amprentele ArcFace se țin separat de cele vechi
+    const fv = await fdMode() === 'a' ? 'a1' : 1;   // 14.0: amprentele ArcFace se țin separat de cele vechi
     try{ const v = await DB.get(thKey('f', fp)); if(v && v.v === fv && Array.isArray(v.r) && v.r.length){ fdTouch(fp); return v.r; } }catch(e){}
-    const r = await faceDescs0(blob), fv2 = r.length && r[0].j === 'a' ? 'a3' : 3;
+    const r = await faceDescs0(blob), fv2 = r.length && r[0].j === 'a' ? 'a1' : 1;
     if(r.length){ DB.set(thKey('f', fp), {v:fv2, r}).catch(() => {}); fdTouch(fp); }
     return r;
   })();
@@ -2179,7 +2165,7 @@ async function angleRefsFor(c, shot, room, n = 1, leg = false){
   for(const pk of all){ const txt = ANG_TXT[pk.ang] || ANG_TXT2[pk.ang]; if(!txt) continue; const strong = strongOf(pk); if(!strong && (!room || pk.sc < 1.6)) continue; cand.push({k:pk.k, box:pk.box, ang:pk.ang, strong, sc:(strong ? 10 : 0) + pk.sc + .6 * q(pk.k)}); }
   if(room){ for(const k of (c.refs || []).slice(0, 2)){ if(c.refsAuto || refOut(c, k)) continue; const x = rs.find(y => y.key === k), dp = x && x.dp != null ? x.dp : .4; if(dp <= .38) cand.push({k, box:(c.refBoxes || {})[k], ang:'user', strong:false, sc:1.2 + .6 * q(k)}); } }
   if(room && rwFor('ancorat')){
-    const scanned=await viScanAngles(c).catch(()=>[]); const approved=viAtlasRank(scanned,shot).filter(r=>r.key!==c.photo).map(r=>({key:r.key,role:viAtlasSlot(r.pose)}));
+    const approved=viApproved(c,shot);
     approved.forEach((r,i)=>{const j=cand.findIndex(x=>x.k===r.key);if(j>=0)cand.splice(j,1);cand.push({k:r.key,box:(c.refBoxes||{})[r.key],ang:'vi-'+r.role,strong:false,sc:100-i});});
   }
   cand.sort((a, b) => b.sc - a.sc);
@@ -2409,7 +2395,7 @@ function clearFaceSelfie(shot){
 }
 function closeScenePrompt(c, shot, fr, asked, fix, st){
   const age=canonicalPhotoAge(c);
-  return [ 'Image 1 is the canonical face reference. Preserve its facial geometry, skin texture, hair color and distinguishing marks.'+(age==null?'':` The adult character is ${age} years old.`), fr.p, asked.length?'Required: '+asked.join('; '):'', shot, viAngleInstruction(shot), 'Preserve eyewear only if present in the canonical reference or explicitly requested. Natural ear size and neck proportions; no duplicate facial features.', clearFaceSelfie(shot), fix?'Correct only these defects: '+fix:'', STIL_TAG[st]].filter(Boolean).join('. ');
+  return [ 'Image 1 is the canonical face reference. Preserve its facial geometry, skin texture, hair color and distinguishing marks.'+(age==null?'':` The adult character is ${age} years old.`), fr.p, asked.length?'Required: '+asked.join('; '):'', shot, clearFaceSelfie(shot), fix?'Correct only these defects: '+fix:'', STIL_TAG[st]].filter(Boolean).join('. ');
 }
 async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const st = c.stil || 'photo', model = S.wkChat || (S.wkModel === 'eco' ? 'ancorat' : S.wkModel);
@@ -2437,9 +2423,8 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   let clothedBody = null;
   if(!bodyRef && exposure === 'clothed' && st === 'photo' && fr.k !== 'close'){ try{ clothedBody = await bodyRefFor(c, shot, opt); if(opt.bounded && clothedBody) clothedBody = {...clothedBody, full2:null}; }catch(e){ clothedBody = null; } }
   // 9.83 (2): scena cere un unghi pe care portretul nu-l arată (profil, zâmbet larg) → și unghiul din fișa de identitate
-  let angRef = null, angName = '', angTxt = '', angLbl = '', ang2 = null;
-  if(fr.k==='close' && exposure==='clothed' && st==='photo'){const a=await viPortraitAngle(c,shot).catch(()=>null);if(a){angRef=a.img;angName=a.name;angTxt=a.txt;angLbl=a.lbl;}}   // 10.6 (B) + 11.0 (C2): după scor; fără corp în cadru, două
-  if(!angRef && !opt.faceOnly && !bodyRef && st === 'photo'){ const wantS = !!(opt.sref && sceneRefOn(c, opt)), room = clothedBody ? 2 + (clothedBody.full2 ? 1 : 0) + (wantS ? 1 : 0) < 4 : true;
+  let angRef = null, angName = '', angTxt = '', angLbl = '', ang2 = null;   // 10.6 (B) + 11.0 (C2): după scor; fără corp în cadru, două
+  if(!opt.faceOnly && !bodyRef && st === 'photo'){ const wantS = !!(opt.sref && sceneRefOn(c, opt)), room = clothedBody ? 2 + (clothedBody.full2 ? 1 : 0) + (wantS ? 1 : 0) < 4 : true;
     try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){} }
   let ratioTxt = ''; if(clothedBody){ try{ ratioTxt = bodyRatioText(await refBodySig(c)); }catch(e){} }   // 9.89 (a)
   const faceInstruction = clothedBody
@@ -2451,7 +2436,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     : 'The reference image is a close-up of this person’s head: keep exactly this face and identity (' + HEAD_KEEP + '); everything else comes from this text, not from the reference.';
   // 10.1 (S5): camera din poza dinainte (cu persoana acoperită) intră într-un loc de reper rămas liber; corpul și fața au prioritate
   let sref = null, srefN = 0;
-  if(!opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt)){
+  if(opt.sref && !bodyRef && sceneRefOn(c, opt)){
     if(clothedBody){ const used = [angRef, clothedBody.full2].filter(Boolean).length; if(used < 2){ sref = opt.sref; srefN = 3 + used; } }
     else { sref = opt.sref; srefN = angRef ? (ang2 ? 4 : 3) : 2; }
   }
@@ -2459,14 +2444,14 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const continuity = opt.sceneWardrobe ? CHAT_PHOTO_CONTINUITY + (opt.usePortraitBody ? ' The selected portrait body reference takes precedence over any conflicting written body traits. ' : ' ') : '';
   const bustLock = !bustChange && fr.k !== 'close' && (clothedBody || bodyRef || c.photoFull) ? BUST_FIDELITY + ' ' : '';
   let prompt = `${ageIdentityLead(c)}${stilLead(st)}${continuity}${bustLock}${asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ` : ''}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude}${faceInstruction}${bodyLock} The person, permanent look unless the request above changes something: ${lookText(c, id, shot) || 'as in the reference'}. ${NO_BEAUTY} ${STIL_TAG[st]}`;
-  if(fr.k==='close' && exposure==='clothed' && !sref && (!angRef || opt.faceOnly)) prompt=closeScenePrompt(c,shot,fr,asked,fix,st)+(angRef?' Image 2 is '+angTxt:'');
+  if(fr.k==='close' && exposure==='clothed' && !angRef && !sref) prompt=closeScenePrompt(c,shot,fr,asked,fix,st);
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
     const body = fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
     const face2 = face;   // 10.3
     const p3 = opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st) : `${ageIdentityLead(c)}${stilLead(st)}${continuity}${bustLock}${asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ` : ''}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. Do not copy the reference clothes, pose or background.` : ''} ${c.name}, permanent look unless the request above changes something: ${lookText(c, id, shot) || 'as in image 1'}. Everything else (place, outfit, pose, framing, light) comes from this text. ${STIL_TAG[st]}`;
-    const s3 = !opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
-    const angles = fr.k==='close' && angRef ? [{img:angRef,txt:angTxt,lbl:angLbl}] : opt.faceOnly ? (angRef?[{img:angRef,txt:angTxt,lbl:angLbl}]:[]) : st === 'photo' && exposure === 'clothed' ? await angleRefsFor(c, shot, true, fr.k === 'close' ? 1 : 2).catch(()=>[]) : [];
+    const s3 = opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
+    const angles = !opt.faceOnly && st === 'photo' && exposure === 'clothed' ? await angleRefsFor(c, shot, true, fr.k === 'close' ? 1 : 2).catch(()=>[]) : [];
     const refs3 = [face2, body].filter(Boolean);
     let p3Final = p3;
     for(const a of angles){ refs3.push(a.img); p3Final += ` Image ${refs3.length} is ${a.txt} Use this angle only for facial geometry, not the scene or outfit.`; }
@@ -2480,7 +2465,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     return {prompt:p3Final, blob:b3, engine:'flux3', refs:(body ? 'față + corp' : 'față') + (angles.length ? ' + '+angles.map(a=>a.lbl).join(' + ') : '') + (s3 ? ' + decorul pozei dinainte' : ''), retouched:ret, sref:!!s3};
   }
   const singleInstruction = 'The single reference is the exact face and hair. Use the stated permanent body traits for proportions, with the requested pose and clothing.';
-  const singlePrompt = (opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st) : prompt.replace(faceInstruction, singleInstruction)).replace(/Image 2 defines[^.]*\./g, '');
+  const singlePrompt = prompt.replace(faceInstruction, singleInstruction).replace(/Image 2 defines[^.]*\./g, '');
   const genOpt = bodyRef
     ? {model, one:face, p1:singlePrompt, why:opt.why || 'chat', size:opt.size} // încearcă față + corp; la eroare revine automat la față, nu pierde identitatea
     : {model, force:{two:false, px:1024}, p1:singlePrompt, why:opt.why || 'chat', size:opt.size};   // 9.83: size = schița, când e cazul
@@ -2803,7 +2788,7 @@ function sheetPick(c, shot, n = 2){
 }
 // reperele 3 și 4 (fețe decupate): ale tale întâi, apoi fișa (după scenă), apoi unghiurile automate
 // 16.0.6.4 — explicit visual reference approval; legacy references remain compatible.
-const VI_ROLES = {front:'Frontal',three:'Trei sferturi',side:'Profil lateral',threeLeft:'¾ spre stânga imaginii',threeRight:'¾ spre dreapta imaginii',sideLeft:'Profil spre stânga imaginii',sideRight:'Profil spre dreapta imaginii',body:'Corp întreg',other:'Alt unghi'};
+const VI_ROLES = {front:'Frontal',three:'Trei sferturi',side:'Profil lateral',body:'Corp întreg',other:'Alt unghi'};
 function viProfile(c){ return c.visualIdentity ||= {v:1, locked:false, refs:[], permanent:'', variable:''}; }
 function viSceneRole(shot){
   const t=String(shot||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -2811,44 +2796,10 @@ function viSceneRole(shot){
   if(/\b(three[- ]quarter|3\/4|trei sferturi|oblique|45 degrees)\b/.test(t)) return 'three';
   return 'front';
 }
-function viRoleFamily(role){return /^side/.test(role)?'side':/^three/.test(role)?'three':role;}
 function viApproved(c, shot){
-  const role=viSceneRole(shot), order=role==='side'?['side','three','front']:role==='three'?['three','front','side']:['front','three','side'];
+  const role=viSceneRole(shot), order=role==='side'?['side','three','front','other']:role==='three'?['three','front','side','other']:['front','three','side','other'];
   const seen=new Set([c.photo,c.photoFull]);
-  return (c.visualIdentity?.refs || []).filter(r=>r.approved && r.key && order.includes(viRoleFamily(r.role)) && !seen.has(r.key) && (seen.add(r.key),true)).sort((a,b)=>order.indexOf(viRoleFamily(a.role))-order.indexOf(viRoleFamily(b.role)));
-}
-function viPose(lm){const y=yawOfLm(lm);return Number.isFinite(y)?{yaw:y,role:Math.abs(y)>=.55?'side':Math.abs(y)>=.22?'three':'front'}:{yaw:null,role:'unknown'};}
-const VI_ATLAS_SLOTS=['sideLeft','threeLeft','front','threeRight','sideRight'];
-function viAtlasSlot(p){if(p?.confirmedSlot && VI_ATLAS_SLOTS.includes(p.confirmedSlot))return p.confirmedSlot;if(!p||!Number.isFinite(p.yaw)||p.role==='unknown')return null;return p.role==='front'?'front':p.role+(p.yaw<0?'Left':'Right');}
-function viAdjacentOrientation(a,b){return [['sideLeft','threeLeft'],['sideRight','threeRight']].some(pair=>a!==b&&pair.includes(a)&&pair.includes(b));}
-function viTargetSlot(shot){shot=String(shot||'').split(' CAMERA GEOMETRY 16067:')[0];const role=viExplicitAngle(shot)||viSceneRole(shot);const t=String(shot||'').toLowerCase();const left=/toward(?:s)? (?:the )?(?:image |frame )?left|looking left|spre stânga imaginii|spre stanga imaginii/.test(t),right=/toward(?:s)? (?:the )?(?:image |frame )?right|looking right|spre dreapta imaginii/.test(t);return role==='front'?'front':left!==right?role+(left?'Left':'Right'):role;}
-function viAtlasRank(rows,shot){const target=viTargetSlot(shot);return rows.filter(r=>viRoleFamily(viAtlasSlot(r.pose)||'unknown')===viRoleFamily(target)).filter(r=>target===viRoleFamily(target)||viAtlasSlot(r.pose)===target).sort((a,b)=>Math.abs(Math.abs(a.pose.yaw)-(viRoleFamily(target)==='side'?1:viRoleFamily(target)==='three'?.38:0))-Math.abs(Math.abs(b.pose.yaw)-(viRoleFamily(target)==='side'?1:viRoleFamily(target)==='three'?.38:0)));}
-function viPoseCompatible(a,b){return !!viAtlasSlot(a) && viAtlasSlot(a)===viAtlasSlot(b) && (b.confirmedSlot===viAtlasSlot(a)||Math.abs(a.yaw-b.yaw)<=.25);}
-// Scan only canonical and explicitly approved references; never promote generated candidates.
-async function viScanAngles(c){
-  const keys=[...new Set([c.photo,...(c.visualIdentity?.refs||[]).filter(r=>r.approved && r.role!=='body').map(r=>r.key)].filter(Boolean))];
-  const out=[];
-  for(const key of keys){const blob=await DB.get(key).catch(()=>null);if(!blob)continue;
-    const fs=await faceDescs(blob).catch(()=>[]);if(fs.length!==1)continue;
-    const pose=viPose(fs[0].lm);const ref=c.visualIdentity?.refs?.find(r=>r.key===key&&r.approved);if(ref && VI_ATLAS_SLOTS.includes(ref.role))pose.confirmedSlot=ref.role;if(pose.role!=='unknown'||pose.confirmedSlot)out.push({key,pose,face:fs[0]});
-  }return out;
-}
-function viExplicitAngle(shot){const t=String(shot||'').toLowerCase();
-  if(/strict side profile|side profile|profile view|90 degrees|profil lateral|din profil/.test(t))return 'side';
-  if(/three[- ]quarter|trei sferturi|35 degrees|40 degrees|45 degrees|3\/4|¾/.test(t))return 'three';
-  return null;
-}
-function viAngleInstruction(shot){const role=viExplicitAngle(shot);return role==='side'?'Strict lateral head profile: one eye visible, nose and lips in silhouette; not a three-quarter view.':role==='three'?'Three-quarter head view, both eyes visible, far cheek foreshortened; not a frontal or full side view.':'';}
-async function viPortraitAngle(c,shot){
-  const role=viExplicitAngle(shot)||viSceneRole(shot);if(role==='front')return null;
-  const target=viTargetSlot(shot);
-  const refs=(c.visualIdentity?.refs||[]).filter(r=>r.approved&&r.key!==c.photo&&viRoleFamily(r.role)===role&&(target===role||r.role===target));
-  for(const r of refs){
-    const b=await DB.get(r.key).catch(()=>null);if(!b)continue;
-    const box=(c.refBoxes||{})[r.key]||await viLocalBox(b).catch(()=>null);
-    const img=box?await refCropUp(r.key,box).catch(()=>null):b;
-    if(img)return {img,name:'approved angle',txt:'an explicitly approved reference at the requested angle. Use facial geometry only, not scene or clothing.',lbl:'reper aprobat '+VI_ROLES[r.role]};
-  }return null;
+  return (c.visualIdentity?.refs || []).filter(r=>r.approved && r.key && order.includes(r.role) && (r.role===role || r.role==='front' || r.role==='three') && !seen.has(r.key) && (seen.add(r.key),true)).sort((a,b)=>order.indexOf(a.role)-order.indexOf(b.role));
 }
 function viBodyKeys(c){return [...new Set([c.photoFull,...(c.visualIdentity?.refs||[]).filter(r=>r.approved&&r.role==='body').map(r=>r.key)].filter(Boolean))];}
 async function viBodyFallback(c){for(const k of viBodyKeys(c)){const b=await DB.get(k).catch(()=>null);if(b)return {k,b};}return null;}
@@ -2856,96 +2807,14 @@ function viProtected(c,key){ return !!key && !!c.visualIdentity?.locked && (key 
 function viLock(c,on){ const p=viProfile(c); if(on && !c.photo) return false; p.locked=!!on; if(on){p.portrait=c.photo;p.body=c.photoFull || null;} return true; }
 function viAdd(c,key,role){ const p=viProfile(c); if(!key || !Object.hasOwn(VI_ROLES,role) || p.refs.length>=12 || p.refs.some(r=>r.key===key)) return false; p.refs.push({key,role,approved:false}); return true; }
 function viNote(c){ return c.visualIdentity?.permanent ? ' Permanent identity traits: '+c.visualIdentity.permanent+'.' : ''; }
-// 16.0.7.19: use original pixels, never a generated pending candidate.
-async function viCanonicalCrop(c){
-  const key=c.photo, b=key&&await DB.get(key).catch(()=>null);
-  if(!b)throw new Error('Portretul original lipsește.');
-  const box=await viLocalBox(b);
-  if(!box)throw new Error('Fața originală nu poate fi localizată. Alege un portret clar.');
-  return {key,blob:await cropFace(b,box)};
-}
-async function viCandidateAudit(c,blob,slot){
-  const fs=await faceDescs(blob).catch(()=>[]);
-  if(fs.length!==1)return {slot:null,d:null};
-  const f=fs[0], rows=await viScanAngles(c).catch(()=>[]);
-  const compatible=rows.filter(r=>r.key===c.photo||viPoseCompatible(viPose(f.lm),r.pose)).filter(r=>r.face.d.length===f.d.length&&(r.face.j||'f')===(f.j||'f'));
-  const ds=compatible.map(r=>fdist(f.d,r.face.d)).filter(Number.isFinite);
-  return {slot:viAtlasSlot(viPose(f.lm)),d:ds.length?Math.min(...ds):null};
-}
-function viRotationPrompt(c,angle,direction,mode='crop'){
-  const refs=mode==='dual'?'Image 1 is the original face crop. Image 2 is the same original photograph for context.':'Image 1 is the original face crop.';
-  return `${refs} Rotate the head to ${angle}, nose toward image ${direction}. Preserve the original facial features, expression, hair arrangement and texture, skin and clothing. Keep the hair in its original condition. One fully clothed person, head and shoulders, neutral background. `+viNote(c);
-}
-function viBenchmarkConfig(p){return {model:p.atlasModel==='kv'?RW_KV:RW_KL,mode:p.atlasRefs==='dual'?'dual':'crop'};}
-function viBenchmarkSummary(a){const m=a?.request;if(!m)return '';return `${m.model} · ${m.refs} repere · ${m.w}×${m.h} · ${m.taskUUID}`;}
-const viGenerating = new Map();
-const viLastAttempt = new Map();
-function viGenerationCheck(c,p,slot,replaceKey){
-  if(!VI_ATLAS_SLOTS.includes(slot))throw new Error('Orientare invalidă: '+String(slot));
-  if(slot==='front')throw new Error('Frontalul se importă din original.');
-  if(!c.photo)throw new Error('Portretul original lipsește.');
-  if(replaceKey&&!p.refs.some(r=>r.key===replaceKey&&!r.approved&&r.role===slot))throw new Error('Candidatul nu mai este disponibil. Redeschide profilul.');
-  if(p.refs.length>=12&&!replaceKey)throw new Error('Limita de 12 repere a fost atinsă.');
-  if(viGenerating.has(c.id))throw new Error('O generare pentru acest personaj este deja activă. Așteaptă finalizarea.');
-}
-async function viGenerateAngle(c,slot,replaceKey=null){
-  const p=viProfile(c), id=c.id; let stage='verificare locală', key=null, acquired=false;
-  try{
-    viGenerationCheck(c,p,slot,replaceKey);
-    if(!rwReady()||S.rw!=='on')throw new Error('Activează Runware în Setări → Poze.');
-    viGenerating.set(id,true);acquired=true;stage='scanare repere';
-    const rows=await viScanAngles(c);if(rows.some(r=>viAtlasSlot(r.pose)===slot)||p.refs.some(r=>!r.approved&&r.role===slot&&r.key!==replaceKey))throw new Error('Există deja un reper sau candidat.');
-    stage='pregătire original';const original=c.photo, source=await viCanonicalCrop(c);
-    if(replaceKey&&!p.refs.some(r=>r.key===replaceKey&&!r.approved&&r.role===slot))throw new Error('Candidat indisponibil.');
-    const direction=slot.endsWith('Left')?'left':'right', angle=slot.startsWith('side')?'strict side profile, one eye visible':'three-quarter view, both eyes visible';
-    const cfg=viBenchmarkConfig(p);
-    const prompt=viRotationPrompt(c,angle,direction,cfg.mode);
-    const originalBlob=await DB.get(original);
-    if(!originalBlob)throw new Error('Originalul lipsește.');
-    const refs=[await toJpeg(source.blob,1024,.94)];
-    if(cfg.mode==='dual')refs.push(await toJpeg(originalBlob,1024,.94));
-    if(rwCapLeft()<rwPer())throw new Error('Plafon Runware insuficient.');
-    stage='cerere Runware '+cfg.model;const blob=await rwRun(prompt,refs,768,1024,new AbortController().signal,cfg.model,1);
-    stage='evaluare și salvare';
-    const audit=await viCandidateAudit(c,blob,slot);
-    if(c.photo!==original)throw new Error('Portretul s-a schimbat în timpul generării.');
-    key=await saveImg(blob);const old=p.refs.slice();
-    if(replaceKey)p.refs=p.refs.filter(r=>r.key!==replaceKey||r.approved);
-    if(!viAdd(c,key,slot)){p.refs=old;throw new Error('Nu se poate salva candidatul.');}
-    const meta=rwImageMeta.get(blob);
-    p.refs.find(r=>r.key===key).audit={...audit,request:meta||null,config:cfg};
-    try{await saveChars();}catch(e){p.refs=old;throw e;}key=null;
-    if(replaceKey)await delImg(replaceKey).catch(()=>{});
-    viLastAttempt.set(id,'Generare finalizată: '+slot);
-  }catch(e){const msg=stage+': '+String(e.message||e);viLastAttempt.set(id,msg);throw new Error(msg);}
-  finally{if(key)await delImg(key).catch(()=>{});if(acquired)viGenerating.delete(id);}
-}
 function drawVisualIdentity(c,box){
   const p=viProfile(c);
-  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="viCore"><b>🔒 Visual Identity Studio</b><small>Protejează reperele aprobate. Nu garantează reproducerea identică de către model.</small><label><input id="viLock" type="checkbox" ${p.locked?'checked':''}> Protejează portretul și corpul actual</label><div class="vi-cards">${p.refs.map((r,i)=>`<figure><button type="button" class="vi-preview" data-vipreview="${i}" aria-label="Compară cu originalul"><img data-k="${esc(r.key)}" alt="Reper facial"></button><figcaption>${esc(VI_ROLES[r.role]||r.role)} · ${r.approved?'Aprobat':'În așteptare · unghi solicitat, verifică vizual'}${r.audit?` · unghi detectat: ${esc(VI_ROLES[r.audit.slot]||'necunoscut')} · distanță: ${r.audit.d==null?'—':r.audit.d.toFixed(3)}`:''}</figcaption>${!r.approved&&VI_ATLAS_SLOTS.includes(r.role)&&r.role!=='front'?`<button class="btn sm" data-viregen="${i}">Regenerează</button>`:''}<button class="btn sm" data-viapprove="${i}">${r.approved?'Retrage':'Aprobă'}</button><button class="btn sm" data-viremove="${i}" ${p.locked&&r.approved?'disabled':''}>Șterge</button></figure>`).join('')}</div><select id="viRole">${Object.entries(VI_ROLES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><input id="viFile" type="file" accept="image/*"><small>Maximum 12 repere; Runware: reperele aprobate sunt selectate după unghiul scenei, în limita locurilor disponibile (maximum două suplimentare).</small><label>Trăsături permanente (preferabil engleză)<textarea id="viPermanent" maxlength="700">${esc(p.permanent)}</textarea></label><label>Elemente variabile / notițe de scenă<textarea id="viVariable" maxlength="700">${esc(p.variable)}</textarea></label><button class="btn pri" id="viSave">Salvează profilul vizual</button></div>`);
+  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="viCore"><b>🔒 Visual Identity Studio</b><small>Protejează reperele aprobate. Nu garantează reproducerea identică de către model.</small><label><input id="viLock" type="checkbox" ${p.locked?'checked':''}> Protejează portretul și corpul actual</label><div class="refgrid">${p.refs.map((r,i)=>`<figure><img data-k="${esc(r.key)}" alt=""><figcaption>${esc(VI_ROLES[r.role]||r.role)} · ${r.approved?'Aprobat':'În așteptare'}</figcaption><button class="btn sm" data-viapprove="${i}">${r.approved?'Retrage':'Aprobă'}</button><button class="btn sm" data-viremove="${i}" ${p.locked&&r.approved?'disabled':''}>Șterge</button></figure>`).join('')}</div><select id="viRole">${Object.entries(VI_ROLES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><input id="viFile" type="file" accept="image/*"><small>Maximum 12 repere; Runware: reperele aprobate sunt selectate după unghiul scenei, în limita locurilor disponibile (maximum două suplimentare).</small><label>Trăsături permanente (preferabil engleză)<textarea id="viPermanent" maxlength="700">${esc(p.permanent)}</textarea></label><label>Elemente variabile / notițe de scenă<textarea id="viVariable" maxlength="700">${esc(p.variable)}</textarea></label><button class="btn pri" id="viSave">Salvează profilul vizual</button></div>`);
   const root=box.querySelector('#viCore'); hydrate(root);
-  root.querySelectorAll('[data-vipreview]').forEach(b=>b.onclick=async()=>{
-    const r=p.refs[+b.dataset.vipreview];if(!r)return;
-    const d=document.createElement('dialog');d.className='vi-compare';
-    d.innerHTML=`<div class="vi-compare-grid"><figure><img data-k="${esc(c.photo||'')}" alt="Original"><figcaption>Original</figcaption></figure><figure><img data-k="${esc(r.key)}" alt="Candidat"><figcaption>${esc(VI_ROLES[r.role]||r.role)}</figcaption></figure></div><button class="btn" type="button">Închide</button>`;
-    document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.querySelector('button').onclick=()=>d.close();d.showModal();hydrate(d);
-    const urls=[];d.addEventListener('close',()=>urls.forEach(u=>URL.revokeObjectURL(u)),{once:true});
-    try{const source=await viCanonicalCrop(c), cb=await DB.get(r.key), box=await viLocalBox(cb);if(!box||!d.open)return;const crop=await cropFace(cb,box);if(!d.open)return;for(const [i,blob] of [source.blob,crop].entries()){const u=URL.createObjectURL(blob);urls.push(u);d.querySelectorAll('img')[i].src=u;}d.querySelector('figcaption').textContent='Original · față decupată';}catch(e){if(d.open)toast('Decupare indisponibilă; se afișează originalele.');}
-  });
-  root.insertAdjacentHTML('afterbegin', `<div style="min-width:0;overflow-wrap:anywhere"><b>Atlas facial · 5 orientări · Benchmark 2.1</b><div id="viAtlasStatus" aria-live="polite">Scanare…</div><button class="btn sm" id="viAtlasScan">Scanează reperele aprobate (local)</button><small>Generează individual unghiurile lipsă prin Runware (cost API). Verifică și aprobă manual fiecare candidat. Originalele nu sunt înlocuite.</small></div>`);
-  root.insertAdjacentHTML('afterbegin', `<div class="refbox"><b>Test motor atlas (independent)</b><label>Model<select id="viBenchModel"><option value="classic">Klein 9B clasic · 400@2</option><option value="kv">Klein 9B KV · 400@6</option></select></label><label>Repere<select id="viBenchRefs"><option value="crop">Decupaj original</option><option value="dual">Decupaj + original</option></select></label><small>O generare per test; setările generale nu se schimbă.</small></div>`);
-  for(const [id,prop,def] of [['viBenchModel','atlasModel','classic'],['viBenchRefs','atlasRefs','crop']]){const el=root.querySelector('#'+id);el.value=p[prop]||def;el.onchange=async()=>{p[prop]=el.value;await saveChars();};}
-  root.querySelectorAll('[data-vipreview]').forEach(b=>{const r=p.refs[+b.dataset.vipreview],m=r?.audit?.request;if(!m)return;const d=document.createElement('details');const sum=document.createElement('summary');sum.textContent='Diagnostic cerere atlas';d.append(sum);const t=document.createElement('small');t.style.overflowWrap='anywhere';t.textContent=viBenchmarkSummary(r.audit)+' · '+m.prompt+' · '+JSON.stringify(m.params);d.append(t);for(const ref of m.referenceManifest||[]){const info=document.createElement('small');info.textContent=`Reper ${ref.index}: ${ref.width}×${ref.height} · ${ref.bytes} bytes · SHA-256 ${ref.sha256||'—'}`;d.append(info);if(ref.thumbnail){const im=document.createElement('img');im.src=ref.thumbnail;im.alt='Reper efectiv '+ref.index;im.style.maxWidth='100%';d.append(im);}}b.closest('figure').append(d);});
-  const status=root.querySelector('#viAtlasStatus'), scan=root.querySelector('#viAtlasScan');
-  const diag=document.createElement('small');diag.style.cssText='display:block;overflow-wrap:anywhere';diag.setAttribute('role','status');diag.textContent=viLastAttempt.get(c.id)||'Nicio încercare în această sesiune.';scan.after(diag);
-  const reportAtlasError=e=>{diag.textContent=String(e.message||e);toast(diag.textContent);};
-  const refresh=async()=>{scan.disabled=true;try{const rows=await viScanAngles(c);if(!root.isConnected)return;const slots=VI_ATLAS_SLOTS.map(slot=>({slot,n:rows.filter(r=>viAtlasSlot(r.pose)===slot).length,pending:p.refs.some(r=>!r.approved&&r.role===slot)}));status.innerHTML=`<div>${slots.filter(x=>x.n).length}/5 orientări aprobate</div>`+slots.map(x=>`<div>${esc(VI_ROLES[x.slot])}: ${x.n||'lipsește'} ${!x.n&&!x.pending&&x.slot!=='front'?`<button class="btn sm" data-vigen="${x.slot}">Generează</button>`:x.pending?' · candidat în așteptare':''}</div>`).join('');status.querySelectorAll('[data-vigen]').forEach(b=>b.onclick=async()=>{if(!confirm('Generezi un reper Runware cu cost API?'))return;scan.disabled=true;status.querySelectorAll('button').forEach(x=>x.disabled=true);try{await viGenerateAngle(c,b.dataset.vigen);drawPics(c);}catch(e){reportAtlasError(e);await refresh();}});}catch(e){status.textContent='Scanare indisponibilă.';}finally{scan.disabled=false;}};
-  scan.onclick=refresh; refresh();
   root.querySelector('#viLock').onchange=async e=>{if(!viLock(c,e.target.checked)){e.target.checked=false;toast('Adaugă întâi un portret.');return;} await saveChars();drawPics(c);};
   root.querySelector('#viSave').onclick=async()=>{p.permanent=root.querySelector('#viPermanent').value.trim();p.variable=root.querySelector('#viVariable').value.trim();await saveChars();toast('Profil vizual salvat');};
   root.querySelector('#viFile').onchange=async e=>{const f=e.target.files[0];if(!f||p.refs.length>=12)return;try{const k=await saveImg(await toJpeg(f,2048,.94));if(!viAdd(c,k,root.querySelector('#viRole').value)){await delImg(k);return;}await saveChars();drawPics(c);}catch(err){toast('Nu pot importa reperul.');}};
-  root.querySelectorAll('[data-viregen]').forEach(b=>b.onclick=async()=>{const r=p.refs[+b.dataset.viregen];if(!r||r.approved||!confirm('Regenerezi acest candidat? Cost Runware.'))return;b.disabled=true;try{await viGenerateAngle(c,r.role,r.key);drawPics(c);}catch(e){reportAtlasError(e);b.disabled=false;}});
-  root.querySelectorAll('[data-viapprove]').forEach(b=>b.onclick=async()=>{const r=p.refs[+b.dataset.viapprove];if(!r)return;if(p.locked&&r.approved){toast('Deblochează întâi identitatea.');return;}if(!r.approved){if(r.audit&&r.audit.slot!==r.role){const detected=r.audit.slot;const adjacent=viAdjacentOrientation(detected,r.role);if(!adjacent){toast('Orientare incompatibilă. Importă sau regenerează un reper corect.');return;}if(!confirm('Detector: '+VI_ROLES[detected]+'; solicitat: '+VI_ROLES[r.role]+'. Ai verificat vizual identitatea și confirmi orientarea solicitată?'))return;r.manualOrientation=r.role;}else{if(!confirm('Ai comparat candidatul cu originalul și confirmi identitatea și orientarea?'))return;delete r.manualOrientation;}}else delete r.manualOrientation;r.approved=!r.approved;await saveChars();drawPics(c);});
+  root.querySelectorAll('[data-viapprove]').forEach(b=>b.onclick=async()=>{const r=p.refs[+b.dataset.viapprove];if(!r)return;if(p.locked&&r.approved){toast('Deblochează întâi identitatea.');return;}r.approved=!r.approved;await saveChars();drawPics(c);});
   root.querySelectorAll('[data-viremove]').forEach(b=>b.onclick=async()=>{const r=p.refs[+b.dataset.viremove];if(!r||viProtected(c,r.key))return;p.refs.splice(+b.dataset.viremove,1);await saveChars();await delImg(r.key);drawPics(c);});
 }
 async function extraRefs(c, shot, noBox){
@@ -4782,7 +4651,7 @@ function drawIdTest(c, box){
 // 10.8: motorul din telefon (TensorFlow) lucrează pe rând, cu limită de timp. Dacă un pas nu se termină (placa video blocată),
 // pașii următori nu mai așteaptă: primesc imediat eroare, iar la pornirea următoare motorul merge pe procesor (WebAssembly).
 let tfQ = Promise.resolve(), tfStalled = false;
-const TF_TO = {face:90000, tile:20000, pose:30000, seg:30000, age:45000};
+const TF_TO = {face:45000, tile:20000, pose:30000, seg:30000, age:45000};
 function tfRun(what, fn, ms){
   if(tfStalled) return Promise.reject(new Error('motorul din telefon nu răspunde'));
   const run = tfQ.then(() => new Promise((res, rej) => {
@@ -4896,28 +4765,12 @@ async function faceDescs0x(blob){
       for(const y of r2) if(!r.some(x => iou(x.detection.box, y.detection.box) > .3)) r.push(y);
     }
     if(!r.length){   // fețe mici (poze cu tot corpul): detectorul mare, încărcat doar la nevoie
-      try{if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA + 'model');
-      r = await f.detectAllFaces(im, new f.SsdMobilenetv1Options({minConfidence:.35})).withFaceLandmarks().withFaceDescriptors();}catch(e){console.warn('SSD recovery',e);}
-    }
-    // Recovery for large lateral portraits: retain original coordinate system.
-    let scale = 1, padX = 0, padY = 0, method = 'standard';
-    if(!r.length){
-      const attempts = [[.82,.20,608],[.65,.18,416]];
-      for(const [factor,threshold,size] of attempts){
-        const cv = document.createElement('canvas');
-        scale = Math.min(1, 960 / Math.max(im.naturalWidth,im.naturalHeight)) * factor;
-        const w = Math.round(im.naturalWidth*scale), h = Math.round(im.naturalHeight*scale);
-        padX = Math.round(w*.22); padY = Math.round(h*.22);
-        cv.width=w+2*padX; cv.height=h+2*padY;
-        const ctx=cv.getContext('2d'); ctx.fillStyle='#808080';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(im,padX,padY,w,h);
-        try{r=await f.detectAllFaces(cv,new f.TinyFaceDetectorOptions({inputSize:size,scoreThreshold:threshold})).withFaceLandmarks().withFaceDescriptors();}catch(e){console.warn('Tiny recovery',e);continue;}
-        if(r.length){method='padded-sensitive';break;}
-      }
-      if(!r.length){scale=1;padX=padY=0; if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA+'model');r=await f.detectAllFaces(im,new f.SsdMobilenetv1Options({minConfidence:.2})).withFaceLandmarks().withFaceDescriptors();method='ssd-sensitive';}
+      if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA + 'model');
+      r = await f.detectAllFaces(im, new f.SsdMobilenetv1Options({minConfidence:.35})).withFaceLandmarks().withFaceDescriptors();
     }
     const B = x => x.detection.box;
-    const out = r.map(x => ({d:Array.from(x.descriptor), a:B(x).area / (area*scale*scale), method, box:{x:(B(x).x-padX)/scale, y:(B(x).y-padY)/scale, w:B(x).width/scale, h:B(x).height/scale}, W:im.naturalWidth, H:im.naturalHeight,
-      lm:x.landmarks && x.landmarks.positions ? x.landmarks.positions.map(p => [Math.round((p.x-padX)/scale * 10) / 10, Math.round((p.y-padY)/scale * 10) / 10]) : null}));
+    const out = r.map(x => ({d:Array.from(x.descriptor), a:B(x).area / area, box:{x:B(x).x, y:B(x).y, w:B(x).width, h:B(x).height}, W:im.naturalWidth, H:im.naturalHeight,
+      lm:x.landmarks && x.landmarks.positions ? x.landmarks.positions.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) : null}));
     // 14.0: amprenta ArcFace înlocuiește descriptorul face-api (păstrat în .fa); toate fețele din poză, sau niciuna
     if(out.length && await fdMode() === 'a'){ try{ for(const f of out){ if(!f.lm) throw new Error('fără puncte'); f.fa = f.d; f.d = await arcEmb(im, f.lm); f.j = 'a'; } }
       catch(e){ for(const f of out){ if(f.fa){ f.d = f.fa; delete f.fa; } delete f.j; } arcOff = true; arcErr = 'amprenta n-a mers: ' + String(e && e.message || e).slice(0, 100); } }
@@ -4927,8 +4780,8 @@ async function faceDescs0x(blob){
 // fața de referință: poza de profil + pozele de referință în plus (o dată, ținută pe personaj)
 async function refDescs(c){
   if(!c.photo) return [];
-  const k = [await fdMode(), ...new Set([c.photo, ...(c.refs || []).slice(0, 2).filter(x => !refOut(c, x)), ...viApproved(c, '').filter(r=>viRoleFamily(r.role)!=='side').map(r=>r.key)])].join('|');   // 10.5 (R3): o poză în plus ieșită din grup nu mai intră   // 14.0: și judecătorul
-  if(c.faceEmb?.v === 4 && c.faceEmb.k === k && c.faceEmb.d.length) return c.faceEmb.d;
+  const k = [await fdMode(), ...new Set([c.photo, ...(c.refs || []).slice(0, 2).filter(x => !refOut(c, x)), ...viApproved(c, '').map(r=>r.key)])].join('|');   // 10.5 (R3): o poză în plus ieșită din grup nu mai intră   // 14.0: și judecătorul
+  if(c.faceEmb?.v === 2 && c.faceEmb.k === k && c.faceEmb.d.length) return c.faceEmb.d;
   const d = [];
   for(const key of k.split('|').slice(1)){
     const b = await DB.get(key).catch(() => null); if(!b) continue;
@@ -4936,7 +4789,7 @@ async function refDescs(c){
     const f = fs.sort((x, y) => y.a - x.a)[0];
     if(f){ for(const v of [f.d,f.fa].filter(Boolean)) d.push(v.map(x => Math.round(x * 1e4) / 1e4)); }
   }
-  c.faceEmb = {k, d, v:4}; saveChars();
+  c.faceEmb = {k, d, v:2}; saveChars();
   return d;
 }
 // 14.0: amprentele ArcFace (512) → 1 − asemănarea (cosinus); cele vechi (128) → distanța obișnuită; amestecate → departe
@@ -4945,12 +4798,10 @@ const fdist = (a, b) => { if(!a || !b || a.length !== b.length) return 9;
   return Math.sqrt(a.reduce((t, v, i) => t + (v - b[i]) ** 2, 0)); };
 // distanța dintre fața din poză și fața personajului: sub ~0,5 = aceeași persoană (null = n-am putut măsura)
 async function idDistance(c, blob){
-  const errors=[];
-  const got = await faceDescs(blob); if(!got.length) return {d:null,n:0,reason:'detector: nicio față în fotografia generată'};
-  const ref = await refDescs(c).catch(e=>{errors.push(String(e.message||e));return [];});
+  const ref = await refDescs(c); if(!ref.length) return null;
+  const got = await faceDescs(blob); if(!got.length) return {d:null, n:0};
   let rs = null; if(S.refAng !== 'off' && !(got[0] && got[0].j === 'a')){ try{ rs = await refSet(c); }catch(e){} }   // 10.5 (R1): și unghiurile verificate   // 14.0: cu ArcFace, doar portretul
   let best = null, via = null;
-  const pose=got.length===1?viPose(got[0].lm):{yaw:null,role:'unknown'};
   for(const g of got){
     for(const descriptor of [g.d,g.fa].filter(Boolean)){
       const compatible = ref.filter(r => r.length === descriptor.length);
@@ -4962,26 +4813,7 @@ async function idDistance(c, blob){
       break;
     }
   }
-  let poseRefs=0, poseAudit=[];
-  if(got.length===1 && pose.role!=='unknown'){
-    const g=got[0], rows=await viScanAngles(c).catch(e=>{errors.push(String(e.message||e));return [];});
-    const target=viAtlasSlot(pose);
-    let matched=null;
-    for(const r of rows){
-      const slot=viAtlasSlot(r.pose), h=r.face;
-      const entry={slot,detectedYaw:r.pose.yaw,approvedSlot:r.pose.confirmedSlot||null};
-      if(!viPoseCompatible(pose,r.pose)){poseAudit.push({...entry,status:'orientation'});continue;}
-      const pairs=[[g.d,h.d],[g.fa,h.fa],[g.fa,h.j==='a'?null:h.d],[g.j==='a'?null:g.d,h.fa]];
-      const pair=pairs.find(([a,b],i)=>a&&b&&a.length===b.length&&(i!==0||(g.j||'f')===(h.j||'f')));
-      if(!pair){poseAudit.push({...entry,status:'descriptor'});continue;}
-      const d=fdist(...pair);if(!Number.isFinite(d)){poseAudit.push({...entry,status:'invalid'});continue;}
-      poseRefs++;poseAudit.push({...entry,status:'compared',d:Math.round(d*1000)/1000});
-      if(!matched||d<matched.d)matched={d,slot};
-    }
-    if(matched){best=matched.d;via='reper aprobat '+VI_ROLES[matched.slot];}
-    else if(target!=='front'){best=null;via=null;errors.push('fără descriptor comparabil pentru '+target);}
-  }
-  return {d:best == null ? null : Math.round(best * 1000) / 1000, n:got.length, via, pose, poseRefs, poseAudit, j:got[0]?.j || 'f', reason:best==null?('niciun descriptor compatibil; repere principale '+ref.length+'; '+errors.join('; ')):null};
+  return {d:best == null ? null : Math.round(best * 1000) / 1000, n:got.length, via, j:got[0]?.j || 'f'};
 }
 const ID_MAX = .5;
 const idPct = d => Math.round(100 * Math.max(0, Math.min(1, (.9 - d) / .55)));
@@ -5381,7 +5213,7 @@ async function retouchBest(c, blob, signal, model, shot, why){
   return {blob: better ? y : blob, used: better, d: better ? d1 : d0, before: d0, after: d1};
 }
 // doar fața, fără Haiku (gratuit): pentru a doua încercare de retuș
-async function localFace(blob, c){ let m = null; try{ m = await idDistance(c, blob); }catch(e){return {d:null,face:null,reason:'eroare comparator: '+String(e.message||e)};} return m && m.d != null ? {...m, face:Math.round(idPct(m.d) / 10)} : {...m,d:null,face:null}; }
+async function localFace(blob, c){ let m = null; try{ m = await idDistance(c, blob); }catch(e){} return m && m.d != null ? {d:m.d, face:Math.round(idPct(m.d) / 10)} : {d:null, face:null}; }
 // verificarea: fața în telefon (gratuit) + scena, părul și semnele prin Haiku (doar poza nouă, ~jumătate din costul vechi)
 function visualScore(value){
   if(value == null || typeof value === 'boolean' || (typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return null;
@@ -5389,13 +5221,7 @@ function visualScore(value){
 }
 function parseVisualResult(out){
   const text=String(out||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
-  let raw; try{raw=JSON.parse(text);}catch(e){
-    for(let start=text.indexOf('{');start>=0;start=text.indexOf('{',start+1)){
-      let depth=0, quoted=false, escaped=false;
-      for(let i=start;i<text.length;i++){const ch=text[i];if(quoted){if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch==='"')quoted=false;continue;}if(ch==='"'){quoted=true;continue;}if(ch==='{')depth++;if(ch==='}'&&--depth===0){try{const candidate=JSON.parse(text.slice(start,i+1));const scores=candidate.scores||candidate;if(['face','scene','framing'].every(k=>visualScore(scores[k])!=null)&&Object.hasOwn(candidate,'limbIntegrity'))raw=candidate;}catch(_){}break;}}
-      if(raw)break;
-    }if(!raw)throw new Error('JSON vizual invalid sau absent');
-  }
+  let raw; try{ raw=JSON.parse(text); }catch(e){ const start=text.indexOf('{'), end=text.lastIndexOf('}'); try{ if(start<0||end<=start)throw e; raw=JSON.parse(text.slice(start,end+1)); }catch(_){throw new Error('JSON vizual invalid sau absent');} }
   if(!raw || typeof raw!=='object' || Array.isArray(raw)) throw new Error('JSON vizual: obiect obligatoriu');
   const j=raw.scores && typeof raw.scores==='object' ? {...raw,...raw.scores} : raw;
   if(['face','scene','framing'].some(k=>visualScore(j[k])==null)) throw new Error('JSON vizual: scoruri obligatorii lipsă');
@@ -5421,23 +5247,19 @@ async function checkPhotoOnce(c, blob, shot, signal, together, asked, opt = {}){
   const [full, body] = await Promise.all([DB.get(c.photo), c.photoFull && !together && !opt.usePortraitBody ? DB.get(c.photoFull).catch(() => null) : null]);
   const fb = !together && opt.usePortraitBody ? full : body;
   if(!full) throw new Error('Portretul nu poate fi citit.');
-  const angle = !together && !opt.partner && framingOf(shot).k === 'close' ? await viPortraitAngle(c,shot).catch(()=>null) : null;
-  const angleBlob = angle?.img instanceof Blob ? angle.img : null;
   const [id, imgs] = await Promise.all([
     identityOf(c).catch(() => null),
-    Promise.all([full, blob, fb, angleBlob].filter(Boolean).map(async image => blobToB64(await toJpeg(image, 768, .85))))
+    Promise.all([full, blob, fb].filter(Boolean).map(async image => blobToB64(await toJpeg(image, 768, .85))))
   ]);
-  const angleAudit = angleBlob ? ` Image ${fb?4:3} is an approved directional reference for the fictional character. Compare visible character design features at the requested angle; do not treat hidden features as mismatches. Keep canonical reference and scene checks. ` : '';
-  
   const marks = id && !id.none ? marksFor(c, id, shot).slice(0, 6) : [];   // 10.0 (F7): doar semnele din zonele care intră în cadru
   const must = together ? [] : mustOf(c);   // 10.0 (F6)
   const meta=opt.visualMeta||{};
   const anatomyRequired = !together && !opt.partner && (opt.requestedExposure || exposureMode(shot)) === 'clothed';
-  const anatomyPrompt = anatomyRequired ? `Independent anatomy audit of image 2 only. Camera mode: ${photoCameraMode(shot)}. Count visible arms (including partial camera arm), hands, phones and hands holding non-camera objects. Trace every hand to its arm; count disconnected hands too. A direct selfie has no visible phone and at most one object-holding hand. Do not let aesthetic quality override anatomy. A forbidden prop or wrong framing is request noncompliance, not a camera conflict. One camera arm and one object-holding hand are physically compatible. Include an "anatomy" property INSIDE the same JSON object, never a second object: {"arms":null,"hands":null,"visiblePhones":null,"objectHands":null,"extraLimbs":null,"cameraConflict":null,"evidence":""}. Counts are integers or null if uncertain; flags true/false/null. Evidence briefly describes actual visible geometry. For a tight facial portrait with no visible limbs, report arms:0, hands:0, extraLimbs:false if no extra limbs are visible; do not invent hidden anatomy.` : '';
-  const compact = `Compare image 2 with reference image 1${fb?' and body reference image 3':''}. Requested scene: ${cleanPhotoScene(shot,{asked})}. Required framing: ${framingOf(cleanPhotoScene(shot,{asked})).p}. Score face, scene, framing from 0 to 10. Check camera viewpoint, visible phone, mirror, extra arms and hands. Optional scores may be null. Judge requested pose and objects as part of scene. For explicit side profile, a three-quarter view is not compliant. Check visible ear size, neck proportions and duplicate facial features; do not infer defects in hidden areas. Unrequested eyewear absent from reference is identity drift. ${asked?.length ? `Also score asked (0–10); absence requirements pass when forbidden items are absent. List only unmet requested details: ${asked.join("; ")}. Include asked and missing keys.` : ""} Return only JSON: {"face":0,"scene":0,"framing":0,"body":null,"hair":null,"hands":null,"limbIntegrity":"unknown","fix":""}. Use bad for definite extra limbs, ok for coherent anatomy, unknown if obscured.`;
+  const anatomyPrompt = anatomyRequired ? `Independent anatomy audit of image 2 only. Camera mode: ${photoCameraMode(shot)}. Count visible arms (including partial camera arm), hands, phones and hands holding non-camera objects. Trace every hand to its arm; count disconnected hands too. A direct selfie has no visible phone and at most one object-holding hand. Do not let aesthetic quality override anatomy. A forbidden prop or wrong framing is request noncompliance, not a camera conflict. One camera arm and one object-holding hand are physically compatible. Report anatomy: {"arms":null,"hands":null,"visiblePhones":null,"objectHands":null,"extraLimbs":null,"cameraConflict":null,"evidence":""}. Counts are integers or null if uncertain; flags true/false/null. Evidence briefly describes actual visible geometry. For a tight facial portrait with no visible limbs, report arms:0, hands:0, extraLimbs:false if no extra limbs are visible; do not invent hidden anatomy.` : '';
+  const compact = `Compare image 2 with reference image 1${fb?' and body reference image 3':''}. Requested scene: ${cleanPhotoScene(shot,{asked})}. Required framing: ${framingOf(cleanPhotoScene(shot,{asked})).p}. Score face, scene, framing from 0 to 10. Check camera viewpoint, visible phone, mirror, extra arms and hands. Optional scores may be null. Judge requested pose and objects as part of scene. ${asked?.length ? `Also score asked (0–10); absence requirements pass when forbidden items are absent. List only unmet requested details: ${asked.join("; ")}. Include asked and missing keys.` : ""} Return only JSON: {"face":0,"scene":0,"framing":0,"body":null,"hair":null,"hands":null,"limbIntegrity":"unknown","fix":""}. Use bad for definite extra limbs, ok for coherent anatomy, unknown if obscured.`;
   const out = await stream(opt.visualRetry ? 'Return one complete JSON object only. No markdown. Required numeric keys: face, scene, framing. Use null for unknown optional scores.' : 'You are a strict photo checker. Answer with JSON only.', [{role:'user', images:imgs, text:(opt.visualRetry ? compact :
 `${fb ? 'Image 3 is the same character\'s full-body reference: it defines the exact body (build, weight, bust, waist, belly, hips, arms, legs). ' : ''}Image 1 is the character's profile reference. Image 2 must depict that exact same individual in this scene: "${cleanPhotoScene(shot,{asked})}". Required framing: ${framingOf(cleanPhotoScene(shot,{asked})).p}. Identity is more important than artistic variation. Compare facial geometry, eye spacing, nose, lips, jaw, skin tone, hairline and hairstyle; if the body is visible in both images, also compare overall build and proportions. Do not penalize legitimate changes in clothing, pose, expression, lighting, camera angle or location when those follow the scene description.${together ? ' Image 2 must show exactly two people together in one natural photo (not a collage or split screen); score the character from image 1 for identity.' : ''}
-Check visible ear size, neck proportions and duplicate facial features; do not infer defects in hidden areas. Unrequested eyewear absent from reference is identity drift. For explicit side profile, a three-quarter view is not compliant. Score strictly from 0 to 10:
+Score strictly from 0 to 10:
 - "face": is this unmistakably the same person, not merely a similar-looking person? 10 = strong match, 5 = noticeable identity drift, 0 = different person.
 - "scene": does the generated photo match the requested place, activity, clothing and pose?
 - "framing": does the camera framing match the requested selfie / mirror / full-body / close-up view?
@@ -5450,7 +5272,7 @@ ${fb ? '- "bust": compare visible bust volume and projection relative to shoulde
 - "asked": the user explicitly asked for these details: ${asked.map(a => '"' + a + '"').join(', ')}. 10 = every requirement is satisfied, 0 = none; absence requirements are satisfied when forbidden items are absent, not visible; judge angle, expression and crop separately; list the ones that are missing or wrong in "missing".` : ''}${must.length ? `
 - "must": this character's mandatory traits, numbered: ${must.map((x, i) => (i + 1) + '. ' + x.en).join('; ')}. Give a list with one answer per trait, in order: true = clearly matches in image 2; false = that part is visible in image 2 and it does NOT match; null = that part is not visible or too small to judge. Judge each one on its own, strictly, ignoring the light of the scene.` : ''}
 "fix": if face is below 8 or scene below 6 or framing below 5 or body below 7 or hair below 6${marks.length ? ' or marks below 6' : ''}${asked && asked.length ? ' or asked below 8' : ''}, give ONE short concrete English correction prioritizing identity first (face, then body: say exactly what differs, e.g. "fuller bust and wider hips as in the reference"), then hair${asked && asked.length ? ', then the missing requested details' : ''}, then scene; otherwise "".
-JSON: {"face":0,"scene":0,"framing":0,"body":0,${fb ? '"bust":null,' : ''}"hair":0,"hands":0,"limbIntegrity":"unknown","skin":0,${marks.length ? '"marks":0,' : ''}${asked && asked.length ? '"asked":0,"missing":[],' : ''}${must.length ? '"must":[' + must.map(() => 'null').join(',') + '],' : ''}"fix":""}`) + "\n" + angleAudit + anatomyPrompt}], {max:opt.visualRetry ? 4096 : 2048, signal, cid:c.id, aux:!opt.visualRetry, meta, tag:'pozeai'});
+JSON: {"face":0,"scene":0,"framing":0,"body":0,${fb ? '"bust":null,' : ''}"hair":0,"hands":0,"limbIntegrity":"unknown","skin":0,${marks.length ? '"marks":0,' : ''}${asked && asked.length ? '"asked":0,"missing":[],' : ''}${must.length ? '"must":[' + must.map(() => 'null').join(',') + '],' : ''}"fix":""}`) + "\n" + anatomyPrompt}], {max:opt.visualRetry ? 4096 : 2048, signal, cid:c.id, aux:!opt.visualRetry, meta, tag:'pozeai'});
   meta.textLength=String(out||'').length;
   if(meta.stop==='max_tokens') throw new Error('Evaluator: max_tokens — răspuns incomplet');
   const j = parseVisualResult(out), n = k => visualScore(j[k]);
@@ -5610,7 +5432,7 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
   ]);
   const face = faceResult.d;
   const faceLimit = idMax(c);
-  Object.assign(diagnostic,{face,faceLimit,pose:faceResult.pose,poseRefs:faceResult.poseRefs,poseAudit:faceResult.poseAudit,faceVia:faceResult.via,faceReason:faceResult.reason||null,body,bodyLimit:bodyVisible && body != null ? bodyGate(c) : null,reference:!bodyVisible ? 'fără comparație corp' : opt.usePortraitBody ? 'portret' : 'poza întreagă / fișa de corp',spontaneous:!!opt.spontaneous});
+  Object.assign(diagnostic,{face,faceLimit,body,bodyLimit:bodyVisible && body != null ? bodyGate(c) : null,reference:!bodyVisible ? 'fără comparație corp' : opt.usePortraitBody ? 'portret' : 'poza întreagă / fișa de corp',spontaneous:!!opt.spontaneous});
   const faceMismatch = face != null && face > faceLimit;
   const borderlineFace = faceMismatch && opt.sceneWardrobe && (viSceneRole(shot) !== 'front' || face - faceLimit <= .10);
   const hardFace = faceMismatch && (!borderlineFace || S.imgCheck === 'off');
@@ -5639,7 +5461,6 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
     diagnostic.visualAnatomy = checked?.anatomy ?? null;
     diagnostic.visualHands = checked?.hands ?? null;
     diagnostic.visualFraming = checked?.framing ?? null;
-    diagnostic.visualScene = checked?.scene ?? null;
     diagnostic.visualAsked = checked?.asked ?? null;
     diagnostic.visualMissing = checked?.missing ?? [];
     diagnostic.visualFix = checked?.fix ?? '';
@@ -5649,8 +5470,7 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
     const quality = ordinary ? ordinaryQualityReview(checked,shot) : '';
     if(ordinary && !checked) throw failure('Poza a rămas nepublicată: evaluatorul vizual nu a putut verifica fotografia. Verifică manual fotografia.');
     if(quality) throw failure('Poza a rămas nepublicată: '+quality+'. Verifică manual fotografia.');
-    if(face == null && !(checked?.face >= 9)) throw failure('Poza a rămas nepublicată: comparatorul local nu a furnizat un rezultat; evaluare vizuală '+(checked?.face ?? '—')+'/10. Verifică manual fotografia existentă, fără regenerare.');
-    if(borderlineFace && (!(checked?.face >= 9) || face - faceLimit > .10)) rejectFace();
+    if((face == null || borderlineFace) && (!(checked?.face >= 9) || (faceMismatch && face - faceLimit > .10))) throw failure('Poza a rămas nepublicată: fața nu s-a putut confirma față de portret. Încearcă un cadru cu fața clar vizibilă sau un portret mai apropiat.');
     if(borderlineBody && (!(checked?.body >= 9) || (checked.bust != null && checked.bust < 8))) throw failure(checked?.body == null
       ? 'Poza a rămas nepublicată: măsurătoarea corpului a depășit puțin limita, iar comparația vizuală nu a putut confirma proporțiile. Încearcă un cadru mai apropiat ca poziție de reper.'
       : 'Poza a rămas nepublicată: comparația vizuală nu confirmă proporțiile reperului de corp.');
@@ -5679,18 +5499,6 @@ async function boundedScene(c, shot, signal, opt){
   result.fd ??= (await localFace(result.blob, c)).d;
   const measureBody = async blob => bodyMatch(c, await measuredBody(blob).catch(() => null), await photoBodySigs(c,opt).catch(() => [])).catch(() => null);
   if(c.photoFull && framingOf(shot).k !== 'close' && result.bd == null) result.bd = await measureBody(result.blob);
-  const requestedAngle=viExplicitAngle(shot);
-  if(requestedAngle && framingOf(shot).k==='close' && exposureMode(shot)==='clothed' && fixBudget()){
-    const measured=await localFace(result.blob,c);
-    if(measured.pose?.role && measured.pose.role!=='unknown' && measured.pose.role!==requestedAngle){
-      try{const candidate=await scenePhoto(c,shot,signal,[corrections,viAngleInstruction(shot)].filter(Boolean).join('. '),{...mode,n:1,multi:0});
-        addUsage(c.id,imgPrice(),'img',null,opt.tag||'poze');
-        const m=await localFace(candidate.blob,c);
-        if(m.pose?.role===requestedAngle && m.d!=null && m.d<=idMax(c))return {...candidate,fd:m.d,bounded:true,retried:true};
-      }catch(e){if(stopPhotoRetry(e))throw e;}
-      return result; // no second paid correction for the same angle failure
-    }
-  }
   const fixFace = result.fd != null && result.fd > idMax(c);
   const fixBody = !opt.usePortraitBody && result.bd != null && result.bd > bodyGate(c);
   if(!fixBudget() || (!fixFace && !fixBody)) return result;
@@ -10219,7 +10027,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
   }
   if(!me && duoOn(cur) && !m.img && !m.pendingImg && !m.voice && !m.err && !m.sticker && !m.gift && !m.guest && (m.text || m.pending)) return duoMsgHTML(m, i, anim, g, tm, lx, under);   // 14.3
   const av = me ? '' : g.includes('gn') ? '<span class="av ghost"></span>' : m.guest && charById(m.guest) ? avatarHTML(charById(m.guest)) : duoOn(cur) && m.who != null && !m.duoBoth ? duoAv1(cur, m.who) : avatarHTML(cur);
-  return `<div class="mw${anim ? ' anim' : ''}${m.react ? ' hasreact' : ''}${g}" data-i="${i}"><div class="m ${cls}" style="min-width:0;max-width:100%;overflow-wrap:anywhere">${av}${inner}</div>${lx}${under}</div>`;
+  return `<div class="mw${anim ? ' anim' : ''}${m.react ? ' hasreact' : ''}${g}" data-i="${i}"><div class="m ${cls}">${av}${inner}</div>${lx}${under}</div>`;
 }
 // 14.3: un mesaj al duo-ului: câte un balon pentru fiecare replică, cu avatarul și numele ei (rămâne un singur mesaj: ↻, ‹ › ca înainte)
 function duoMsgHTML(m, i, anim, g, tm, lx, under){
@@ -18862,15 +18670,9 @@ function bind(){
       const ch=chat,c=cur,btn=e.target.closest('[data-review-reeval]');
       if(m._reevaluating) return; m._reevaluating=true; btn.disabled=true;
       try{ const blob=await DB.get(m.reviewImg); if(!blob) throw Error('Fotografia nu mai este disponibilă.');
-        const shot=m.reviewScene||'';
-        if(!shot) throw Error('Scena originală lipsește; verificare manuală necesară.');
-        const fresh={}; let reason='';
-        try{ reason=await verifyStudioPhoto(c,blob,shot,undefined,{diagnosticOut:fresh,sceneWardrobe:true,allowBodyUnknown:true,usePortraitBody:chatBodyKey(c)===c.photo,asked:m.reviewAsked||[]})||''; }
-        catch(e){ if(!e.photoDiagnostic)throw e; Object.assign(fresh,e.photoDiagnostic); reason=String(e.message||e); }
-        const previous=m.photoDiagnostic||{};
-        m.photoDiagnostic={...previous,...fresh,runware:previous.runware,calls:previous.calls,version:APP_VER,status:'nepublicată',visualError:fresh.visualError||''};
-        const score=n=>Number.isFinite(n)?n+'/10':'—';
-        m.err='Reevaluare finalizată: față '+score(fresh.visualFace)+', scenă '+score(fresh.visualScene)+', încadrare '+score(fresh.visualFraming)+'. '+(reason||'Verificarea curentă a trecut; publicarea necesită confirmare manuală pentru fotografia reținută anterior.');
+        const r=await checkPhoto(c,blob,m.reviewScene||'',undefined,false,[]);
+        m.photoDiagnostic={...m.photoDiagnostic,version:APP_VER,visualAttempts:r.visualAttempts,visualStatus:'evaluat din nou — verificare manuală',visualError:'',visualFace:r.face,visualBody:r.body,visualBust:r.bust,visualHands:r.hands,visualFraming:r.framing,visualLimbIntegrity:r.limbIntegrity,visualAnatomy:r.anatomy};
+        m.err='Reevaluare finalizată: față '+r.face+'/10, scenă '+r.scene+'/10, încadrare '+r.framing+'/10. Fotografia rămâne nepublicată până la decizia manuală.';
       }catch(err){m.photoDiagnostic={...m.photoDiagnostic,version:APP_VER,visualStatus:'reevaluare eșuată',visualError:String(err.message||err),visualAttempts:err.visualAttempts||[]}; m.err='Reevaluare eșuată: '+String(err.message||err);}
       finally{delete m._reevaluating;btn.disabled=false;await saveChat(c,ch);if(chat===ch)renderMsgs();} return;
     }
