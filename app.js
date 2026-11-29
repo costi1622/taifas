@@ -2475,7 +2475,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   if(fr.k==='close' && exposure==='clothed' && !angRef && !sref) prompt=closeScenePrompt(c,shot,fr,asked,fix,st,opt);
   const permanent = opt.chatIdentity ? chatIdentityText(c) : '';
   prompt += permanent;
-  if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
+  if(!opt.prepareBodyComparison && useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
     const body = fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
     const face2 = face;   // 10.3
@@ -2503,7 +2503,9 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     : angRef ? {model, force:{two:true}, p1:singlePrompt, why:opt.why || 'chat', size:opt.size, ...(ang2 ? {extra:[ang2.img]} : {})} : genOpt), multi:opt.multi || 0};
   const promptS = sref ? prompt.replace(faceInstruction, fiS) : prompt;   // 10.1 (S5); p1 (rezerva cu un singur reper) rămâne fără decor
   if(sref){ if(clothedBody) genOpt2.extra = [...(genOpt2.extra || []), sref]; else if(angRef) genOpt2.extra = [...(ang2 ? [ang2.img] : []), sref]; else genOpt2.force = {two:true}; }
-  let blob = await genImage(promptS, face, signal, clothedBody ? clothedBody.blob : angRef || bodyRef || sref, genOpt2);
+  const ref2 = clothedBody ? clothedBody.blob : angRef || bodyRef || sref;
+  if(opt.prepareBodyComparison) return clothedBody && !sref ? runwareInputImages(face,ref2,genOpt2) : null;
+  let blob = await genImage(promptS, face, signal, ref2, genOpt2);
   const refsTxt = ['față', bodyRef && 'corp', clothedBody && 'corp: ' + BSHEET_RO[clothedBody.pose], angRef && angLbl, ang2 && ang2.lbl, sref && 'decorul pozei dinainte'].filter(Boolean).join(' + ');
   if(Array.isArray(blob)) return {prompt:promptS, blob:blob[0], blobs:blob, engine:'creator', refs:refsTxt, sref:!!sref};   // 9.86: schițele, toate deodată
   // fața: dacă s-a îndepărtat de personaj, retușul obișnuit (doar fața; cadrul și hainele rămân); cu „identitate maximă” îl face idBoost
@@ -5821,11 +5823,15 @@ function rwFailed(e){
   if(Date.now() - rwToastT > 5 * 60e3){ rwToastT = Date.now(); toast('⚡ ' + String(e.message).slice(0, 140) + (allRw() ? (S.cfFallback === 'free' ? ' Încerc pe Cloudflare, doar în cota gratuită.' : ' Pozele sunt doar pe Runware (rezerva Cloudflare e oprită).') : ' Poza merge pe Cloudflare.'), 6000); }
 }
 function rwSize(size){ return String(size || S.wkSize || '768x1024').split('x').map(v => Math.min(2048, Math.max(128, Math.round((parseInt(v, 10) || 1024) / 16) * 16))); }
-async function rwImage(prompt, ref, ref2, opt, signal, model){
+async function runwareInputImages(ref, ref2, opt){
   // aceleași repere ca pe Worker: 2 repere = fața (image) + poza de profil (image_1) + unghiurile; reper unic = poza de profil
   const two = opt.force ? !!opt.force.two && !!ref : !!(ref && ref2), refs = [];
   if(two){ refs.push(await toJpegC(ref, opt.px1 || 512, .92)); if(ref2) refs.push(await toJpegC(ref2, opt.px2 || 512, .92)); for(const x of (opt.extra || []).slice(0, 2)) refs.push(await toJpegC(x, 768, .94)); }
   else { const one = opt.one || (ref2 || ref); if(one) refs.push(await toJpegC(one, (opt.force && opt.force.px) || 1024, .92)); }
+  return {two,refs};
+}
+async function rwImage(prompt, ref, ref2, opt, signal, model){
+  const {two,refs} = await runwareInputImages(ref,ref2,opt);
   const p = two ? prompt : (opt.p1 || prompt.replace(/,? ?image 2 is a close-up of the same face\. ?/i, ' '));
   const [w, h] = rwSize(opt.size);
   const blob = await rwRun(p, refs, w, h, signal, rwKlein(), opt.multi || 1);   // 9.86: opt.multi → mai multe rezultate deodată (listă)
@@ -5893,7 +5899,7 @@ async function rwRun(...a){
       await rwSlot(fg); let held = true;
       try{ return await rwRun1(...a); }
       catch(e){
-        if(e.name === 'AbortError' || t >= 3 || !RW_TRANSIENT.test(String(e.message || '') + ' ' + (e.code || ''))) throw e;
+        if(a[7] != null || e.name === 'AbortError' || t >= 3 || !RW_TRANSIENT.test(String(e.message || '') + ' ' + (e.code || ''))) throw e;
         const ms = Math.min(15000, (e.retryAfter ? e.retryAfter * 1000 : [2000, 4000, 7000][t] || 7000) + Math.random() * 900);
         const why = rwWhy(e);   // 14.0 (6): motivul real (înainte: „aglomerat” la orice)
         S.rwLastErr = {at:Date.now(), why:why.t, msg:String(e.message || e).slice(0, 160)}; saveSettings();
@@ -5975,13 +5981,13 @@ async function rwReferenceManifest(refs){
     return {index:i + 1, ...await details};
   }));
 }
-async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1){
+async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedSeed){
   const f3 = mdl === RW_F3;
   const task = f3 ? {taskType:'imageInference', taskUUID:crypto.randomUUID(), model:RW_F3, positivePrompt:String(prompt).slice(0, 30000),
       width:w, height:h, numberResults:1, outputType:'base64Data', outputFormat:'JPG', includeCost:true, settings:{grounding:false}}
     : {taskType:'imageInference', taskUUID:crypto.randomUUID(), model:mdl, positivePrompt:String(prompt).slice(0, 10000),
     width:w, height:h, numberResults:Math.max(1, Math.min(4, n || 1)), outputType:'base64Data', outputFormat:'JPG', outputQuality:94, includeCost:true, acceleration:'none',
-    seed:Math.floor(Math.random() * 4294967295)};   // 9.86: JPG (de ~5 ori mai puțin de descărcat); n rezultate într-o singură cerere
+    seed:fixedSeed ?? Math.floor(Math.random() * 4294967295)};   // 9.86: JPG (de ~5 ori mai puțin de descărcat); n rezultate într-o singură cerere
   if(rwDirect() && !window.__rwSync) task.deliveryMethod = 'async';   // 13.4: Runware o face mai departe și când telefonul pune aplicația pe pauză
   if(refs.length) task.inputs = {referenceImages: await Promise.all(refs.slice(0, f3 ? 10 : 4).map(async b => 'data:image/jpeg;base64,' + await b64C(b)))};
   const referenceManifest = await rwReferenceManifest(refs.slice(0,f3 ? 10 : 4));
@@ -6005,7 +6011,7 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1){
     const er = new Error('Runware: ' + String(m).slice(0, 200) + (/credit|balance|insufficient/i.test(m) ? ' (reîncarcă creditul în contul Runware).' : '.'));
     // 9.91: cât cere Runware să așteptăm (retryAfter în corp sau Retry-After în antet), la coada modelului plină
     const ra = +((e0 && typeof e0 === 'object' && e0.retryAfter) || r.headers.get('retry-after') || 0); if(ra > 0) er.retryAfter = Math.min(30, ra);
-    if(mdl === RW_KV && [400, 404, 422].includes(r.status) && /\bmodel\b|\bAIR\b|air ?id|unsupported model|not (found|available)/i.test(String(m))){ S.kvBad = Date.now(); S.kvBadWhy = String(m).slice(0, 90); saveSettings(); return await rwRun1(prompt, refs, w, h, signal, RW_KL, n); }   // 11.6 (K1): KV refuzat → klein 9B
+    if(fixedSeed == null && mdl === RW_KV && [400, 404, 422].includes(r.status) && /\bmodel\b|\bAIR\b|air ?id|unsupported model|not (found|available)/i.test(String(m))){ S.kvBad = Date.now(); S.kvBadWhy = String(m).slice(0, 90); saveSettings(); return await rwRun1(prompt, refs, w, h, signal, RW_KL, n); }   // 11.6 (K1): KV refuzat → klein 9B
     er.code = e0 && typeof e0 === 'object' ? e0.code || '' : ''; er.status = r.status; throw er;
   }
   let its = d.data.filter(x => x && (x.imageBase64Data || x.imageDataURI));
@@ -6024,6 +6030,38 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1){
   const blobs = its.map(x => x.__blob || b64ToBlob(x.imageBase64Data || String(x.imageDataURI).split(',')[1], 'image/jpeg'));
   for(const b of blobs) rwImageMeta.set(b,{taskUUID:task.taskUUID,model:mdl,refs:task.inputs?.referenceImages?.length || 0,w,h,referenceManifest,prompt:task.positivePrompt,params:{seed:task.seed,numberResults:task.numberResults,outputFormat:task.outputFormat,outputQuality:task.outputQuality,settings:task.settings,acceleration:task.acceleration}});
   return n > 1 ? blobs : blobs[0];
+}
+function bodyComparisonAvailable(m){
+  const rw = m?.photoDiagnostic?.runware;
+  return !!(m?.reviewScene && rw?.model && rw.params?.numberResults === 1 && Number.isInteger(rw.params.seed)
+    && rw.params.outputFormat === 'JPG' && rw.params.outputQuality === 94 && rw.params.acceleration === 'none'
+    && rw.referenceManifest?.length >= 2 && rw.prompt?.includes("whole body (its head is blurred on purpose: take ONLY the body from it"));
+}
+async function compareChatBodyReferences(c,m){
+  if(!bodyComparisonAvailable(m) || !c.photo || !c.photoFull || c.photo === c.photoFull || chatBodyKey(c) !== c.photoFull) throw Error('Comparația necesită portretul și fotografia separată de corp întreg.');
+  if(!rwFor('ancorat') || rwCapLeft() < 2 * rwPer()) throw Error('Runware nu este disponibil sau plafonul nu acoperă două imagini.');
+  const rw = m.photoDiagnostic.runware, shot = m.reviewScene, signal = new AbortController().signal;
+  const [portrait,id] = await Promise.all([DB.get(c.photo),identityOf(c).catch(()=>null)]);
+  if(!portrait) throw Error('Portretul nu poate fi citit.');
+  const opt = {chatIdentity:true,sceneWardrobe:true,bounded:true,prepareBodyComparison:true};
+  const prepared = await creatorScene(c,shot,signal,null,opt,portrait,id,framingOf(shot));
+  if(!prepared?.two) throw Error('Nu s-au putut pregăti reperele originale.');
+  const {refs} = prepared;
+  const alternate = await bodyRefFor(c,shot,{...opt,usePortraitBody:true});
+  if(!alternate) throw Error('Portretul nu a putut fi pregătit ca reper corporal.');
+  const replacement = await toJpegC(alternate.blob,768,.92);
+  const changed = refs.slice();
+  changed[1] = replacement;
+  const manifests = await Promise.all([rwReferenceManifest(refs),rwReferenceManifest(changed)]);
+  const [a,b] = manifests;
+  if(a.length !== rw.referenceManifest.length || a.some((r,i)=>!r.sha256 || r.sha256 !== rw.referenceManifest[i].sha256)) throw Error('Reperele pregătite nu coincid cu cererea din diagnostic. Comparația a fost oprită înainte de generare.');
+  if(!b[1].sha256 || b[1].sha256 === a[1].sha256) throw Error('Cele două repere corporale sunt identice sau nu pot fi verificate.');
+  const seed = rw.params.seed;
+  const baseline = await rwRun(rw.prompt,refs,rw.w,rw.h,signal,rw.model,1,seed);
+  if(rwCapLeft() < rwPer()) throw Error('După prima imagine, plafonul Runware nu mai acoperă a doua generare.');
+  const variant = await rwRun(rw.prompt,changed,rw.w,rw.h,signal,rw.model,1,seed);
+  const images = await Promise.all([baseline,variant].map(async blob=>'data:image/jpeg;base64,'+await b64C(blob)));
+  openSheet(`<h4>Comparație repere de corp</h4><div class="pad"><p>Același prompt, model și seed (${seed}). S-a schimbat doar imaginea 2. Rezultatele sunt afișate local.</p><div class="refgrid">${images.map((url,i)=>`<figure><img src="${esc(url)}" alt="${i ? 'Portret folosit pentru corp' : 'Reper corp întreg'}"><figcaption>${i ? 'B · Portretul drept reper de corp' : 'A · Reper corp întreg'}</figcaption></figure>`).join('')}</div></div>`);
 }
 /* 13.3: ce rămâne din total după pașii numiți (salvare, pregătirea reperelor, raportul pozei) */
 const TM_KEYS = ['scena', 'cadru', 'schite', 'variante', 'alegere', 'final', 'retus', 'verificare', 'reparare', 'garantie', 'masurare', 'finisare'];
@@ -10103,7 +10141,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
   let inner, cls = me ? 'me' : 'ai';
   if(m.pendingImg){ const stg = live && live.ch === chat && live.stage || {t:'✨ Se pregătește', p:8, pv:0}, pcx = duoOn(cur) && m.who != null ? duoChar(cur, m.who) || cur : cur;   // 14.3
     inner = `<div class="picload">${pcx.photo ? `<img class="plbg" data-k="${esc(photoNow(pcx))}" alt="">` : ''}<div class="plgrain"></div><div class="plin"><span class="shut"><i></i></span><b>${esc(m.duoBoth ? duoNm(cur, 0) + ' și ' + duoNm(cur, 1) + ' îți fac' : pcx.name + ' îți face')} o poză</b><small>${esc(whereIn(chat.where) || 'se aranjează…')}</small><span class="plst">${esc(stg.t)}</span><span class="plbar"><i style="width:${stg.pv || 0}%"></i></span><span class="plpct">${Math.floor(stg.pv || 0)}%</span></div></div>`; cls += ' picm'; }
-  else if(m.err) inner = `<div style="min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box" class="bub err${m.errKind === 'flag' ? ' flag' : ''}">${m.errKind === 'flag' ? '🚫' : '⚠️'} ${esc(m.err)}${m.reviewImg ? `<div><small>Diagnostic local — fotografia nu este publicată.</small><img class="pic" style="max-width:100%;border-radius:8px" data-k="${esc(m.reviewImg)}" alt="Fotografie pentru verificare"><details style="min-width:0;max-width:100%;overflow:hidden;overflow-wrap:anywhere"><summary>Diagnostic complet</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(photoDetails62(m))}</p>${photoReferenceThumbs(m)}</details><button class="btn sm" data-review-reeval>Reevaluează fotografia</button> <button class="btn sm" data-review-accept>Acceptă manual</button> <button class="btn sm" data-review-delete>Șterge fotografia</button></div>` : ''}</div>`;
+  else if(m.err) inner = `<div style="min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box" class="bub err${m.errKind === 'flag' ? ' flag' : ''}">${m.errKind === 'flag' ? '🚫' : '⚠️'} ${esc(m.err)}${m.reviewImg ? `<div><small>Diagnostic local — fotografia nu este publicată.</small><img class="pic" style="max-width:100%;border-radius:8px" data-k="${esc(m.reviewImg)}" alt="Fotografie pentru verificare"><details style="min-width:0;max-width:100%;overflow:hidden;overflow-wrap:anywhere"><summary>Diagnostic complet</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(photoDetails62(m))}</p>${photoReferenceThumbs(m)}</details><button class="btn sm" data-review-reeval>Reevaluează fotografia</button> ${bodyComparisonAvailable(m) ? '<button class="btn sm" data-review-body-ab>Compară reperele de corp</button>' : ''} <button class="btn sm" data-review-accept>Acceptă manual</button> <button class="btn sm" data-review-delete>Șterge fotografia</button></div>` : ''}</div>`;
   else if(m.img && !me){
     cls += ' picm';
     const fresh = !devDone.has(m.img) && m.ts && Date.now() - m.ts < 3 * 60e3;   // poza abia sosită „se developează”
@@ -18786,6 +18824,16 @@ function bind(){
     if(e.target.closest('.hero')){ charProfile(cur.id); return; }
     const w = e.target.closest('.mw'); if(!w) return;
     const i = +w.dataset.i, m = chat.msgs[i];
+    const compareButton = e.target.closest('[data-review-body-ab]');
+    if(compareButton){
+      if(busy || m?._comparingBody) return;
+      if(!confirm('Pornești două generări Runware de test pentru comparația reperelor? Se consumă credit.')) return;
+      m._comparingBody = true; compareButton.disabled = true;
+      try{ await compareChatBodyReferences(cur,m); }
+      catch(error){ toast(String(error.message || error),6500); }
+      finally{ delete m._comparingBody; compareButton.disabled = false; }
+      return;
+    }
     if(e.target.closest('[data-review-reeval]')){
       if(busy || !m?.reviewImg || m.errKind!=='local') return;
       const ch=chat,c=cur,btn=e.target.closest('[data-review-reeval]');
