@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.9.5';
+const APP_VER = '17.9.6';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -2713,7 +2713,8 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   // 9.53: pentru cereri explicite de bust gol/nuditate, adaugă un reper separat de corp.
   // Pozele îmbrăcate rămân pe fluxul existent cu o singură referință, ca să nu afectăm scena sau hainele.
   let bodyRef = null;
-  if(exposure !== 'clothed'){
+  if(Object.hasOwn(opt,'torso'))bodyRef=opt.torso?.blob||null;
+  else if(exposure !== 'clothed'){
     try{
       if(opt.sceneWardrobe && chatBodyKey(c) === c.photo) bodyRef = (await bodyRefFor(c, shot, opt))?.blob || null;
       if(!bodyRef && c.photoFull){ const fb = await DB.get(c.photoFull).catch(() => null); if(fb) bodyRef = await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull); }
@@ -2723,7 +2724,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const bustChange = !opt.sceneWardrobe && /(?:bust|breasts?|chest|s[âa]nii?|ț[âa]țele)[^.!?]{0,45}(?:mai mare|larger|bigger|increase|mai mic|smaller|reduce|mai proeminent|more prominent)|(?:mai mare|larger|bigger|increase|mai mic|smaller|reduce|mai proeminent|more prominent)[^.!?]{0,45}(?:bust|breasts?|chest|s[âa]nii?|ț[âa]țele)/i.test(String(shot || ''));
   const bodyLock = bustChange
     ? ' USER-REQUESTED BODY CHANGE OVERRIDE — the current request explicitly changes the bust size. Apply that change clearly and visibly to the bust only, following the requested direction; the current body reference is the starting point, not a constraint against this requested change. Keep the same face, age, hair, skin, body build, waist, hips, pose and scene unless separately requested. Do not silently ignore the requested bust change. Preserve believable anatomy and natural gravity. Image 2 defines identity and baseline anatomy, but the explicitly requested bust-size change takes priority for this feature only; do not copy its clothing, pose, framing or background.'
-    : exposure !== 'clothed'
+    : opt.torso ? ' Image 2 defines visible torso proportions. Match bust width, outline and volume relative to shoulders and ribcage wherever visible. Account for posture, perspective and clothing support. Hidden details cannot be determined from the reference.' : Object.hasOwn(opt,'torso') ? '' : exposure !== 'clothed'
       ? ' BODY-PROPORTION PRIORITY — MATCH THE PROFILE SCALE, NOT AVERAGE ANATOMY: the body reference is the source of truth for this character’s bust size. Match its apparent volume, forward projection, width, fullness and lower contour relative to the ribcage, shoulders and waist. Preserve the same distinctly large or very large scale when shown in the reference; do not downsize, flatten, lift, narrow, minimize or normalize it. Make that established volume clearly readable in the requested image through accurate anatomy, unobstructed visibility and scene-appropriate framing—not by inventing a larger body than the reference. NATURAL HUMAN ANATOMY: believable tissue weight and gravity, naturally varied contours, gradual transition into the chest wall, subtle left-right asymmetry, and shape that responds to posture and camera perspective. Avoid rigid spherical forms, hard edges, mirrored symmetry or an unnaturally fixed high position. Realism must not be used as a reason to reduce the reference size. Image 2 defines body anatomy and proportions only, never clothing, pose, camera framing or background.'
       : '';
   // 9.85 (1): și la pozele cu haine, corpul vine dintr-o poză (întreagă sau din fișa de corp, după poziție), nu doar din text
@@ -2755,7 +2756,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   if(fr.k==='close' && exposure==='clothed' && !sref && (!angRef || opt.faceOnly)) prompt=closeScenePrompt(c,shot,fr,asked,fix,st)+(angRef?' Image 2 is '+angTxt:'');
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
-    const body = fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
+    const body = Object.hasOwn(opt,'torso') ? bodyRef : fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
     const face2 = face;   // 10.3
     const p3 = opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st) : `${ageIdentityLead(c)}${stilLead(st)}${continuity}${bustLock}${asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ` : ''}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. Do not copy the reference clothes, pose or background.` : ''} ${c.name}, permanent look unless the request above changes something: ${lookText(c, id, shot) || 'as in image 1'}. Everything else (place, outfit, pose, framing, light) comes from this text. ${STIL_TAG[st]}`;
     const s3 = !opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
@@ -2775,7 +2776,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const singleInstruction = 'The single reference is the exact face and hair. Use the stated permanent body traits for proportions, with the requested pose and clothing.';
   const singlePrompt = (opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st) : prompt.replace(faceInstruction, singleInstruction)).replace(/Image 2 defines[^.]*\./g, '');
   const genOpt = bodyRef
-    ? {model, one:face, p1:singlePrompt, why:opt.why || 'chat', size:opt.size} // încearcă față + corp; la eroare revine automat la față, nu pierde identitatea
+    ? {model, one:opt.torso?.portrait?full:face, p1:opt.torso?.portrait?singlePrompt.replace(singleInstruction,'The single portrait reference defines the face and visible torso proportions. Preserve their relative scale in the requested pose.').replace('Image 2 defines visible torso proportions.','The portrait defines visible torso proportions.'):singlePrompt, why:opt.why || 'chat', size:opt.size} // încearcă față + corp; la eroare revine automat la față, nu pierde identitatea
     : {model, force:{two:false, px:1024}, p1:singlePrompt, why:opt.why || 'chat', size:opt.size};   // 9.83: size = schița, când e cazul
   const genOpt2 = {px1:1024,...(clothedBody ? {model, one:face, p1:singlePrompt, why:opt.why || 'chat', size:opt.size, extra:[angRef, clothedBody.full2].filter(Boolean), px2:768}
     : angRef ? {model, force:{two:true}, p1:singlePrompt, why:opt.why || 'chat', size:opt.size, ...(ang2 ? {extra:[ang2.img]} : {})} : genOpt), multi:opt.multi || 0};
@@ -2886,7 +2887,8 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
   const nudeNote = exposure === 'explicit' ? ' The fictional character is clearly an adult (18+), fully nude with visible external genital anatomy as requested; anatomically plausible, non-graphic, not a sexual act; do not add clothing or underwear. Only if the selected provider permits it.' : exposure === 'full' ? ' The character is clearly an adult (18+) and this is natural, non-explicit artistic nudity, not a sexual act; do not add clothing or underwear.' : exposure === 'topless' ? ' The character is clearly an adult (18+) and is topless as requested; bare breasts visible, no shirt or bra. Keep lower-body clothing as described; do not turn this into full nudity.' : '';
   if(full && S.imgProv === 'worker'){
     const R = await idRefs(c, shot);
-    if(opt.sceneWardrobe && chatBodyKey(c) === c.photo){ const ref = await bodyRefFor(c, shot, opt); if(ref){ R.body = ref.blob; R.bodyFrom = 'profil'; } }
+    if(Object.hasOwn(opt,'torso')){R.body=opt.torso?.blob||null; R.bodyFrom=opt.torso?.portrait?'profil':R.body?'intreaga':null;}
+    else if(opt.sceneWardrobe && chatBodyKey(c) === c.photo){ const ref = await bodyRefFor(c, shot, opt); if(ref){ R.body = ref.blob; R.bodyFrom = 'profil'; } }
     if(fr.k === 'close' && exposure === 'clothed'){ R.body = null; R.bodyFrom = null; }
     const prompt = idPrompt(c, shot + nudeNote, fr, R, fix, true, opt);
     return {prompt, blob: await genImage(prompt, R.face, signal, R.body, {model: S.wkChat || (S.wkModel === 'eco' ? 'ancorat' : S.wkModel), p1: idPrompt(c, shot + nudeNote, fr, R, fix, false, opt), extra: R.extra, size: opt.size})};
@@ -6151,7 +6153,7 @@ ${fb ? '- "bust": compare visible bust volume and projection relative to shoulde
 - "asked": the user explicitly asked for these details: ${asked.map(a => '"' + a + '"').join(', ')}. 10 = every requirement is satisfied, 0 = none; absence requirements are satisfied when forbidden items are absent, not visible; judge angle, expression and crop separately; list the ones that are missing or wrong in "missing".` : ''}${must.length ? `
 - "must": this character's mandatory traits, numbered: ${must.map((x, i) => (i + 1) + '. ' + x.en).join('; ')}. Give a list with one answer per trait, in order: true = clearly matches in image 2; false = that part is visible in image 2 and it does NOT match; null = that part is not visible or too small to judge. Judge each one on its own, strictly, ignoring the light of the scene.` : ''}
 "fix": if face is below 8 or scene below 6 or framing below 5 or body below 7 or hair below 6${marks.length ? ' or marks below 6' : ''}${asked && asked.length ? ' or asked below 8' : ''}, give ONE short concrete English correction prioritizing identity first (face, then body: say exactly what differs, e.g. "fuller bust and wider hips as in the reference"), then hair${asked && asked.length ? ', then the missing requested details' : ''}, then scene; otherwise "".
-JSON: {"face":0,"scene":0,"framing":0,"body":null,${fb ? '"bust":null,' : ''}"hair":0,"hands":0,"limbIntegrity":"unknown",${anatomyRequired ? '"anatomy":{"arms":null,"hands":null,"visiblePhones":null,"objectHands":null,"extraLimbs":null,"cameraConflict":null,"evidence":""},' : ''}"skin":0,${marks.length ? '"marks":0,' : ''}${asked && asked.length ? '"asked":0,"missing":[],' : ''}${must.length ? '"must":[' + must.map(() => 'null').join(',') + '],' : ''}"fix":""}`) + "\n" + explicitAudit + "\n" + angleAudit + anatomyPrompt}], {max:opt.visualRetry ? 4096 : 2048, signal, cid:c.id, aux:!opt.visualRetry, meta, tag:'pozeai'});
+JSON: {"face":0,"scene":0,"framing":0,"body":null,${fb ? '"bust":null,' : ''}"hair":0,"hands":0,"limbIntegrity":"unknown",${anatomyRequired ? '"anatomy":{"arms":null,"hands":null,"visiblePhones":null,"objectHands":null,"extraLimbs":null,"cameraConflict":null,"evidence":""},' : ''}"skin":0,${marks.length ? '"marks":0,' : ''}${asked && asked.length ? '"asked":0,"missing":[],' : ''}${must.length ? '"must":[' + must.map(() => 'null').join(',') + '],' : ''}"fix":""}`) + "\n" + explicitAudit + (fb && opt.requestedExposure && opt.requestedExposure!=="clothed" ? " Include bust in the JSON. Compare only visible torso width, outline and volume relative to shoulders and ribcage in images 2 and 3. Allow changes due to perspective, posture and clothing support. Return null if the reference does not show enough." : "") + "\n" + angleAudit + anatomyPrompt}], {max:opt.visualRetry ? 4096 : 2048, signal, cid:c.id, aux:!opt.visualRetry, meta, tag:'pozeai'});
   meta.textLength=String(out||'').length;
   if(meta.stop==='max_tokens') throw new Error('Evaluator: max_tokens — răspuns incomplet');
   const j = parseVisualResult(out), n = k => visualScore(j[k]);
@@ -6270,7 +6272,27 @@ async function idBoost(c, shot, signal, corr, opt = {}){
   }
   return best;
 }
+async function portraitTorsoReference(c){
+  const portrait=c.photo,full=c.photoFull;
+  const original=await DB.get(portrait).catch(()=>null);
+  const faces=original?await faceDescs(original).catch(()=>[]):[];
+  const face=faces.length===1?faces[0]:null;
+  // Keep the original framing when it contains room below the face and around both shoulders.
+  const box=face?.box;
+  if(box?.h>0 && box.w>0 && face.H-box.y-box.h>=1.25*box.h &&
+     box.x>=.4*box.w && face.W-box.x-box.w>=.4*box.w)return {key:portrait,blob:original,portrait:true};
+  const body=full?await DB.get(full).catch(()=>null):null;
+  return body?{key:full,blob:body,portrait:false}:null;
+}
 async function makeScenePhoto(c, shot, signal, opt = {}){
+  const exposure=opt.requestedExposure||exposureMode(shot);
+  const useTorso=c.aiPortrait && c.photo && !opt.partner && !opt.together && ['topless','full','explicit'].includes(exposure);
+  if(useTorso){
+    await ageLook(c).catch(()=>{});
+    if(!clearlyAdultCharacter(c))throw Error('Acest cadru necesită un personaj clar adult.');
+    const torso=await portraitTorsoReference(c);
+    opt={...opt,visual161:null,requestedExposure:exposure,torso,bodyKey:torso?.key||null,usePortraitBody:!!torso?.portrait};
+  }
   photoWarm(c);   // 10.6 (C): modelele din telefon se încarcă în timp ce se generează poza (nu la deschiderea chatului)
   if(lookOn(c, opt) && S.imgProv === 'worker') lookRefOf(c).catch(() => {});   // 10.0
   const portrait = c.photo, bodyKey = c.photoFull;
@@ -6285,6 +6307,7 @@ async function makeScenePhoto(c, shot, signal, opt = {}){
     return d;
   };
   const [r, referenceDistance] = await Promise.all([makeScenePhoto0(c, shot, signal, opt), refDistance().catch(() => null)]);
+  if(useTorso)r.bodyKey=opt.bodyKey;
   if(opt.kind === 'chat' && !opt.together && !opt.partner && referenceDistance != null && referenceDistance > idMax(c))
     toast('Fața din poza întreagă pare diferită de portret. Verifică reperele personajului.', 5000);
   if(r.bd != null && r.bd > bodyGate(c) && !opt.together && !opt.partner) r.bodyWarn = bodyPct(r.bd);   // 9.85 (6)
