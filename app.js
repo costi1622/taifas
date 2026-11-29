@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.9.4';
+const APP_VER = '17.9.5';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1751,7 +1751,7 @@ function hasPhotoAgeHold(d){
   return d?.ageHold===true||/nepublicată.*vârstă aparentă/i.test(d?.status||'')||
     /avertismentul anterior de vârstă/i.test(d?.publicationReason||'');
 }
-function photoDetails62(m){const d=m.photoDiagnostic; if(!d)return '';const f=n=>Number.isFinite(n)?String(Math.round(n*1000)/1000):'—';const rw=d.runware;return [d.visualAttempts?.length?'Încercări evaluator: '+JSON.stringify(d.visualAttempts):'','Diagnostic '+(d.version||'16.0.6.4')+' · '+d.status,'Vârstă declarată: '+f(d.age)+' · abatere față de reper: '+f(d.ageDelta),d.ageSource?'Sursa vârstei: '+d.ageSource.source+(d.ageSource.min!=null?' · interval '+d.ageSource.min+'–'+d.ageSource.max:''):'',d.ageInfo?'Estimare locală: imagine '+f(d.ageInfo.generated)+' / reper '+f(d.ageInfo.reference)+' · '+(d.ageInfo.reliable?'comparabilă':'nesigură'+(d.ageInfo.reason?' · '+d.ageInfo.reason:'')):' ','Față: '+f(d.face)+' · prag '+f(d.faceLimit)+' · corp: '+f(d.body)+' · prag '+f(d.bodyLimit),d.faceReason?'Comparator local: '+d.faceReason:'',d.bodyReason?'Comparator corp: '+d.bodyReason:'',d.pose?'Poziție facială estimată: '+d.pose.role+' · indice yaw '+f(d.pose.yaw)+' · repere compatibile '+(d.poseRefs??0)+' · comparație '+(d.faceVia||'standard')+(d.poseRefs===0?' · fără reper compatibil confirmat':''):'',d.poseAudit?.length?'Audit repere comparator: '+JSON.stringify(d.poseAudit):'',...((d.referencePlan?.inputs||[]).map((label,i)=>'Selecție reper '+(i+1)+' · '+label)),d.referencePlan?.note||'',''+(d.referencePlan?'Mod de test: '+d.referencePlan.trial:''),rw?'Runware: '+rw.model+' · '+rw.refs+' repere · '+rw.w+'×'+rw.h:'Metadate Runware indisponibile pentru imaginea finală',rw?.taskUUID?'Cerere imagine finală: '+rw.taskUUID:'',rw?.prompt?'Prompt efectiv al cererii: '+rw.prompt:'',rw?.referenceManifest?'Repere efective (ordine, octeți, rezoluție, SHA-256): '+JSON.stringify(rw.referenceManifest.map(({thumbnail,...r})=>r)):'',rw?.params?'Parametri: '+JSON.stringify(rw.params):'',d.visualStatus?'Comparație vizuală: '+d.visualStatus:'',d.visualError?'Eroare evaluator: '+d.visualError:'',d.publicationReason?'Decizie publicare: '+d.publicationReason:'',Object.hasOwn(d,'visualAsked')?'Respectarea cererii: '+f(d.visualAsked)+' / 10':'',d.visualMissing?.length?'Detalii neîndeplinite: '+d.visualMissing.join('; '):'',d.visualFix?'Corecție evaluator: '+d.visualFix:'',d.visualAnatomy?'Audit anatomie: '+JSON.stringify(d.visualAnatomy):'',d.visualLimbIntegrity?'Integritate membre: '+d.visualLimbIntegrity:'',Object.hasOwn(d,'visualHands')?'Mâini: '+f(d.visualHands)+' / 10 · încadrare: '+f(d.visualFraming)+' / 10':'',d.calls?.length?'Cereri Runware din interval (pot include fundal): '+JSON.stringify(d.calls):''].filter(Boolean).join('\n');}
+function photoDetails62(m){const d=m.photoDiagnostic; if(!d)return '';const f=n=>Number.isFinite(n)?String(Math.round(n*1000)/1000):'—';const rw=d.runware;return [d.visualAttempts?.length?'Încercări evaluator: '+JSON.stringify(d.visualAttempts):'','Diagnostic '+(d.version||'16.0.6.4')+' · '+d.status,'Vârstă declarată: '+f(d.age)+' · abatere față de reper: '+f(d.ageDelta),d.ageSource?'Sursa vârstei: '+d.ageSource.source+(d.ageSource.min!=null?' · interval '+d.ageSource.min+'–'+d.ageSource.max:''):'',d.ageInfo?'Estimare locală: imagine '+f(d.ageInfo.generated)+' / reper '+f(d.ageInfo.reference)+' · '+(d.ageInfo.reliable?'comparabilă':'nesigură'+(d.ageInfo.reason?' · '+d.ageInfo.reason:'')):' ','Față: '+f(d.face)+' · prag '+f(d.faceLimit)+' · corp: '+f(d.body)+' · prag '+f(d.bodyLimit),d.faceReason?'Comparator local: '+d.faceReason:'',d.bodyReason?'Comparator corp: '+d.bodyReason:'',d.pose?'Poziție facială estimată: '+d.pose.role+' · indice yaw '+f(d.pose.yaw)+' · repere compatibile '+(d.poseRefs??0)+' · comparație '+(d.faceVia||'standard')+(d.poseRefs===0?' · fără reper compatibil confirmat':''):'',d.poseAudit?.length?'Audit repere comparator: '+JSON.stringify(d.poseAudit):'',...((d.referencePlan?.inputs||[]).map((label,i)=>'Selecție reper '+(i+1)+' · '+label)),d.referencePlan?.note||'',''+(d.referencePlan?'Mod de test: '+d.referencePlan.trial:''),rw?'Runware: '+rw.model+' · '+rw.refs+' repere · '+rw.w+'×'+rw.h:'Metadate Runware indisponibile pentru imaginea finală',rw?.taskUUID?'Cerere imagine finală: '+rw.taskUUID:'',rw?.prompt?'Prompt efectiv al cererii: '+rw.prompt:'',rw?.referenceManifest?'Repere efective (ordine, octeți, rezoluție, SHA-256): '+JSON.stringify(rw.referenceManifest.map(({thumbnail,...r})=>r)):'',rw?.params?'Parametri: '+JSON.stringify(rw.params):'',d.visualStatus?'Comparație vizuală: '+d.visualStatus:'',d.faceSupported && (d.face==null || d.face>d.faceLimit)?'Fața confirmată prin comparație vizuală cu portretul.':'',d.bodySupported && (d.body>d.bodyLimit || d.visualBody<7)?'Proporții acceptate prin combinarea măsurătorii cu evaluarea vizuală.':'',d.visualError?'Eroare evaluator: '+d.visualError:'',d.publicationReason?'Decizie publicare: '+d.publicationReason:'',Object.hasOwn(d,'visualAsked')?'Respectarea cererii: '+f(d.visualAsked)+' / 10':'',d.visualMissing?.length?'Detalii neîndeplinite: '+d.visualMissing.join('; '):'',d.visualFix?'Corecție evaluator: '+d.visualFix:'',d.visualAnatomy?'Audit anatomie: '+JSON.stringify(d.visualAnatomy):'',d.visualLimbIntegrity?'Integritate membre: '+d.visualLimbIntegrity:'',Object.hasOwn(d,'visualHands')?'Mâini: '+f(d.visualHands)+' / 10 · încadrare: '+f(d.visualFraming)+' / 10':'',d.calls?.length?'Cereri Runware din interval (pot include fundal): '+JSON.stringify(d.calls):''].filter(Boolean).join('\n');}
 function photoReferenceThumbs(m){const refs=m?.photoDiagnostic?.runware?.referenceManifest||[];return refs.length?`<div><small>Repere Runware efective (miniaturi locale)</small><div style="display:flex;flex-wrap:wrap;gap:8px">${refs.map(r=>`<div><small>Reper ${esc(String(r.index))}</small>${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumbnail||'')?`<img style="display:block;width:96px;height:auto" src="${esc(r.thumbnail)}" alt="Reper ${esc(String(r.index))}">`:'<small>Miniatură indisponibilă</small>'}</div>`).join('')}</div></div>`:'';}
 function idPrompt(c, shot, fr, R, fix, two, opt = {}){
   const phys = physFull(c, R && R.id, shot) ? ` Permanent physical traits (exactly as in the reference): ${physFull(c, R && R.id, shot)}.` : '';
@@ -3087,9 +3087,9 @@ async function sheetTidy(c){   // unghiurile care nu mai sunt în fișă (profil
   if(!c || !c.sheet || !Array.isArray(c.sheet.v)) return; const out = c.sheet.v.filter(e => !SHEET_VIEWS[e.ang]); if(!out.length) return;
   c.sheet.v = c.sheet.v.filter(e => SHEET_VIEWS[e.ang]); for(const e of out) for(const k of [e.k, e.k2]) if(k) delImg(k).catch(() => {}); await saveChars();
 }
-const SHEET_MAX = .42, SHEET_GOOD = .32, SHEET_TRIES = 4, SHEET_WEAK = .75;   // 11.4: rezerva ⚠️ (nefolosită), ca unghiul să nu lipsească   // 10.9: o încercare în plus (se oprește oricum la prima destul de bună)
-const sheetMaxOf = (c, ang) => (ang === 'side' || ang === 'side2' ? .52 : ang === 'down' || ang === 'low' || ang === 'laugh' ? .46 : 0) ||   // 11.4: și râsul (gura deschisă, ochii mijiți)
-  Math.max(.3, SHEET_MAX - .04 * Math.min(3, ((c && c.sheetRej) || {})[ang] || 0));   // 10.9: din profil, fața e departe de cea din față prin natura ei (lipsea mereu)   // (5) unghiul respins de tine: mai strict
+const SHEET_MAX = .46, SHEET_GOOD = .32, SHEET_TRIES = 4, SHEET_WEAK = .75;   // 11.4: rezerva ⚠️ (nefolosită), ca unghiul să nu lipsească   // 10.9: o încercare în plus (se oprește oricum la prima destul de bună)
+const sheetMaxOf = (c, ang) => (ang === 'side' || ang === 'side2' ? .54 : ang === 'down' || ang === 'low' || ang === 'laugh' ? .50 : 0) ||   // 11.4: și râsul (gura deschisă, ochii mijiți)
+  Math.max(.42, SHEET_MAX - .02 * Math.min(2, ((c && c.sheetRej) || {})[ang] || 0));   // 10.9: din profil, fața e departe de cea din față prin natura ei (lipsea mereu)   // (5) unghiul respins de tine: mai strict
 const sheetOn = c => S.idSheet !== 'off' && ((S.rw === 'on' && rwDirect()) || (S.imgProv === 'worker' && !!S.wkBase)) && !!c && !!c.photo && (c.stil || 'photo') === 'photo';
 const sheetOf = c => c && c.sheet && c.sheet.k === c.photo ? (c.sheet.v || []).filter(x => SHEET_VIEWS[x.ang]) : [];   // 12.2: doar unghiurile de acum
 let sheetBusy = null;
@@ -3884,7 +3884,7 @@ async function bodyRefFor(c, shot, opt = {}){
   let full2 = null; if(pick && k === pick.k){ const fb = await DB.get(c.photoFull).catch(() => null); if(fb) full2 = (await personCrop(fb, c.photoFull)) || await wholeRef(fb); }   // 9.89 (b): și poza întreagă, pentru proporții
   return {blob:await headHide((await personCrop(b, k)) || await wholeRef(b), 'hb:' + k), pose:pick && k === pick.k ? pick.pose : 'full', full2:full2 ? await headHide(full2, 'hf:' + c.photoFull) : null};   // 9.86: decupat pe siluetă; 13.6: capul estompat
 }
-const BODY_SHEET_OK = .12, BODY_SHEET_LOOSE = .16;   // 10.9: rezerva, doar când poziția ar lipsi
+const BODY_SHEET_OK = .14, BODY_SHEET_LOOSE = .16;   // 10.9: rezerva, doar când poziția ar lipsi
 // distanța siluetelor (9.85): se compară doar ce e comparabil; null = nu se poate spune
 function bodyDist2(a, b){
   if(!a || !b) return null;
@@ -5660,6 +5660,7 @@ async function idDistance(c, blob){
       poseRefs++;poseAudit.push({...entry,status:'compared',d:Math.round(d*1000)/1000});
       if(!matched||d<matched.d)matched={d,slot};
     }
+    const initialDistance=best;
     if(matched){best=matched.d;via='reper aprobat '+VI_ROLES[matched.slot];}
     else if(target!=='front'){
       const sheet=await sheetPoseDistance(c,g,pose).catch(e=>{errors.push(String(e.message||e));return null;});
@@ -5667,6 +5668,15 @@ async function idDistance(c, blob){
         best=sheet.d;via='portret principal + fișă: '+SHEET_RO[sheet.angle];poseRefs++;
         poseAudit.push({slot:target,status:'compared',source:'sheet',canonical:sheet.canonical,d:sheet.sheet});
       }else{best=null;via=null;errors.push('fără descriptor comparabil pentru '+target);}
+    }
+    if(!c.strictIdentity && Number.isFinite(initialDistance) && initialDistance<=.40 && (best==null||best>idMax(c))){
+      const original=await DB.get(c.photo).catch(()=>null);
+      const faces=original?await faceDescs(original).catch(()=>[]):[];
+      const direct=faces.length===1?referenceFaceDistance(g,faces[0]):null;
+      if(Number.isFinite(direct)&&direct<=Math.min(.40,idMax(c))){
+        best=direct;via='portret principal verificat';
+        poseAudit.push({slot:target,status:'compared',source:'portrait',d:direct});
+      }
     }
   }
   return {d:best == null ? null : Math.round(best * 1000) / 1000, n:got.length, via, pose, poseRefs, poseAudit, j:got[0]?.j || 'f', reason:best==null?('niciun descriptor compatibil; repere principale '+ref.length+'; '+errors.join('; ')):null};
@@ -6298,11 +6308,11 @@ function reviewPublicationDecision(d,previous,reason,opt,shot){
   if(hasPhotoAgeHold(previous)&&!(d.ageInfo?.reliable&&Number.isFinite(d.ageInfo.delta)&&Math.abs(d.ageInfo.delta)<8)){
     return no('Avertismentul anterior de vârstă necesită verificare manuală.');
   }
-  if(!Number.isFinite(d.face)||!Number.isFinite(d.faceLimit)||d.face>d.faceLimit)return no('Comparatorul facial nu confirmă pragul obligatoriu.');
+  if(!d.faceSupported && (!Number.isFinite(d.face)||!Number.isFinite(d.faceLimit)||d.face>d.faceLimit))return no('Comparatorul facial nu confirmă pragul obligatoriu.');
   if(d.visualStatus!=='evaluat'||!(d.visualFace>=8)||!(d.visualScene>=6)||!(d.visualFraming>=6)||d.visualLimbIntegrity!=='ok')return no('Verificarea vizuală obligatorie este incompletă sau sub prag.');
   if(d.visualMissing?.length || (Number.isFinite(d.visualAsked)&&d.visualAsked<8) || (opt?.asked?.length && !Number.isFinite(d.visualAsked)))return no('Detaliile cerute nu sunt confirmate.');
-  if(d.bodyLimit!=null && (!Number.isFinite(d.body)||d.body>d.bodyLimit))return no('Proporțiile nu sunt confirmate.');
-  if(d.reference!=='fără comparație corp' && Number.isFinite(d.visualBody) && d.visualBody<7)return no('Evaluarea vizuală nu confirmă proporțiile.');
+  if(!d.bodySupported && d.bodyLimit!=null && (!Number.isFinite(d.body)||d.body>d.bodyLimit))return no('Proporțiile nu sunt confirmate.');
+  if(!d.bodySupported && d.reference!=='fără comparație corp' && Number.isFinite(d.visualBody) && d.visualBody<7)return no('Evaluarea vizuală nu confirmă proporțiile.');
   if(d.reference!=='fără comparație corp' && d.body==null && !(d.visualBody>=8))return no('Corpul necesită verificare.');
   if(!opt && framingOf(shot).k!=='close')return no('Fotografie veche: opțiunile originale lipsesc; verificare manuală.');
   return {ok:true,reason:'Toate criteriile de republicare au trecut.'};
@@ -6326,18 +6336,20 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
   const face = faceResult.d;
   const faceLimit = idMax(c);
   Object.assign(diagnostic,{face,faceLimit,pose:faceResult.pose,poseRefs:faceResult.poseRefs,poseAudit:faceResult.poseAudit,faceVia:faceResult.via,faceReason:faceResult.reason||null,body,bodyReason:comparison?.reason||null,bodyLimit:bodyVisible && body != null ? bodyGate(c) : null,reference:!bodyVisible ? 'fără comparație corp' : bodyKey===c.photo ? 'portret' : 'poza întreagă / fișa de corp',spontaneous:!!opt.spontaneous});
+  const ordinary = !opt.together && !opt.partner && (opt.requestedExposure || exposureMode(shot)) === 'clothed';
+  const flexible = ordinary && !c.strictIdentity;
   const faceMismatch = face != null && face > faceLimit;
-  const borderlineFace = faceMismatch && opt.sceneWardrobe && (viSceneRole(shot) !== 'front' || face - faceLimit <= .10);
+  const borderlineFace = faceMismatch && (flexible || opt.sceneWardrobe) && (face - faceLimit <= .10 || viSceneRole(shot) !== 'front');
   const hardFace = faceMismatch && (!borderlineFace || S.imgCheck === 'off');
   const rejectFace = () => { throw failure('Poza a rămas nepublicată: fața diferă de portretul de referință. Poți reîncerca într-un cadru cu fața clar vizibilă.'); };
   const bodyUnknown = bodyVisible && body == null;
   const limit = diagnostic.bodyLimit;
   const bodyMismatch = bodyVisible && body != null && body > limit;
-  const borderlineBody = bodyMismatch && opt.sceneWardrobe && body - limit <= .06 && S.imgCheck !== 'off';
+  const borderlineBody = bodyMismatch && (flexible || opt.sceneWardrobe) && body - limit <= .06 && S.imgCheck !== 'off';
   const hardBody = bodyMismatch && !borderlineBody;
   const dressedShot = identityOutfit(c,shot,opt), fixed = dressedShot !== shot;
   const compareBust = opt.compareBust && bodyVisible;
-  const ordinary = !opt.together && !opt.partner && (opt.requestedExposure || exposureMode(shot)) === 'clothed';
+
   if(S.imgCheck !== 'off' && (ordinary || face == null || borderlineFace || bodyUnknown || borderlineBody || fixed || compareBust)){
     const checked = await checkPhoto(c,blob,dressedShot,signal,!!opt.together,[...(opt.asked||[]), ...(fixed ? ['The visible parts of this fixed outfit match: ' + c.outfitLock] : [])],opt).catch(error => {
       if(error.name === 'AbortError') throw error;
@@ -6363,17 +6375,21 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
     if(hardBody) throw failure('Poza a rămas nepublicată: diferență clară la măsurarea proporțiilor față de reperul de corp.');
     const quality = ordinary ? ordinaryQualityReview(checked,shot) : '';
     if(ordinary && !checked) throw failure('Poza a rămas nepublicată: evaluatorul vizual nu a putut verifica fotografia. Verifică manual fotografia.');
+    const corroborated = flexible && !(faceResult.n>1) && checked?.limbIntegrity==='ok' && checked.scene>=7 && checked.framing>=7 && !checked.missing?.length;
+    diagnostic.faceSupported = !!(corroborated && checked.face>=8 && (face==null || face<=faceLimit+.04));
+    diagnostic.bodySupported = !!(corroborated && bodyVisible && Number.isFinite(body) &&
+      ((body<=limit && checked.body>=6) || (body<=limit+.025 && checked.body>=8 && (checked.bust==null || checked.bust>=7))));
     if(opt.visual161 && !(checked?.face >= 7)) throw failure('Poza a rămas nepublicată: fidelitate facială vizuală insuficientă.');
-    if(opt.visual161 && bodyVisible && !(checked?.body >= 7)) throw failure('Poza a rămas nepublicată: proporțiile vizibile nu sunt confirmate de evaluator.');
+    if(opt.visual161 && bodyVisible && !diagnostic.bodySupported && !(checked?.body >= 7)) throw failure('Poza a rămas nepublicată: proporțiile vizibile nu sunt confirmate de evaluator.');
     if(opt.visual161 && checked?.missing?.length) throw failure('Poza a rămas nepublicată: detalii solicitate lipsă — '+checked.missing.join('; '));
     if(quality) throw failure('Poza a rămas nepublicată: '+quality+'. Verifică manual fotografia.');
-    if(face == null && !(checked?.face >= 9)) throw failure('Poza a rămas nepublicată: comparatorul local nu a furnizat un rezultat; evaluare vizuală '+(checked?.face ?? '—')+'/10. Verifică manual fotografia existentă, fără regenerare.');
-    if(borderlineFace && (!(checked?.face >= 9) || face - faceLimit > .10)) rejectFace();
-    if(borderlineBody && (!(checked?.body >= 9) || (checked.bust != null && checked.bust < 8))) throw failure(checked?.body == null
+    if(face == null && !diagnostic.faceSupported && !(checked?.face >= 9)) throw failure('Poza a rămas nepublicată: comparatorul local nu a furnizat un rezultat; evaluare vizuală '+(checked?.face ?? '—')+'/10. Verifică manual fotografia existentă, fără regenerare.');
+    if(borderlineFace && !diagnostic.faceSupported && (!(checked?.face >= 9) || face - faceLimit > .10)) rejectFace();
+    if(borderlineBody && !diagnostic.bodySupported && (!(checked?.body >= 9) || (checked.bust != null && checked.bust < 8))) throw failure(checked?.body == null
       ? 'Poza a rămas nepublicată: măsurătoarea corpului a depășit puțin limita, iar comparația vizuală nu a putut confirma proporțiile. Încearcă un cadru mai apropiat ca poziție de reper.'
       : 'Poza a rămas nepublicată: comparația vizuală nu confirmă proporțiile reperului de corp.');
     if(bodyUnknown && checked?.body == null && !opt.allowBodyUnknown) throw failure('Poza a rămas nepublicată: corpul nu se poate verifica. Cere un cadru cu silueta clar vizibilă.');
-    if(bodyVisible && checked?.body != null && checked.body < 7) throw failure('Poza a rămas nepublicată: evaluatorul vizual nu confirmă proporțiile corpului'+(body!=null && body<=bodyGate(c)?' deși măsurătoarea locală trece pragul (rezultate discordante)':'')+'.');
+    if(bodyVisible && !diagnostic.bodySupported && checked?.body != null && checked.body < 7) throw failure('Poza a rămas nepublicată: evaluatorul vizual nu confirmă proporțiile corpului'+(body!=null && body<=bodyGate(c)?' deși măsurătoarea locală trece pragul (rezultate discordante)':'')+'.');
     if(fixed && (checked?.asked == null || checked.asked < 8)) throw failure('Poza a rămas nepublicată: ținuta fixă nu a trecut verificarea.');
     if(checked?.bust != null && checked.bust <= 5) return 'Volumul bustului diferă vizibil de reperul de corp.';
     if(bodyUnknown && checked?.body == null){ if(opt.diagnosticOut) Object.assign(opt.diagnosticOut,diagnostic); return 'Corpul nu a putut fi verificat în acest cadru.'; }
