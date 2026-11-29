@@ -2445,6 +2445,8 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const bustLock = !bustChange && fr.k !== 'close' && (clothedBody || bodyRef || c.photoFull) ? BUST_FIDELITY + ' ' : '';
   let prompt = `${ageIdentityLead(c)}${stilLead(st)}${continuity}${bustLock}${asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ` : ''}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude}${faceInstruction}${bodyLock} The person, permanent look unless the request above changes something: ${lookText(c, id, shot) || 'as in the reference'}. ${NO_BEAUTY} ${STIL_TAG[st]}`;
   if(fr.k==='close' && exposure==='clothed' && !angRef && !sref) prompt=closeScenePrompt(c,shot,fr,asked,fix,st);
+  const permanent = opt.chatIdentity ? viNote(c) : '';
+  prompt += permanent;
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
     const body = fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
@@ -2453,7 +2455,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     const s3 = !opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
     const angles = !opt.faceOnly && st === 'photo' && exposure === 'clothed' ? await angleRefsFor(c, shot, true, fr.k === 'close' ? 1 : 2).catch(()=>[]) : [];
     const refs3 = [face2, body].filter(Boolean);
-    let p3Final = p3;
+    let p3Final = p3 + permanent;
     for(const a of angles){ refs3.push(a.img); p3Final += ` Image ${refs3.length} is ${a.txt} Use this angle only for facial geometry, not the scene or outfit.`; }
     if(s3){refs3.push(s3);p3Final += srefText(refs3.length);}
     let b3 = await f3Image(p3Final, refs3, S.wkSize, signal), ret = false;
@@ -3254,7 +3256,16 @@ async function refBodySigs(c){
 }
 // cea mai apropiată referință cu același fel de poză (în picioare / așezată, din față / întoarsă)
 async function photoBodySigs(c, opt = {}){
-  if(!opt.usePortraitBody) return refBodySigs(c);
+  if(!opt.usePortraitBody){
+    if(opt.chatIdentity && !c.photoFull){
+      const approved = await viBodyFallback(c);
+      if(approved){
+        const sig = await measuredBody(approved.b);
+        return sig ? [{pose:'full',sig}] : [];
+      }
+    }
+    return refBodySigs(c);
+  }
   const key = c.photo, blob = key ? await DB.get(key).catch(() => null) : null;
   const sig = blob ? await measuredBody(blob) : null;
   return sig && c.photo === key ? [{pose:'full',sig}] : [];
@@ -5245,7 +5256,8 @@ async function checkPhotoOnce(c, blob, shot, signal, together, asked, opt = {}){
   if(!c.photo) throw new Error('Lipsește portretul de referință.');
   if(!aiReady()) throw new Error('API vizual Anthropic indisponibil.');
   const [full, body] = await Promise.all([DB.get(c.photo), c.photoFull && !together && !opt.usePortraitBody ? DB.get(c.photoFull).catch(() => null) : null]);
-  const fb = !together && opt.usePortraitBody ? full : body;
+  const approvedBody = opt.chatIdentity && !together && !opt.usePortraitBody && !body ? await viBodyFallback(c) : null;
+  const fb = !together && opt.usePortraitBody ? full : body || approvedBody?.b;
   if(!full) throw new Error('Portretul nu poate fi citit.');
   const [id, imgs] = await Promise.all([
     identityOf(c).catch(() => null),
@@ -5253,6 +5265,8 @@ async function checkPhotoOnce(c, blob, shot, signal, together, asked, opt = {}){
   ]);
   const marks = id && !id.none ? marksFor(c, id, shot).slice(0, 6) : [];   // 10.0 (F7): doar semnele din zonele care intră în cadru
   const must = together ? [] : mustOf(c);   // 10.0 (F6)
+  const permanent = opt.chatIdentity ? String(c.visualIdentity?.permanent || '').trim() : '';
+  const permanentAudit = permanent ? ` Compare these permanent identity traits: ${JSON.stringify(permanent)}. Include "permanentMatch": false for any clearly visible mismatch, true if all assessable traits match, or null when none can be assessed. Do not count hidden traits as mismatches.` : '';
   const meta=opt.visualMeta||{};
   const anatomyRequired = !together && !opt.partner && (opt.requestedExposure || exposureMode(shot)) === 'clothed';
   const anatomyPrompt = anatomyRequired ? `Independent anatomy audit of image 2 only. Camera mode: ${photoCameraMode(shot)}. Count visible arms (including partial camera arm), hands, phones and hands holding non-camera objects. Trace every hand to its arm; count disconnected hands too. A direct selfie has no visible phone and at most one object-holding hand. Do not let aesthetic quality override anatomy. A forbidden prop or wrong framing is request noncompliance, not a camera conflict. One camera arm and one object-holding hand are physically compatible. Report anatomy: {"arms":null,"hands":null,"visiblePhones":null,"objectHands":null,"extraLimbs":null,"cameraConflict":null,"evidence":""}. Counts are integers or null if uncertain; flags true/false/null. Evidence briefly describes actual visible geometry. For a tight facial portrait with no visible limbs, report arms:0, hands:0, extraLimbs:false if no extra limbs are visible; do not invent hidden anatomy.` : '';
@@ -5272,12 +5286,16 @@ ${fb ? '- "bust": compare visible bust volume and projection relative to shoulde
 - "asked": the user explicitly asked for these details: ${asked.map(a => '"' + a + '"').join(', ')}. 10 = every requirement is satisfied, 0 = none; absence requirements are satisfied when forbidden items are absent, not visible; judge angle, expression and crop separately; list the ones that are missing or wrong in "missing".` : ''}${must.length ? `
 - "must": this character's mandatory traits, numbered: ${must.map((x, i) => (i + 1) + '. ' + x.en).join('; ')}. Give a list with one answer per trait, in order: true = clearly matches in image 2; false = that part is visible in image 2 and it does NOT match; null = that part is not visible or too small to judge. Judge each one on its own, strictly, ignoring the light of the scene.` : ''}
 "fix": if face is below 8 or scene below 6 or framing below 5 or body below 7 or hair below 6${marks.length ? ' or marks below 6' : ''}${asked && asked.length ? ' or asked below 8' : ''}, give ONE short concrete English correction prioritizing identity first (face, then body: say exactly what differs, e.g. "fuller bust and wider hips as in the reference"), then hair${asked && asked.length ? ', then the missing requested details' : ''}, then scene; otherwise "".
-JSON: {"face":0,"scene":0,"framing":0,"body":0,${fb ? '"bust":null,' : ''}"hair":0,"hands":0,"limbIntegrity":"unknown","skin":0,${marks.length ? '"marks":0,' : ''}${asked && asked.length ? '"asked":0,"missing":[],' : ''}${must.length ? '"must":[' + must.map(() => 'null').join(',') + '],' : ''}"fix":""}`) + "\n" + anatomyPrompt}], {max:opt.visualRetry ? 4096 : 2048, signal, cid:c.id, aux:!opt.visualRetry, meta, tag:'pozeai'});
+JSON: {"face":0,"scene":0,"framing":0,"body":0,${fb ? '"bust":null,' : ''}"hair":0,"hands":0,"limbIntegrity":"unknown","skin":0,${marks.length ? '"marks":0,' : ''}${asked && asked.length ? '"asked":0,"missing":[],' : ''}${must.length ? '"must":[' + must.map(() => 'null').join(',') + '],' : ''}"fix":""}`) + "\n" + anatomyPrompt + permanentAudit}], {max:opt.visualRetry ? 4096 : 2048, signal, cid:c.id, aux:!opt.visualRetry, meta, tag:'pozeai'});
   meta.textLength=String(out||'').length;
   if(meta.stop==='max_tokens') throw new Error('Evaluator: max_tokens — răspuns incomplet');
   const j = parseVisualResult(out), n = k => visualScore(j[k]);
   if(n('face') == null || n('scene') == null || n('framing') == null) throw new Error('Răspuns vizual fără scoruri obligatorii valide.');
   const r = {face:n('face'), scene:n('scene'), framing:n('framing'), fix:String(j.fix || '').slice(0, 300)};
+  if(permanent){
+    if(![true,false,null].includes(j.permanentMatch)) throw new Error('Răspuns vizual fără verificarea trăsăturilor permanente.');
+    r.permanentMatch = j.permanentMatch;
+  }
   const nn = n;
   if(anatomyRequired){
     const a=j.anatomy;
@@ -5425,7 +5443,11 @@ async function makeScenePhoto(c, shot, signal, opt = {}){
 async function verifyStudioPhoto(c, blob, shot, signal, opt){
   const diagnostic = {runware:typeof rwImageMeta !== 'undefined' ? rwImageMeta.get(blob) : null,visualStatus:S.imgCheck === 'off' ? 'dezactivat' : 'neapelat'};
   const failure = message => Object.assign(new Error(message), {photoKind:'local',photoDiagnostic:diagnostic, reviewBlob:blob});
-  const bodyVisible = !opt.together && !!(opt.usePortraitBody ? c.photo : c.photoFull) && framingOf(shot).k !== 'close';
+  const frame = framingOf(shot).k;
+  const hasBody = !!(opt.usePortraitBody ? c.photo : c.photoFull || (opt.chatIdentity && viBodyKeys(c).length));
+  const bodyVisible = !opt.together && hasBody && frame !== 'close';
+  if(opt.chatIdentity && frame === 'full' && !hasBody) throw failure('Poza a rămas nepublicată: pentru un cadru de corp întreg lipsește un reper de corp.');
+  if(opt.chatIdentity && S.imgCheck === 'off') throw failure('Poza a rămas nepublicată: verificarea vizuală a identității este dezactivată.');
   const [faceResult, body] = await Promise.all([
     localFace(blob,c),
     bodyVisible ? Promise.all([photoBodySigs(c,opt), measuredBody(blob)]).then(([refs,sig]) => bodyMatch(c,sig,refs,true)).catch(() => null) : null
@@ -5445,7 +5467,7 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
   const dressedShot = identityOutfit(c,shot,opt), fixed = dressedShot !== shot;
   const compareBust = opt.compareBust && bodyVisible;
   const ordinary = !opt.together && !opt.partner && (opt.requestedExposure || exposureMode(shot)) === 'clothed';
-  if(S.imgCheck !== 'off' && (ordinary || face == null || borderlineFace || bodyUnknown || borderlineBody || fixed || compareBust)){
+  if(S.imgCheck !== 'off' && (opt.chatIdentity || ordinary || face == null || borderlineFace || bodyUnknown || borderlineBody || fixed || compareBust)){
     const checked = await checkPhoto(c,blob,dressedShot,signal,!!opt.together,[...(opt.asked||[]), ...(fixed ? ['The visible parts of this fixed outfit match: ' + c.outfitLock] : [])],opt).catch(error => {
       if(error.name === 'AbortError') throw error;
       diagnostic.visualStatus = !aiReady() ? 'API vizual indisponibil' : /credit|balance|payment/i.test(String(error.message)) ? 'credit API vizual insuficient' : /json|răspuns/i.test(String(error.message)) ? 'răspuns vizual invalid' : 'eroare API vizual / procesare';
@@ -5464,6 +5486,14 @@ async function verifyStudioPhoto(c, blob, shot, signal, opt){
     diagnostic.visualAsked = checked?.asked ?? null;
     diagnostic.visualMissing = checked?.missing ?? [];
     diagnostic.visualFix = checked?.fix ?? '';
+    if(opt.chatIdentity){
+      diagnostic.permanentMatch = checked?.permanentMatch ?? null;
+      if(!checked) throw failure('Poza a rămas nepublicată: evaluatorul vizual nu a putut verifica identitatea.');
+      if(checked.face < 8) rejectFace();
+      if(checked.permanentMatch === false || checked.mustMiss?.length || [checked.hair,checked.skin,checked.marks].some(score => score != null && score < 6)) throw failure('Poza a rămas nepublicată: trăsăturile vizibile diferă de fișa de identitate.');
+      if(frame !== 'close' && ((checked.body != null && checked.body < 8) || (checked.bust != null && checked.bust <= 5))) throw failure('Poza a rămas nepublicată: proporțiile vizibile diferă de reperul de corp.');
+      if(frame === 'mid' && !hasBody && checked.body == null) throw failure('Poza a rămas nepublicată: proporțiile vizibile nu s-au putut confirma față de portret.');
+    }
     if(!checked && ordinary) throw failure('Poza a rămas nepublicată: evaluatorul vizual indisponibil'+(hardFace?' și distanța facială depășește pragul':'')+'. Reevaluează fotografia fără regenerare.');
     if(hardFace) rejectFace();
     if(hardBody) throw failure('Poza a rămas nepublicată: diferență clară la măsurarea proporțiilor față de reperul de corp.');
@@ -5855,8 +5885,37 @@ async function rwPoll(task, signal){
     }
   }
 }
+const rwReferenceDetails = new WeakMap();
+async function measureRunwareReference(b){
+  let sha256 = null;
+  try{
+    const digest = await crypto.subtle.digest('SHA-256', await b.arrayBuffer());
+    sha256 = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, '0')).join('');
+  }catch(e){}
+  let thumbnail = null;
+  try{
+    const t = await toJpeg(b, 160, .65);
+    if(t) thumbnail = 'data:image/jpeg;base64,' + await b64C(t);
+  }catch(e){}
+  let width = null, height = null;
+  try{
+    const im = await createImageBitmap(b);
+    width = im.width; height = im.height; im.close();
+  }catch(e){}
+  return {bytes:b.size, width, height, sha256, thumbnail};
+}
 async function rwReferenceManifest(refs){
-  return Promise.all(refs.map(async (b,i)=>{let sha256=null;try{sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await b.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');}catch(e){} let thumbnail=null;try{const t=await toJpeg(b,160,.65);if(t)thumbnail='data:image/jpeg;base64,'+await b64C(t);}catch(e){} let width=null,height=null;try{const im=await createImageBitmap(b);width=im.width;height=im.height;im.close();}catch(e){} return {index:i+1,bytes:b.size,width,height,sha256,thumbnail};}));
+  return Promise.all(refs.map(async (b, i) => {
+    // Cache by encoded Blob, with the request-specific position added separately.
+    let details = rwReferenceDetails.get(b);
+    if(!details){
+      details = measureRunwareReference(b);
+      rwReferenceDetails.set(b, details);
+      const retry = () => rwReferenceDetails.delete(b);
+      details.then(d => { if(!d.sha256 || !d.thumbnail || !d.width || !d.height) retry(); }, retry);
+    }
+    return {index:i + 1, ...await details};
+  }));
 }
 async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1){
   const f3 = mdl === RW_F3;
@@ -12653,15 +12712,16 @@ async function askPhoto0(spont, target, mode, opt = {}){
       }
     }
     // 9.92: motorul unic: generarea + garanția + finisarea (și pentru editări și pozele împreună)
-    const verifyIdentity = !!(c.strictIdentity && c.photo && !duoBoth && !peopleIn && !edited);
+    const chatIdentity = !!(c.photo && !together && !sceneOpt.partner && !duoBoth && !peopleIn && !edited);
+    const verifyIdentity = chatIdentity || !!(c.strictIdentity && c.photo && !duoBoth && !peopleIn && !edited);
     const R = edited ? await finishPerson(c, edited, shot, busy.signal, {together, tm, kind:'edit', noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))})
-      : await renderPerson(c, shot, busy.signal, {together, asked, miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont, verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,usePortraitBody:chatBodyKey(c) === c.photo});
+      : await renderPerson(c, shot, busy.signal, {together, asked, miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont, verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,usePortraitBody:chatBodyKey(c) === c.photo});
     const tVerify = performance.now();
     reviewScene = shot;
     const studioDiagnostic = {};
     const diagnosticBase = {version:APP_VER,age:canonicalPhotoAge(c),ageSource:photoAgeSource(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)};
     const bodyNotice = verifyIdentity
-      ? await verifyStudioPhoto(c,R.blob,shot,busy.signal,{...sceneOpt,asked,diagnosticOut:studioDiagnostic,allowBodyUnknown:true,sceneWardrobe:true,spontaneous:!!spont,together,usePortraitBody:chatBodyKey(c) === c.photo,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off'}).catch(e=>{ if(e.photoDiagnostic) e.photoDiagnostic={...diagnosticBase,...e.photoDiagnostic,runware:e.photoDiagnostic.runware||diagnosticBase.runware,status:'nepublicată'}; throw e; }) : '';
+      ? await verifyStudioPhoto(c,R.blob,shot,busy.signal,{...sceneOpt,asked,diagnosticOut:studioDiagnostic,allowBodyUnknown:!chatIdentity,chatIdentity,sceneWardrobe:true,spontaneous:!!spont,together,usePortraitBody:chatBodyKey(c) === c.photo,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off'}).catch(e=>{ if(e.photoDiagnostic) e.photoDiagnostic={...diagnosticBase,...e.photoDiagnostic,runware:e.photoDiagnostic.runware||diagnosticBase.runware,status:'nepublicată'}; throw e; }) : '';
     const ageDiag = {...studioDiagnostic,version:APP_VER,status:'acceptată automat',age:canonicalPhotoAge(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,ageSource:photoAgeSource(c),face:R.fd??null,faceLimit:idMax(c),body:R.bd??null,bodyLimit:bodyGate(c),runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,reference:studioDiagnostic.reference || 'corp neverificat',visualStatus:studioDiagnostic.visualStatus && studioDiagnostic.visualStatus !== 'neapelat' ? studioDiagnostic.visualStatus : R.check ? 'evaluat anterior' : S.imgCheck === 'off' ? 'dezactivat' : !aiReady() ? 'API vizual Anthropic indisponibil' : 'neapelat pentru acest cadru',calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)};
     if(!together && !duoBoth && !peopleIn && c.photo && ageReviewNeeded(R)){
       ageDiag.status='nepublicată — vârstă aparentă';
@@ -18670,7 +18730,7 @@ function bind(){
       const ch=chat,c=cur,btn=e.target.closest('[data-review-reeval]');
       if(m._reevaluating) return; m._reevaluating=true; btn.disabled=true;
       try{ const blob=await DB.get(m.reviewImg); if(!blob) throw Error('Fotografia nu mai este disponibilă.');
-        const r=await checkPhoto(c,blob,m.reviewScene||'',undefined,false,[]);
+        const r=await checkPhoto(c,blob,m.reviewScene||'',undefined,false,[],{chatIdentity:true,usePortraitBody:chatBodyKey(c) === c.photo});
         m.photoDiagnostic={...m.photoDiagnostic,version:APP_VER,visualAttempts:r.visualAttempts,visualStatus:'evaluat din nou — verificare manuală',visualError:'',visualFace:r.face,visualBody:r.body,visualBust:r.bust,visualHands:r.hands,visualFraming:r.framing,visualLimbIntegrity:r.limbIntegrity,visualAnatomy:r.anatomy};
         m.err='Reevaluare finalizată: față '+r.face+'/10, scenă '+r.scene+'/10, încadrare '+r.framing+'/10. Fotografia rămâne nepublicată până la decizia manuală.';
       }catch(err){m.photoDiagnostic={...m.photoDiagnostic,version:APP_VER,visualStatus:'reevaluare eșuată',visualError:String(err.message||err),visualAttempts:err.visualAttempts||[]}; m.err='Reevaluare eșuată: '+String(err.message||err);}
