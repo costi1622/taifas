@@ -2354,7 +2354,6 @@ function referenceImages(job,args,opt){
 }
 async function referenceImages0(job, args, opt){
   const [prompt,base,close,settings] = args;
-  if(opt.imported) return {images:[opt.imported],fresh:false};
   if(DB.restoreTask) throw Error('Așteaptă terminarea restaurării înainte de a completa reperele.');
   const old = await DB.get(job);
   if(old?.images?.length) return {images:old.images,fresh:false};
@@ -2765,6 +2764,7 @@ const SHEET_MAX = .42, SHEET_GOOD = .32, SHEET_TRIES = 4;
 const sheetMaxOf = (c, ang) => (ang === 'side' || ang === 'side2' ? .52 : ang === 'down' || ang === 'low' || ang === 'laugh' ? .46 : 0) ||   // 11.4: și râsul (gura deschisă, ochii mijiți)
   Math.max(.3, SHEET_MAX - .04 * Math.min(3, ((c && c.sheetRej) || {})[ang] || 0));   // 10.9: din profil, fața e departe de cea din față prin natura ei (lipsea mereu)   // (5) unghiul respins de tine: mai strict
 const sheetOn = c => S.idSheet !== 'off' && S.imgProv === 'worker' && (!!S.wkBase || S.rw === 'on' && rwDirect()) && !!c && !!c.photo && (c.stil || 'photo') === 'photo';
+const referenceImportOn = c => S.idSheet !== 'off' && !!c?.photo && (c.stil || 'photo') === 'photo';
 const manualFaceSheetOn = c => sheetOn(c) || !!(c?.photo && (c.stil || 'photo') === 'photo' && S.idSheet !== 'off' && S.imgProv === 'worker' && S.rw === 'on' && rwDirect());
 const sheetOf = c => c && c.sheet && c.sheet.k === c.photo ? (c.sheet.v || []).filter(x => SHEET_VIEWS[x.ang]) : [];   // 12.2: doar unghiurile de acum
 const FACE_SHEET_MIN_SCORE = 90;
@@ -2784,11 +2784,12 @@ function manualFaceReferencePrompt(angle){
 }
 async function sheetGen(c, force, onStep, o = {}){
   const report = o.report;
+  const localImport = !!o.imports;
   const status = o.onStatus || (()=>{});
   const stopped = reason=>{ status(reason); return false; };
   const manualRedo = o.redo && o.strictFaceRedo;
   const explicit = manualRedo || (force && report);
-  if(!(explicit ? manualFaceSheetOn(c) : sheetOn(c))) return stopped('Fișa nu poate porni. Verifică portretul și furnizorul de imagini.');
+  if(!(localImport ? referenceImportOn(c) : explicit ? manualFaceSheetOn(c) : sheetOn(c))) return stopped('Fișa nu poate porni. Verifică portretul și setările pentru fișa de identitate.');
   if(sheetBusy) return stopped('O altă fișă se pregătește deja. Încearcă din nou după ce se termină.');
   const directOnly = explicit && !sheetOn(c) || !S.wkBase && S.rw === 'on' && rwDirect();
   if(directOnly && !o.coverage && !rwFor('ancorat')) return stopped('Runware direct este indisponibil sau nu mai are plafon pentru o imagine.');
@@ -2833,7 +2834,7 @@ async function sheetGen(c, force, onStep, o = {}){
   try{
     status('Citesc și măsor portretul principal…');
     const usePrimaryCrop = manualRedo || fill;
-    const crs = usePrimaryCrop ? null : closeOf(c);
+    const crs = usePrimaryCrop || localImport ? null : closeOf(c);
     const [base, ref, savedClose] = await Promise.all([DB.get(k0), profDesc(c).catch(() => null), crs ? DB.get(crs.img).catch(() => null) : null]);
     if(!base || !ref){
       if(report) for(const angle of want) report[angle] = {status:'portret indisponibil sau nemăsurabil'};
@@ -2865,7 +2866,7 @@ async function sheetGen(c, force, onStep, o = {}){
       const refresh = refreshExistingReference(force, o, h0, bodyVer(c)) && h0.d != null && h0.d < mx && c.sheet?.rv === PROFD_V;
       const TR = o.coverage ? 1 : fill ? (recover ? 2 : 1) : o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : SHEET_TRIES;
       const comparable = c.sheet?.rv === PROFD_V && (h0?.bv || 0) === bodyVer(c);
-      const job = o.coverage ? referenceJob(c,'face',ang) : null;
+      const job = o.coverage && !localImport ? referenceJob(c,'face',ang) : null;
       const settings = {model:mdl, size:'768x1024', force:cr ? {two:true} : {two:false, px:1024}, px1:1024, px2:768, p1:p, quiet:true, why:'profil', signal:o.signal,...provider};
       let charged = true;
       for(let t = 0; t < TR && !stop; ){
@@ -2873,7 +2874,8 @@ async function sheetGen(c, force, onStep, o = {}){
         if(!job && count <= 0) break;
         let bs;
         try{
-          if(job){ const result = await referenceImages(job,[p2,base,cr,settings],{...o,capacity}); bs = result.images; charged = result.fresh; generationError = result.reason || ''; }
+          if(localImport){ const b = o.imports.get(ang); bs = b ? [b] : []; charged = false; }
+          else if(job){ const result = await referenceImages(job,[p2,base,cr,settings],{...o,capacity}); bs = result.images; charged = result.fresh; generationError = result.reason || ''; }
           else bs = await genMany(p2,base,cr,settings,count);
         }
         catch(e){ generationError = String(e.message || e).slice(0,180); if(job || o.redo || fill || t) break; t++; continue; }
@@ -2882,7 +2884,7 @@ async function sheetGen(c, force, onStep, o = {}){
         const okN = cands.filter(x => x.d != null && x.strict).length, good = cands.filter(x => x.d != null && x.strict && x.d <= SHEET_GOOD).length;
         if(fill ? cands.length > 0 : o.redo ? cands.some(x => x.strict && redoReferenceAccept(x,h0,comparable,'d')) : good >= 2 || (good >= 1 && okN >= (needTwo ? 2 : 1))) stop = true;
         // 11.9: niciunul destul de asemănător → a doua trecere: același cadru (unghi, păr, haine, lumină), doar fața refăcută după portret
-        while(!job && !refresh && !stop && (!fill || recover) && (!(o.redo || fill) || t < TR && capacity() > 0) && rf < RF && bestAny && sheetRefineOn() && !cands.some(x => x.d != null && x.strict)){
+        while(!localImport && !job && !refresh && !stop && (!fill || recover) && (!(o.redo || fill) || t < TR && capacity() > 0) && rf < RF && bestAny && sheetRefineOn() && !cands.some(x => x.d != null && x.strict)){
           rf++;
           const pr = `Edit image 1: keep the pose, head angle, expression, framing, hair, clothes, light and background of image 1 exactly as they are. Change only the face so it is exactly the face of the person in image 2: the same face shape, eyes, eyebrows, nose, lips, jawline, skin and age${!manual && /glasses/i.test(c.physEn || '') ? ', the same glasses' : ''}.${manual ? ' Image 2 comes from the primary portrait. Match its eyewear exactly, including the absence of glasses.' : ''} Photorealistic, natural, seamless. ${photoHairInstruction('')}${STIL_TAG.photo}`;
           let rbs = []; try{ rbs = await genMany(pr, bestAny.b, idImg, {model:mdl, size:'768x1024', force:{two:true}, px1:1024, px2:768, p1:pr, quiet:true, why:'profil', signal:o.signal,...provider}, o.redo || fill ? 1 : 2); }catch(e){ if(o.redo || fill) stop = true; break; }
@@ -2894,7 +2896,7 @@ async function sheetGen(c, force, onStep, o = {}){
       }
       async function take(b, refined){
           if(charged) addUsage(c.id, imgPrice(), 'img', null, 'fisa');
-          try{ if(b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
+          try{ if(!localImport && b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
           gotAny = true; const fs = await faceDescs(b).catch(() => []);
           const best = fs.length ? fs.map(f => ({f, d:fdist(f.d, ref)})).sort((x, y) => x.d - y.d)[0] : null;
           if(!best) return;
@@ -2908,7 +2910,7 @@ async function sheetGen(c, force, onStep, o = {}){
       else if(!gotAny && !h0) noRes++;
       if(fill && !recover && gotAny && !use.length) retry.set(ang,{bestAny,gotAny});
       if(report) report[ang] = {status:use.length ? 'verificat, încă nesalvat' : !gotAny ? generationError || 'fără imagini' : bestAny ? 'sub prag' : 'față nemăsurabilă',score:bestAny ? idPct(bestAny.d) : null};
-      if(job && !o.imported && bestAny && !use.length) await DB.set(job,{done:true,reason:`scor facial ${idPct(bestAny.d)}%`}).catch(()=>{});
+      if(job && bestAny && !use.length) await DB.set(job,{done:true,reason:`scor facial ${idPct(bestAny.d)}%`}).catch(()=>{});
       if(o.redo) redoInfo = {ang,best:bestAny?.d ?? null,old:h0?.d ?? null,n:gotAny,reason:generationError};
       if(!recover){ doneN++; refProg.i = doneN; }
     };
@@ -2945,7 +2947,7 @@ async function sheetGen(c, force, onStep, o = {}){
         if(top[1]){ e.k2 = top[1].k; e.d2 = top[1].d; e.box2 = top[1].box; }
         if(h) v.splice(v.indexOf(h),1,e); else v.push(e);
         v.sort((a,b)=>all.indexOf(a.ang)-all.indexOf(b.ang));
-        next = {k:k0,v,at:Date.now(),rv:o.job ? profdV() : PROFD_V};
+        next = {k:k0,v,at:Date.now(),rv:o.job || localImport ? profdV() : PROFD_V};
         c.sheet = next;
         await saveChars();
       }catch(error){
@@ -3370,7 +3372,8 @@ const bsheetTried = (c, pose) => { const t = c.bsheetTry; if(!t || t.k !== c.pho
 // 10.5 (R4): forțat = toată fișa; altfel doar pozițiile lipsă (cele bune rămân); 3 încercări pe poziție, rămâne cea mai apropiată ca siluetă
 async function bsheetGen(c, force, onStep, o = {}){
   const report = o.report;
-  if(!sheetOn(c) || !c.photoFull || sheetBusy || looksYoung(c)) return false;   // 9.94 (D)
+  const localImport = !!o.imports;
+  if(!(localImport ? referenceImportOn(c) : sheetOn(c)) || !c.photoFull || sheetBusy || looksYoung(c)) return false;   // 9.94 (D)
   const all = Object.keys(BSHEET_VIEWS), have = bsheetOf(c), want = (o.only ? o.only.filter(x => BSHEET_VIEWS[x]) : force ? all.slice() : [...new Set([...bsheetMiss(c), ...bsheetStale(c)])].filter(x => !bsheetTried(c, x)));   // 11.2: ✕ pe o poziție; pozițiile făcute pentru alt corp   // 10.7: pe poziție
   if(!want.length) return false;
   prioSort(want, BSHEET_PRIO);   // 11.1 (V6)
@@ -3378,7 +3381,7 @@ async function bsheetGen(c, force, onStep, o = {}){
   let sl = false; if(!o.coverage){ const afford = Math.floor((rwFor(mdl) ? rwCapLeft() / rwPer() : capLeft() / (neurPerPhoto(mdl) || 5000)));   // 11.0: cât permite plafonul de azi
     while(want.length && (o.redo ? 1 : want.length * 2 + 1) > afford){ want.pop(); sl = true; } }
   if(!want.length) return false;   // nu consumă ultima parte din plafon
-  const k0 = c.photoFull, bv = bodyVer(c);
+  const k0 = c.photoFull, portrait = c.photo, bv = bodyVer(c);
   sheetBusy = c.id; keepAwake(true);
   try{
     if(!o.redo && !o.coverage){
@@ -3392,12 +3395,12 @@ async function bsheetGen(c, force, onStep, o = {}){
     }
     const base = await DB.get(k0);
     if(!base){ if(report) for(const pose of want) report[pose] = {status:'poza întreagă nu poate fi citită'}; return false; }
-    const crs = closeOf(c);
+    const crs = localImport ? null : closeOf(c);
     const [ref, cr] = await Promise.all([refBodySig(c).catch(() => null), crs ? DB.get(crs.img).catch(() => null) : null]);
     const out = [];
     let doneN = 0; refProg.lbl = 'corpul'; refProg.i = 0; refProg.n = want.length;
     const one = async pose => {   // 11.1 (V1, V2)
-      if(c.photoFull !== k0 || bodyVer(c) !== bv) return;
+      if(c.photoFull !== k0 || c.photo !== portrait || bodyVer(c) !== bv) return;
       const vw = BSHEET_VIEWS[pose];
       if(onStep) onStep(pose, doneN);
       const p = `Edit this exact photo: the same person photographed ${vw}. Keep exactly the same person: the same face, the same body (build, weight and proportions), ${BSHEET_CLOTH[pose] ? 'the same hairstyle; ' + BSHEET_CLOTH[pose] : 'the same clothes and hairstyle'}. Plain neutral background, even soft light. ${STIL_TAG.photo}`;
@@ -3406,7 +3409,7 @@ async function bsheetGen(c, force, onStep, o = {}){
       const previous = have.find(x => x.pose === pose);
       const comparable = (previous?.bv || 0) === bodyVer(c);
       const refresh = refreshExistingReference(force, o, previous, bodyVer(c)) && (noBody || previous.bd != null && previous.bd <= tol);
-      const job = o.coverage ? referenceJob(c,'body',pose) : null;
+      const job = o.coverage && !localImport ? referenceJob(c,'body',pose) : null;
       const settings = {model:mdl, size:'832x1248', force:cr ? {two:true} : {two:false, px:1024}, px1:1024, px2:768, p1:p, quiet:true, why:'profil', signal:o.signal};
       let keep = null, loose = null, weak = null, stop = false, reason = '', gotAny = false, measured = false;
       const BT = o.coverage ? 1 : o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : 3;
@@ -3415,14 +3418,15 @@ async function bsheetGen(c, force, onStep, o = {}){
         if(!job && count <= 0) break;
         let bs, charged = true;
         try{
-          if(job){ const result = await referenceImages(job,[p2,base,cr,settings],{...o,capacity:()=>referenceSheetCapacity(mdl,settings.size)}); bs = result.images; charged = result.fresh; reason = result.reason || ''; }
+          if(localImport){ const b = o.imports.get(pose); bs = b ? [b] : []; charged = false; }
+          else if(job){ const result = await referenceImages(job,[p2,base,cr,settings],{...o,capacity:()=>referenceSheetCapacity(mdl,settings.size)}); bs = result.images; charged = result.fresh; reason = result.reason || ''; }
           else bs = await genMany(p2,base,cr,settings,count);
         }catch(e){ reason = String(e.message || e); if(job || o.redo || t) break; t++; continue; }
         t += Math.max(1, bs.length);
         for(let b of bs){
           gotAny = true;
           if(charged) addUsage(c.id, imgPrice(), 'img', null, 'fisa');
-          try{ if(b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
+          try{ if(!localImport && b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
           const [{d:fd}, sig] = await Promise.all([localFace(b,c).catch(() => ({d:null})), noBody ? null : measuredBody(b).catch(() => null)]);
           const bd = sig && ref ? bodyDist2(sig, ref) : null;
           if(fd != null) measured = true;
@@ -3443,17 +3447,17 @@ async function bsheetGen(c, force, onStep, o = {}){
       if(keep && noBody) keep.bd = null;   // întinsă / profil: silueta nu se compară (afișa 0%)
       if(keep) out.push({...keep,job});
       if(report) report[pose] = {status:keep ? 'verificat, încă nesalvat' : reason || (gotAny ? measured ? 'respins la verificare' : 'față nemăsurabilă' : 'fără imagini')};
-      if(job && !o.imported && !keep && measured) await DB.set(job,{done:true,reason:'respins la verificarea de corp'}).catch(()=>{});
+      if(job && !keep && measured) await DB.set(job,{done:true,reason:'respins la verificarea de corp'}).catch(()=>{});
       doneN++; refProg.i = doneN;
     };
     if(o.coverage){ for(const pose of want) await one(pose); }
     else await pool(want, sheetPar(), one);
-    if(c.photoFull !== k0 || bodyVer(c) !== bv || !charById(c.id)) return false;
+    if(c.photoFull !== k0 || c.photo !== portrait || bodyVer(c) !== bv || !charById(c.id)) return false;
     // 10.9: o poziție veche rămâne până iese una nouă mai bună (înainte, „Refă fișa” le scotea pe toate)
     for(let i = out.length - 1; i >= 0; i--){ const x = out[i], h = have.find(y => y.pose === x.pose); if(h && ((x.weak && !h.weak) || (x.weak && h.weak && h.bd != null && x.bd != null && x.bd >= h.bd) || (!o.redo && (h.bv || 0) === bodyVer(c) && !h.weak && h.bd != null && x.bd != null && x.bd > h.bd))){
       out.splice(i,1);
       if(report) report[x.pose].status = 'reperul anterior a trecut mai bine verificarea';
-      if(x.job && !o.imported) await DB.set(x.job,{done:true,reason:'reperul anterior a trecut mai bine verificarea'}).catch(()=>{});
+      if(x.job) await DB.set(x.job,{done:true,reason:'reperul anterior a trecut mai bine verificarea'}).catch(()=>{});
     } }
     if(!out.length) return false;
     let saved = 0, saveError;
@@ -3462,7 +3466,7 @@ async function bsheetGen(c, force, onStep, o = {}){
       let key, next;
       try{
         key = await saveImg(candidate.b);
-        if(c.photoFull !== k0 || bodyVer(c) !== bv || !charById(c.id) || c.bsheet !== previous) throw Error('Reperul de corp s-a schimbat în timpul refacerii.');
+        if(c.photoFull !== k0 || c.photo !== portrait || bodyVer(c) !== bv || !charById(c.id) || c.bsheet !== previous) throw Error('Reperul de corp s-a schimbat în timpul refacerii.');
         const v = rows.filter(x=>x !== old);
         v.push({pose:candidate.pose,k:key,bd:candidate.bd,sig:candidate.sig,bv,...(candidate.weak ? {weak:true} : {})});
         v.sort((a,b)=>all.indexOf(a.pose)-all.indexOf(b.pose));
@@ -4044,6 +4048,118 @@ function referenceGaps(c){
   const face = Object.keys(SHEET_VIEWS).filter(angle => !removed.has(angle) && !faces.some(x => x.ang === angle && faceSheetActive(x) && (x.bv || 0) === bv));
   const body = c.photoFull && !looksYoung(c) ? Object.keys(BSHEET_VIEWS).filter(pose => !bodies.some(x => x.pose === pose && !x.weak && (x.bv || 0) === bv)) : [];
   return {face,body};
+}
+function referenceImportSlots(c){
+  const gaps = referenceGaps(c);
+  return [['face',gaps.face,SHEET_RO,'Față'],['body',gaps.body,BSHEET_RO,'Corp']].flatMap(([kind,keys,labels,title]) =>
+    keys.map(key => ({id:kind + ':' + key,kind,key,label:title + ' · ' + (labels[key] || key),name:labels[key] || key})));
+}
+function referenceImportName(name, slots){
+  const normalize = s => s.toLowerCase().replace(/¾|3[ /_-]4/g,' trei sferturi ').normalize('NFD')
+    .replace(/\p{Diacritic}/gu,'').replace(/[^a-z0-9]+/g,' ').trim();
+  const stem = ' ' + normalize(name.replace(/\.[^.]+$/,'')) + ' ';
+  const matches = slots.map(slot => {
+    const tag = slot.kind === 'face' ? /\b(face|fata)\b/ : /\b(body|corp)\b/;
+    const differentKind = slot.kind === 'face' ? /\b(body|corp)\b/ : /\b(face|fata)\b/;
+    const label = normalize(slot.name);
+    const score = differentKind.test(stem) ? 0
+      : (tag.test(stem) && stem.includes(' ' + slot.key + ' ')) || stem === ' ' + slot.key + ' ' ? 100
+      : stem.includes(' ' + label + ' ') ? label.length + (tag.test(stem) ? 50 : 0) : 0;
+    return {slot,score};
+  }).filter(x=>x.score).sort((a,b)=>b.score - a.score);
+  return matches.length && matches[0].score !== matches[1]?.score ? matches[0].slot.id : '';
+}
+function referenceImportFace(face){
+  const lm = face?.lm, geo = geoOf(lm);
+  if(!geo) return '';
+  const [left,right] = [lm[48],lm[54]], eyeline = Math.atan2(lm[45][1] - lm[36][1],lm[45][0] - lm[36][0]);
+  const smile = geo.r[3] > .8 && (lm[57][1] - (left[1] + right[1]) / 2) > (right[0] - left[0]) * .12;
+  if(Math.abs(geo.yaw) >= .46) return geo.yaw < 0 ? 'face:side' : 'face:side2';
+  if(Math.abs(geo.yaw) >= .16) return 'face:' + (geo.yaw < 0 ? 'r34' : 'l34') + (smile ? 's' : '');
+  if(Math.abs(eyeline) > .16) return 'face:tilt';
+  if(smile) return 'face:smile';
+  if(face.box.h / face.H >= .43) return 'face:close';
+  return !geo.open ? 'face:serious' : '';
+}
+function referenceImportBody(points, width, height, face){
+  const visible = i => posePointVisible(points,i,width,height);
+  if(![5,6,11,12].every(visible)) return '';
+  const avg = (a,b) => [(points[a][0] + points[b][0]) / 2,(points[a][1] + points[b][1]) / 2];
+  const sh = avg(5,6), hip = avg(11,12), dx = hip[0] - sh[0], dy = hip[1] - sh[1];
+  const torso = Math.hypot(dx,dy), shoulders = Math.hypot(points[5][0] - points[6][0],points[5][1] - points[6][1]);
+  if(torso < height * .08 || shoulders < width * .035) return '';
+  const turned = yawOfLm(face?.lm), knees = visible(13) && visible(14), ankles = visible(15) && visible(16);
+  if(knees && ankles){
+    if(Math.abs(dx) > Math.abs(dy) * 1.6) return 'body:lie';
+    if(Math.abs(avg(13,14)[1] - hip[1]) < torso * .5) return 'body:sit';
+    if(turned == null) return '';
+    if(Math.abs(turned) >= .46) return 'body:side';
+    if(Math.abs(turned) >= .16) return 'body:34';
+    return Math.abs(points[15][0] - points[16][0]) > shoulders * .85 ? 'body:walk' : 'body:front';
+  }
+  if(!visible(13) && !visible(14) && !ankles && turned != null && Math.abs(turned) < .46) return Math.abs(turned) >= .16 ? 'body:waist34' : 'body:waist';
+  return '';
+}
+async function inspectReferenceImport(file, slots){
+  const url = URL.createObjectURL(file);
+  try{
+    const im = await loadImgEl(url), W = im.naturalWidth, H = im.naturalHeight;
+    if(!W || !H) throw Error('Imaginea nu poate fi citită.');
+    const canvas = document.createElement('canvas'), scale = Math.min(104 / W,120 / H,1);
+    canvas.width = Math.max(1,Math.round(W * scale)); canvas.height = Math.max(1,Math.round(H * scale));
+    canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);
+    const preview = canvas.toDataURL('image/jpeg',.78);
+    const named = referenceImportName(file.name,slots);
+    if(named) return {preview,suggested:named,named:true,source:'Sugestie din numele fișierului'};
+    const faces = await faceDescs(file).catch(()=>[]);
+    if(faces.length > 1) return {preview,source:'Mai multe fețe detectate. Verifică fotografia.'};
+    const face = faces[0];
+    const body = slots.some(s=>s.kind === 'body') && (!face || face.box.h / face.H < .29)
+      ? referenceImportBody(await crPose(im).catch(()=>null),W,H,face) : '';
+    const suggested = body || (face && face.box.h / face.H >= .17 ? referenceImportFace(face) : '');
+    return {preview,suggested,source:suggested ? 'Sugestie din fotografie' : 'Alege poziția manual'};
+  }finally{ URL.revokeObjectURL(url); }
+}
+function suggestReferenceImport(rows, slots){
+  const free = new Set(slots.map(s=>s.id));
+  for(const row of rows.filter(r=>r.named).concat(rows.filter(r=>!r.named))){
+    if(free.delete(row.suggested)) row.slot = row.suggested;
+    else if(row.suggested) row.source = 'Poziția estimată este deja ocupată sau alocată. Alege manual.';
+  }
+}
+function referenceImportPlan(rows, slots){
+  const available = new Set(slots.map(s=>s.id)), selected = new Map(), duplicates = new Set(), unavailable = new Set();
+  for(const row of rows){
+    if(!row.slot || row.saved || row.error) continue;
+    if(!available.has(row.slot)) unavailable.add(row.slot);
+    else if(selected.has(row.slot)) duplicates.add(row.slot);
+    else selected.set(row.slot,row);
+  }
+  return {selected,duplicates,unavailable};
+}
+async function saveReferenceImport(c, plan, valid, onStep = () => {}){
+  if(plan.duplicates.size || plan.unavailable.size) throw Error('Verifică alocările înainte de import.');
+  const results = new Map();
+  for(const [kind,verify] of [['face',sheetGen],['body',bsheetGen]]){
+    const imports = new Map(), report = {};
+    for(const [id,row] of plan.selected){
+      if(!id.startsWith(kind + ':')) continue;
+      imports.set(id.split(':')[1],row.file);
+    }
+    if(!imports.size) continue;
+    const free = new Set(referenceImportSlots(c).map(s=>s.id));
+    for(const key of imports.keys()) if(!free.has(kind + ':' + key)){
+      results.set(kind + ':' + key,{status:'Poziția este deja completată.'}); imports.delete(key);
+    }
+    if(!imports.size) continue;
+    let failure = '';
+    if(!valid()) failure = 'Personajul s-a schimbat înainte de salvare.';
+    else try{
+      await verify(c,false,key=>onStep(plan.selected.get(kind + ':' + key)),{only:[...imports.keys()],imports,coverage:true,prepared:true,report,onStatus:msg=>{failure = msg;}});
+    }catch(e){ failure = String(e.message || e); }
+    for(const key of imports.keys()) results.set(kind + ':' + key,report[key] || {status:failure || 'Verificarea nu s-a terminat.'});
+  }
+  return results;
 }
 async function kitBuildSheets(c, o, step, valid){
   const wait = async () => {
@@ -9305,6 +9421,98 @@ function refreshIdentitySheet(c){
   const kit = $('#pfKit'), sheet = $('#pfSheet'), box = kit?.parentElement;
   if(box && sheet?.parentElement === box){ kit.remove(); sheet.remove(); drawSheet(c,box); }
 }
+function openReferenceImport(c){
+  if(!referenceImportOn(c)) return;
+  const key = kitKey(c), bv = bodyVer(c);
+  const valid = () => charById(c.id) === c && kitKey(c) === key && bodyVer(c) === bv && referenceImportOn(c);
+  const panel = openSheet(`<h4>Importă fotografii din Runware</h4><div class="pad refimport">
+    <label for="referenceImportFiles">Fotografii descărcate din Runware</label>
+    <input id="referenceImportFiles" type="file" accept="image/*" multiple aria-describedby="referenceImportHint">
+    <small id="referenceImportHint">Verifică pozițiile propuse sau alege-le manual. Fotografiile sunt verificate local, fără generări noi.</small>
+    <small data-import-status role="status" aria-live="polite"></small>
+    <ul data-import-rows></ul>
+    <div class="btns"><button type="button" class="btn" data-close>Închide</button><button type="button" class="btn pri" data-import-save disabled>Confirmă importul</button></div></div>`);
+  const file = panel.querySelector('#referenceImportFiles'), status = panel.querySelector('[data-import-status]');
+  const gallery = panel.querySelector('[data-import-rows]'), save = panel.querySelector('[data-import-save]');
+  let rows = [], working = false;
+  const update = (message = '') => {
+    const slots = referenceImportSlots(c), plan = referenceImportPlan(rows,slots);
+    const stale = !valid() || plan.unavailable.size;
+    save.disabled = working || stale || !!plan.duplicates.size || !plan.selected.size;
+    for(const select of gallery.querySelectorAll('select')){
+      const duplicate = plan.duplicates.has(select.value);
+      const unavailable = plan.unavailable.has(select.value);
+      select.setAttribute('aria-invalid',String(duplicate || unavailable));
+      select.disabled = working;
+    }
+    status.textContent = !valid() ? 'Reperele personajului s-au schimbat. Redeschide importul.' : plan.duplicates.size ? 'Alege o singură fotografie pentru fiecare poziție.'
+      : plan.unavailable.size ? 'Unele poziții sunt deja completate. Actualizează alegerea.' : message || (rows.length ? `${plan.selected.size} fotografii alocate din ${rows.length}.` : '');
+    return plan;
+  };
+  const render = () => {
+    const slots = referenceImportSlots(c);
+    gallery.innerHTML = rows.map((row,i) => `<li>${row.preview ? `<img src="${esc(row.preview)}" alt="" width="64" height="78">` : ''}<div>
+      <div class="refimport-name">${esc(row.file.name)}</div>
+      ${row.saved || row.error ? '' : `<select data-import-index="${i}" aria-label="Poziție pentru ${esc(row.file.name)}">
+        <option value="">Lasă fotografia deoparte</option>
+        ${row.slot && !slots.some(s=>s.id === row.slot) ? `<option value="${esc(row.slot)}" selected>Poziție deja completată</option>` : ''}
+        ${slots.map(s=>`<option value="${esc(s.id)}"${s.id === row.slot ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}
+      </select>`}
+      <small>${esc(row.error || row.result || row.source || '')}</small></div></li>`).join('');
+    update();
+  };
+  gallery.onchange = e => {
+    const select = e.target.closest('[data-import-index]');
+    if(!select || working) return;
+    const row = rows[Number(select.dataset.importIndex)];
+    row.slot = select.value;
+    row.result = '';
+    render();
+    gallery.querySelector(`[data-import-index="${select.dataset.importIndex}"]`)?.focus();
+  };
+  file.onchange = async () => {
+    const files = [...file.files];
+    if(!files.length || working) return;
+    working = true; file.disabled = true; rows = []; render();
+    const slots = referenceImportSlots(c);
+    try{
+      for(const [i,image] of files.entries()){
+        if(!panel.isConnected || !valid()) break;
+        status.textContent = `Analizez fotografia ${i + 1} din ${files.length}…`;
+        try{ rows.push({file:image,...await inspectReferenceImport(image,slots)}); }
+        catch(e){ rows.push({file:image,error:'Imaginea nu poate fi citită.'}); }
+      }
+      suggestReferenceImport(rows,slots);
+    }finally{ working = false; file.disabled = false; file.value = ''; if(panel.isConnected) render(); }
+  };
+  save.onclick = async () => {
+    if(working || !valid()) return;
+    const plan = update();
+    if(save.disabled) return;
+    if(sheetBusy || kitBusy.has(c.id) || DB.restoreTask){
+      update('Fișa este ocupată. Poți confirma după ce se termină operațiunea curentă.'); return;
+    }
+    working = true; file.disabled = true; kitBusy.add(c.id); update('Verific fotografiile alocate…');
+    let saved = 0, message = '';
+    try{
+      const labels = new Map(referenceImportSlots(c).map(slot=>[slot.id,slot.label]));
+      const results = await saveReferenceImport(c,plan,valid,row=>{ status.textContent = 'Verific ' + row.file.name + '…'; });
+      for(const [id,row] of plan.selected){
+        const result = results.get(id);
+        if(!result) continue;
+        row.saved = result.status === 'salvat' || result.status === 'salvat ca rezervă';
+        if(row.saved) saved++;
+        row.result = (labels.get(id) ? labels.get(id) + ' · ' : '') + result.status + (result.score == null ? '' : ' · ' + result.score + '%');
+      }
+      message = `Salvate ${saved} din ${plan.selected.size} fotografii verificate.`;
+    }catch(e){ message = String(e.message || e); }
+    finally{
+      working = false; file.disabled = false; kitBusy.delete(c.id);
+      if(saved) refreshIdentitySheet(c);
+      if(panel.isConnected){ render(); update(message); }
+    }
+  };
+}
 // 9.83 (2) + (8): fișa de identitate și ce ai respins la poze
 function drawSheet(c, box){
   if(!c.photo || (c.stil || 'photo') !== 'photo') return;
@@ -9331,10 +9539,9 @@ function drawSheet(c, box){
     ${(() => { const st = sheetStale(c).length + bsheetStale(c).length + (closeStale(c) ? 1 : 0); return st ? `<small style="margin-top:6px">🔄 ${st} ${st === 1 ? 'reper e făcut' : 'repere sunt făcute'} pentru corpul de dinainte: se refac la „Completează”, iar până atunci rămân cele vechi.</small>` : ''; })()}
     ${v.length || bv.length ? '<div class="btns" style="margin-top:6px"><button class="btn sm" id="pfSheetSave" type="button">⬇ Salvează toate pozele din fișă</button></div>' : ''}
     ${sheetOn(c) && c.photoFull && !looksYoung(c) ? '<div class="btns"><button class="btn sm" id="pfBodyRev" type="button">🧍 Adaptează reperele la corpul de acum</button></div>' : ''}
-    ${manualFaceSheetOn(c) && incomplete ? `<div class="btns"><button type="button" class="btn sm" id="pfSheetGo">Completează reperele lipsă</button><button type="button" class="btn sm" id="pfSheetRecover">Recuperează fără generare</button></div>
-      <details><summary>Importă o imagine deja generată</summary><small>Alege poziția și fotografia descărcată din Runware. Aplicația o verifică înainte de salvare.</small>
-      <select id="pfSheetSlot" aria-label="Unghi sau poziție">${gaps.face.map(a=>`<option value="face:${esc(a)}">Față · ${esc(SHEET_RO[a] || a)}</option>`).join('')}${gaps.body.map(p=>`<option value="body:${esc(p)}">Corp · ${esc(BSHEET_RO[p] || p)}</option>`).join('')}</select>
-      <input id="pfSheetFile" type="file" accept="image/*" aria-label="Fotografia de importat"></details>` : ''}
+    ${incomplete ? `<div class="btns">
+      ${manualFaceSheetOn(c) ? '<button type="button" class="btn sm" id="pfSheetGo">Completează reperele lipsă</button><button type="button" class="btn sm" id="pfSheetRecover">Recuperează fără generare</button>' : ''}
+      ${referenceImportOn(c) ? '<button type="button" class="btn sm" id="pfSheetImport">Importă fotografii din Runware</button>' : ''}</div>` : ''}
     ${manualFaceSheetOn(c) ? '<small id="pfSheetStatus" role="status" aria-live="polite"></small>' : ''}
     ${rej.length ? `<small style="margin-top:8px">🎲 Ai respins la poze: ${esc(rej.join(', '))}. Pozele noi pun accent pe asta (scade singur în 2 săptămâni). <button class="btn sm" id="pfPfbX" type="button">Uită</button></small>` : ''}</div>`);
   const el = box.lastElementChild; hydrate(el);
@@ -9380,26 +9587,21 @@ function drawSheet(c, box){
       bodyRevBump(c, crBodyEn({body:bodyOf(c)}), ''); await saveChars(); toast('🧍 Reperele se refac după corpul de acum, în fundal.', 3500);
       kitBuild(c, {gen:true, toast:true}).catch(() => {}); el.remove(); const kk = $('#pfKit'); if(kk) kk.remove(); drawSheet(c, box); }); };
   const sa = el.querySelector('#pfSheetSave'); if(sa) sa.onclick = async () => { for(const k of sk){ await saveImage(k); await sleep(400); } };
-  const go = el.querySelector('#pfSheetGo'), recovery = el.querySelector('#pfSheetRecover'), file = el.querySelector('#pfSheetFile');
-  const complete = async (recoverOnly, imported) => {
+  const go = el.querySelector('#pfSheetGo'), recovery = el.querySelector('#pfSheetRecover'), importButton = el.querySelector('#pfSheetImport');
+  if(importButton) importButton.onclick = () => openReferenceImport(c);
+  const complete = async recoverOnly => {
     const state = el.querySelector('#pfSheetStatus');
     const progress = text=>{ state.textContent = text; };
     if(sheetBusy || kitBusy.has(c.id)){ progress('O fișă se pregătește deja. Poți continua după ce se termină.'); return; }
-    for(const button of [go,recovery,file]) button.disabled = true;
-    progress(imported ? 'Verific fotografia importată…' : 'Caut cererile Runware existente…');
+    for(const button of [go,recovery,importButton].filter(Boolean)) button.disabled = true;
+    progress('Caut cererile Runware existente…');
     const faceReport = {}, bodyReport = {}, failures = [], key = kitKey(c), bv = bodyVer(c);
     const valid = () => charById(c.id) === c && kitKey(c) === key && bodyVer(c) === bv;
     const signal = new AbortController().signal;
     try{
-      if(imported){
-        const [kind,slot] = el.querySelector('#pfSheetSlot').value.split(':');
-        await imgDims(imported);
-        if(!valid()) throw Error('Personajul s-a schimbat în timpul importului.');
-        const face = kind === 'face', generate = face ? sheetGen : bsheetGen;
-        await generate(c,false,null,{only:[slot],coverage:true,recoverOnly:true,imported,report:face ? faceReport : bodyReport,onStatus:progress,signal});
-      }else if(!await kitBuildSheets(c,{force:!recoverOnly,recoverOnly,faceReport,bodyReport,failures,signal,onSlot:(kind,slot)=>progress('Verific ' + ((kind === 'face' ? SHEET_RO[slot] : BSHEET_RO[slot]) || slot) + '…')},()=>{},valid)) failures.push('Completarea s-a întrerupt. Reperele salvate sunt în profil.');
+      if(!await kitBuildSheets(c,{force:!recoverOnly,recoverOnly,faceReport,bodyReport,failures,signal,onSlot:(kind,slot)=>progress('Verific ' + ((kind === 'face' ? SHEET_RO[slot] : BSHEET_RO[slot]) || slot) + '…')},()=>{},valid)) failures.push('Completarea s-a întrerupt. Reperele salvate sunt în profil.');
     }catch(e){ failures.push(String(e.message || e)); }
-    finally{ for(const button of [go,recovery,file]) button.disabled = false; file.value = ''; }
+    finally{ for(const button of [go,recovery,importButton].filter(Boolean)) button.disabled = false; }
     const savedFaces = Object.values(faceReport).filter(x=>x.status === 'salvat').length;
     const savedBodies = Object.values(bodyReport).filter(x=>x.status.startsWith('salvat')).length;
     const empty = !Object.keys(faceReport).length && !Object.keys(bodyReport).length;
@@ -9427,7 +9629,6 @@ function drawSheet(c, box){
   if(go){
     go.onclick = () => confirmSheet('Verific mai întâi imaginile existente. Pot porni cel mult o imagine nouă pentru fiecare unghi sau poziție lipsă (maximum ' + (gaps.face.length + gaps.body.length) + ' imagini).','Completează',()=>complete(false));
     recovery.onclick = () => complete(true);
-    file.onchange = () => { if(file.files[0]) complete(true,file.files[0]); };
   }
   const x = el.querySelector('#pfPfbX'); if(x) x.onclick = async () => { delete c.pfb; await saveChars(); el.remove(); const kk = $('#pfKit'); if(kk) kk.remove(); drawSheet(c, box); };
   fidHead(c);   // 10.2
