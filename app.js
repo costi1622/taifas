@@ -3535,6 +3535,25 @@ async function chatBodyReference(c, opt){
   const k = c.photo, b = k ? await DB.get(k).catch(() => null) : null;
   return b ? {k,b} : null;
 }
+const legacyBodyInputChecks = new Map();
+async function requireChatBodyReference(c, shot, opt){
+  if(opt.composition !== 'solo-full' && framingOf(shot).k !== 'full') return;
+  const fail = message => Object.assign(new Error(message), {photoKind:'local'});
+  const addBody = 'Adaugă în fișa personajului o fotografie din cap până la pantofi.';
+  const ref = await chatBodyReference(c, opt);
+  if(!ref) throw fail('Lipsește reperul de corp pentru acest cadru. ' + addBody);
+  const standing = (opt.posture || postureFromText(shot)) === 'standing';
+  let check = c.bodyInputCheck?.k === ref.k ? c.bodyInputCheck : null;
+  if(!check && (standing || opt.usePortraitBody)){
+    if(!legacyBodyInputChecks.has(ref.k)){
+      legacyBodyInputChecks.set(ref.k, bodyInPhoto(ref.b));
+      if(legacyBodyInputChecks.size > 24) legacyBodyInputChecks.delete(legacyBodyInputChecks.keys().next().value);
+    }
+    check = await legacyBodyInputChecks.get(ref.k);
+  }
+  if(check?.body && !check.full) throw fail('Reperul nu confirmă corpul întreg. ' + addBody);
+  if(standing && check?.pose === 'sitting') throw fail('Reperul de corp este așezat. Pentru acest cadru, adaugă în fișa personajului o poză din cap până la pantofi, în picioare.');
+}
 async function bodyRefFor(c, shot, opt = {}){
   const primary = opt.sceneWardrobe ? chatBodyKey(c) : c.photoFull;
   if(looksYoung(c)) return null;
@@ -3809,15 +3828,22 @@ async function exactSize(blob){
   catch(e){ return S.wkSize || '768x1024'; } finally { URL.revokeObjectURL(u); }
 }
 // (3) se vede corpul în poză? (umeri + șolduri + genunchi; „întreg” = și gleznele)
-async function bodyInPhoto(blob){
+const bodyInputCache = new WeakMap();
+function bodyInPhoto(blob){
+  if(!bodyInputCache.has(blob)) bodyInputCache.set(blob, inspectBodyInput(blob));
+  return bodyInputCache.get(blob);
+}
+async function inspectBodyInput(blob){
   const read = async image => {
     const u = URL.createObjectURL(image);
     try{
       const im = await loadImgEl(u), kp = await crPose(im), W = im.naturalWidth, H = im.naturalHeight;
       const ok = i => posePointVisible(kp, i, W, H);
       const body = [5, 6, 11, 12].every(ok) && [13, 14].some(ok);
-      return {body, full:body && [15, 16].some(ok)};
-    }catch(e){ return {body:false, full:false}; }
+      const full = body && [15, 16].some(ok);
+      const pose = full && [13, 14, 15, 16].every(ok) ? postureFromKp(kp, W, H)?.k || null : null;
+      return {body, full, pose};
+    }catch(e){ return {body:false, full:false, pose:null}; }
     finally{ URL.revokeObjectURL(u); }
   };
   const original = await read(blob);
@@ -3838,27 +3864,64 @@ async function confirmBodyReference(blob){
 }
 async function edUseAsBody(blob, why){
   const E = ed; if(!E) return false;
+  const portrait = E.photoBlob, previous = E.fullBlob;
+  const analysis = bodyInPhoto(blob);
   let box = null; try{ const fs = await faceDescs(blob); if(fs.length){ const f = fs.sort((a, b) => b.a - a.a)[0]; box = {x:f.box.x / f.W, y:f.box.y / f.H, w:f.box.w / f.W, h:f.box.h / f.H}; } }catch(e){}
-  if(ed !== E) return false;
+  const check = await analysis;
+  if(ed !== E || E.photoBlob !== portrait || E.fullBlob !== previous) return false;
   E.fullBlob = blob; E.fullBox = box; E.fullTouched = true; E.bodyFull = null; E.ownBody = why;
-  edIdCard(); return true;
+  E.fullInput = {blob, check};
+  edIdCard();
+  if(edStep === 4) drawStudioReview();
+  return true;
+}
+async function edSelectBody(blob, why, E){
+  const portrait = E.photoBlob, previous = E.fullBlob;
+  const check = await bodyInPhoto(blob);
+  const current = () => ed === E && E.photoBlob === portrait && E.fullBlob === previous;
+  if(!current() || (why === 'aceeasi' && portrait && portrait !== blob)) return;
+  if(why === 'aceeasi' && !check.full){
+    setEdStatus('Folosește această poză pentru față. Pentru corp, adaugă o fotografie din cap până la pantofi.', 'err');
+    return;
+  }
+  if(!await confirmBodyReference(blob) || !current()) return;
+  if(await edUseAsBody(blob, why)){
+    storeStudioDraft();
+    setEdStatus('Reper de corp selectat. ' + bodyInputLabel(check), 'ok');
+  }
+}
+function bodyInputLabel(check){
+  if(!check) return 'Reper de corp disponibil.';
+  if(check.pose === 'sitting') return 'Corp întreg, poziție așezată. Pentru cadre în picioare sau în mers, adaugă o fotografie în picioare.';
+  if(check.pose === 'standing') return 'Corp întreg, poziție în picioare.';
+  if(check.full) return 'Corp întreg în cadru. Poziția nu a fost confirmată.';
+  if(check.body) return 'Încadrarea completă nu a putut fi confirmată. Adaugă o fotografie din cap până la pantofi.';
+  return 'Reper vizual. Corpul nu a putut fi măsurat local.';
 }
 function edIdCard(){
   const el = $('#edIdCard'); if(!el || !ed) return;
-  const has = !!(ed.photoBlob || ed.photoKey), own = ownMode(), c = ed.id ? charById(ed.id) : null;
-  if(!has || S.imgProv === 'none'){ el.hidden = true; return; }
-  const body = ed.ownBody === 'aceeasi' ? '✅ <b>din poza ta</b> (exact: e chiar poza ta, cu tot corpul)' : ed.ownBody === 'separata' ? '✅ <b>din poza ta întreagă</b> (exact)'
-    : ed.fullBlob ? (own ? '✅ din varianta aleasă la „Ajustează”' : '✅ din poza întreagă aleasă (aceeași persoană)') : c && c.photoFull && !ed.fullTouched ? '✅ din poza întreagă salvată'
-    : own ? '⚠️ poza ta arată doar partea de sus: corpul se completează singur (aproximativ). Pentru corp exact, adaugă și o poză cu tot corpul.' : '⏳ după ce alegi o variantă';
+  const E = ed, photo = E.photoBlob, has = !!(photo || E.photoKey), own = ownMode(), c = E.id ? charById(E.id) : null;
+  const same = $('#edUseBody');
+  if(same) same.hidden = !has || (!!photo && (photo === E.fullBlob || (own && !E.fullBlob)));
+  if(!has || S.imgProv === 'none'){ el.hidden = true; if(same && has) same.hidden = false; return; }
+  const savedBody = !E.fullTouched && !!c?.photoFull;
+  const check = E.fullBlob && E.fullInput?.blob === E.fullBlob ? E.fullInput.check
+    : savedBody && c.bodyInputCheck?.k === c.photoFull ? c.bodyInputCheck : null;
+  const body = E.fullBlob || savedBody ? bodyInputLabel(check)
+    : own ? 'Adaugă o poză din cap până la pantofi pentru cadrele de corp întreg.' : 'Disponibil după ce alegi o variantă de corp.';
   el.hidden = false;
   el.innerHTML = `<b>🧬 Identitatea pentru pozele din chat</b>
     <div>👤 Fața: ✅ din ${own ? 'poza ta' : 'poza aleasă'}</div><div>🧍 Corpul: ${body}</div>
     <div>🧩 Fișa (${Object.keys(SHEET_VIEWS).length} unghiuri ale feței + ${Object.keys(BSHEET_VIEWS).length} poziții ale corpului): ${preKitLine()}</div>${ed.photoChk && photoChkLine(ed.photoChk) ? `<div>📷 Poza: ${photoChkLine(ed.photoChk)}</div>` : ''}
-    ${own && !ed.ownBody ? '<div class="btns"><button type="button" class="btn sm pri" id="edAddFull">🧍 Adaugă și o poză cu tot corpul</button></div><input type="file" id="edFullFile" accept="image/*" hidden>' : ''}`;
-  const b = el.querySelector('#edAddFull'); if(b){ b.onclick = () => el.querySelector('#edFullFile').click();
-    el.querySelector('#edFullFile').onchange = async e => { const f = e.target.files[0]; if(!f) return; let bl; try{ bl = await toJpeg(f, 2048, .92); }catch(er){ toast('Nu pot citi poza.'); return; }
-      const E = ed, accepted = await confirmBodyReference(bl); if(!accepted || ed !== E) return;
-      if(await edUseAsBody(bl,'separata')){ storeStudioDraft(); setEdStatus(accepted === 'visual' ? 'Reper vizual ales. Silueta nu a putut fi măsurată.' : 'Reper corp întreg ales.','ok'); } }; }
+    ${own && photo && !E.fullBlob ? '<p class="hint" data-ed-body-input aria-live="polite" hidden></p>' : ''}`;
+  const inputStatus = el.querySelector('[data-ed-body-input]');
+  if(inputStatus){
+    bodyInPhoto(photo).then(result => {
+      if(ed !== E || E.photoBlob !== photo || !inputStatus.isConnected) return;
+      if(result.body){ inputStatus.textContent = bodyInputLabel(result); inputStatus.hidden = false; }
+      if(same) same.hidden = !result.full;
+    }).catch(() => {});
+  }
 }
 /* ═════════ 9.89 ═════════
    (1) PROFIL → „🧍 Poza întreagă”: o vezi, o refaci din portret, o refaci cu alt corp (editorul de corp) sau urci poza ta întreagă;
@@ -3927,7 +3990,7 @@ async function pfFullSheet(c){
     const f = e.target.files[0]; if(!f) return; let bl; try{ bl = await toJpeg(f, 2048, .92); }catch(er){ toast('Nu pot citi poza.'); return; }
     const accepted = await confirmBodyReference(bl); if(!accepted) return;
     let box = null; try{ const fs = await faceDescs(bl); if(fs.length){ const x = fs.sort((a, b) => b.a - a.a)[0]; box = {x:x.box.x / x.W, y:x.box.y / x.H, w:x.box.w / x.W, h:x.box.h / x.H}; } }catch(er){}
-    try{ if(!await saveFull(c,{blob:bl,chk:{box},keepPrevious:true,ownBody:true})) return; }
+    try{ if(!await saveFull(c,{blob:bl,chk:{box},keepPrevious:true,ownBody:true,bodyInput:await bodyInPhoto(bl)})) return; }
     catch(error){ toast('Reperul de corp nu a putut fi salvat: ' + error.message,5500); return; }
     closeSheet();
     if(accepted === 'visual'){
@@ -4321,6 +4384,10 @@ async function finishPerson(c, r, shot, signal, opt = {}){
   return r;
 }
 async function renderPerson(c, shot, signal, opt = {}){
+  if(opt.kind === 'chat' && opt.chatIdentity){
+    await requireChatBodyReference(c, shot, opt);
+    if(signal?.aborted) throw signal.reason || new DOMException('Oprit', 'AbortError');
+  }
   const r = await makeScenePhoto(c, shot, signal, opt);
   return await finishPerson(c, r, shot, signal, opt);
 }
@@ -5672,8 +5739,9 @@ async function saveFull(c,v,prepare){
     if(c.photo !== portrait || c.photoFull !== old || viProtected(c,old) || !charById(c.id)) throw Error('Identitatea s-a schimbat înainte de salvare.');
     const baseline = structuredClone(c), draft = structuredClone(baseline);
     draft.photoFull = key; draft.fullBox = v.chk?.box || null;
-    delete draft.bodyFull; delete draft.bodySig; delete draft.fullOwn; delete draft.bsheetTry;
+    delete draft.bodyFull; delete draft.bodySig; delete draft.fullOwn; delete draft.bsheetTry; delete draft.bodyInputCheck;
     if(v.ownBody) draft.fullOwn = true;
+    if(v.bodyInput) draft.bodyInputCheck = {...v.bodyInput,k:key};
     if(old && v.keepPrevious) keepStudioReference(draft,'body',old);
     if(prepare) prepare(draft);
     await persistEditorCharacter(c,draft,baseline,false);
@@ -18138,6 +18206,10 @@ async function crSave(c,E,adopt,writeImage,retire){
     if(c.photoFull && E.bodyFull) c.bodyFull = {k:c.photoFull, t:E.bodyFull}; else delete c.bodyFull;
   }
   else if(adopt && c.photoFull && E.bodyFull) c.bodyFull = {k:c.photoFull, t:E.bodyFull};
+  if(E.fullTouched){
+    if(c.photoFull && E.fullBlob && E.fullInput?.blob === E.fullBlob) c.bodyInputCheck = {...E.fullInput.check,k:c.photoFull};
+    else if(c.bodyInputCheck?.k !== c.photoFull) delete c.bodyInputCheck;
+  }
   if(crApplyPhys(c) && crRoThin(c.physUser)) await Promise.race([crPhysRo(c), sleep(15000)]);   // 9.30 + 9.32
   if(E.angles && E.angles.length && (!c.refs?.length || c.refsAuto)){
     for(const k of c.refs || []) retire.add(k);
@@ -18320,7 +18392,7 @@ async function edPairDraw(){
   if(ed !== E) return;
   const u1 = URL.createObjectURL(pb), u2 = fb ? URL.createObjectURL(fb) : '';
   el.innerHTML = `<div class="edpair"><figure><img src="${u1}" alt=""><figcaption>👤 Portretul</figcaption></figure><figure>${u2 ? `<img src="${u2}" alt="">` : '<div class="crph"></div>'}<figcaption>🧍 Poza întreagă</figcaption></figure></div>
-    <small>${fb === pb ? '🧍 Poza întreagă e chiar poza ta.' : pct != null ? `👤 Aceeași față în amândouă: <b>${pct}%</b>${pct < 70 ? ' ⚠️ (poza întreagă se poate reface din profil, după salvare)' : ''}` : fb ? '' : P ? '⏳ Poza întreagă se face acum, în fundal, din portret.' : '⏳ Poza întreagă se face în fundal, din portret.'}</small>`;
+    <small>${fb === pb ? '🧍 Aceeași fotografie este folosită pentru față și corp.' : pct != null ? `👤 Aceeași față în amândouă: <b>${pct}%</b>${pct < 70 ? ' ⚠️ (poza întreagă se poate reface din profil, după salvare)' : ''}` : ''}</small>`;
 }
 
 // (F6) nota de identitate
@@ -18478,6 +18550,7 @@ function storeStudioDraft(){
   const snapshot = {
     fields:Object.fromEntries(STUDIO_FIELDS.map(id => [id,$('#' + id).value])),
     step:edStep, source:ed.source, photo:ed.photoBlob, full:ed.fullBlob, box:ed.fullBox,
+    fullCheck:ed.fullBlob && ed.fullInput?.blob === ed.fullBlob ? ed.fullInput.check : null,
     ownBody:ed.ownBody, aiPortrait:ed.aiPortrait, fullTouched:ed.fullTouched, strict:$('#edStrict').checked,
     duo:$('#edDuo').checked, accent:ed.accent, bg:ed.bg, frame:ed.cr?.frame, prepare:$('#edPrepareRefs').checked,
     zones:ed.cr?.z ? JSON.parse(JSON.stringify(ed.cr.z)) : null, manual:!!ed.cr?.manual
@@ -18489,6 +18562,7 @@ function restoreStudioDraft(d){
   for(const id of STUDIO_FIELDS) if(typeof d.fields?.[id] === 'string') $('#' + id).value = d.fields[id];
   Object.assign(ed,{photoBlob:d.photo instanceof Blob ? d.photo : null, fullBlob:d.full instanceof Blob ? d.full : null, fullBox:d.box,
     fullTouched:!!d.fullTouched, ownBody:d.ownBody, aiPortrait:!!d.aiPortrait, accent:d.accent || '', bg:d.bg || 'clar'});
+  if(ed.fullBlob && d.fullCheck) ed.fullInput = {blob:ed.fullBlob,check:d.fullCheck};
   $('#edStrict').checked = d.strict !== false;
   $('#edPrepareRefs').checked = !!d.prepare;
   $('#edDuo').checked = !!d.duo; $('#edDuoBox').hidden = !d.duo;
@@ -18517,11 +18591,14 @@ function studioSuggestion(title, entries){
 function drawStudioReview(){
   const E = ed, name = $('#edName').value.trim() || 'Personaj fără nume';
   const source = $('#edPhoto img');
-  const body = E.fullBlob || charById(E.id)?.photoFull;
+  const c = charById(E.id), savedBody = !E.fullTouched && !!c?.photoFull;
+  const body = E.fullBlob || savedBody;
+  const check = E.fullBlob && E.fullInput?.blob === E.fullBlob ? E.fullInput.check
+    : savedBody && c.bodyInputCheck?.k === c.photoFull ? c.bodyInputCheck : null;
   const language = $('#edCallLang').selectedOptions[0]?.textContent || 'Automat';
   $('#edReview').innerHTML = `<div class="studioPreviewCard">${source?.src ? `<img src="${esc(source.src)}" alt="">` : '<div class="studioEmptyPortrait">Fără portret</div>'}<h3>${esc(name)}</h3><p>${esc($('#edTag').value)}</p></div>
     <div class="sec"><h3>În chat</h3><p>${esc($('#edGreet').value || 'Prima replică nu este setată.')}</p><h3>În apel</h3><p>${esc(language)}</p></div>
-    <div class="sec"><h3>Repere</h3><p>${E.photoBlob || E.photoKey ? 'Portret ales' : 'Portret lipsă'} · ${body ? 'Corp întreg disponibil' : 'Corp întreg lipsă'} · ${$('#edOutfit').value.trim() ? 'Ținută fixă setată' : 'Ținută liberă'}</p></div>`;
+    <div class="sec"><h3>Repere</h3><p>${E.photoBlob || E.photoKey ? 'Portret ales' : 'Portret lipsă'} · ${$('#edOutfit').value.trim() ? 'Ținută fixă setată' : 'Ținută liberă'}</p><p>${body ? bodyInputLabel(check) : 'Reper de corp lipsă.'}</p></div>`;
 }
 function studioVoice(){
   const character = {...(charById(ed.id) || {}), callLang:$('#edCallLang').value, aspect:$('#edAspect').value, look:$('#edLook').value};
@@ -18631,7 +18708,7 @@ async function renderEdPhoto(){
   ownSync();
 }
 // 9.24: o poză de profil pusă altfel (urcată, portret din descriere, surpriză): poza întreagă și unghiurile nu mai sunt ale ei
-function crReset(){ if(!ed) return; ed.fullTouched = true; ed.fullBlob = null; ed.fullBox = null; ed.bodyFull = null; ed.angles = null; ed.readP = null; if(ed.cr){ ed.cr.chosen = -1; ed.cr.vars.forEach(v => v.keep = false); crRender(); } const av = $('#edAngleView'); if(av) av.innerHTML = ''; }
+function crReset(){ if(!ed) return; ed.fullTouched = true; ed.fullBlob = null; ed.fullBox = null; ed.bodyFull = null; ed.fullInput = null; ed.ownBody = ''; ed.angles = null; ed.readP = null; if(ed.cr){ ed.cr.chosen = -1; ed.cr.vars.forEach(v => v.keep = false); crRender(); } const av = $('#edAngleView'); if(av) av.innerHTML = ''; }
 function setEdStatus(t, cls = ''){ const s = $('#edStatus'); s.className = 'status ' + cls; s.innerHTML = t; }
 async function edPhotoBlob(){ return ed.photoBlob || (ed.photoKey ? await DB.get(ed.photoKey) : null); }
 async function onPhotoPicked(file){
@@ -19670,15 +19747,15 @@ function bind(){
     try{
       const body = await toJpeg(file,2048,.92);
       if(ed !== E) return;
-      await edUseAsBody(body,'separata');
-      storeStudioDraft();
+      await edSelectBody(body,'separata',E);
     }catch(error){ if(ed === E) setEdStatus('Nu pot folosi poza întreagă.', 'err'); }
   };
   $('#edVoiceSample').onclick = studioVoice;
   $('#edUseBody').onclick = async () => {
-    const E = ed, b = await edPhotoBlob();
+    const E = ed; if(!E) return;
+    const b = await edPhotoBlob().catch(() => null);
     if(ed !== E || !b){ toast('Alege întâi un portret care arată corpul întreg.'); return; }
-    await edUseAsBody(b,'aceeasi'); storeStudioDraft();
+    await edSelectBody(b,'aceeasi',E);
   };
   $('#edAnalyze').onclick = runDescribe;
   $('#edPhoto').onclick = () => $('#edFile').click();
