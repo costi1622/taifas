@@ -2225,7 +2225,7 @@ function idAnchorOf(c, seen){
   const v = sheetOf(c).filter(x => faceSheetActive(x) && !refOut(c, x.k) && ANCHOR_ANG.has(x.ang) && !(seen && seen.has(x.ang)));
   return v.sort((a, b) => a.d - b.d)[0] || null;
 }
-async function angleRefsFor(c, shot, room, n = 1, leg = false){
+async function angleRefsFor(c, shot, room, n = 1, leg = false, localOnly = false){
   if(S.refAng3 === 'off' || n <= 0) return [];
   const t = String(shot || '').split(' CAMERA GEOMETRY 16067:')[0].replace(/^CAMERA PRIORITY: .*? Scene: /s,''), all = sheetPick(c, shot, 99), rs = c.refSet && c.refSet.e ? c.refSet.e : [];
   const q = k => { const x = rs.find(y => y.key === k); const dp = x && x.dp != null ? x.dp : null; return dp == null ? .5 : Math.max(0, Math.min(1, (.45 - dp) / .25)); };
@@ -2233,7 +2233,8 @@ async function angleRefsFor(c, shot, room, n = 1, leg = false){
   const cand = [];
   for(const pk of all){ const txt = ANG_TXT[pk.ang] || ANG_TXT2[pk.ang]; if(!txt) continue; const strong = strongOf(pk); if(!strong && (!room || pk.sc < 1.6)) continue; cand.push({k:pk.k, box:pk.box, ang:pk.ang, strong, sc:(strong ? 10 : 0) + pk.sc + .6 * q(pk.k)}); }
   if(room){ for(const k of (c.refs || []).slice(0, 2)){ if(c.refsAuto || refOut(c, k)) continue; const x = rs.find(y => y.key === k), dp = x && x.dp != null ? x.dp : .4; if(dp <= .38) cand.push({k, box:(c.refBoxes || {})[k], ang:'user', strong:false, sc:1.2 + .6 * q(k)}); } }
-  if(room && rwFor('ancorat')){
+  const runware = localOnly || rwFor('ancorat');
+  if(room && runware){
     const approved=viApproved(c,shot);
     approved.forEach((r,i)=>{const j=cand.findIndex(x=>x.k===r.key);if(j>=0)cand.splice(j,1);cand.push({k:r.key,box:(c.refBoxes||{})[r.key],ang:'vi-'+r.role,strong:false,sc:100-i});});
   }
@@ -2245,7 +2246,11 @@ async function angleRefsFor(c, shot, room, n = 1, leg = false){
     const fam = pick.ang === 'side2' ? 'side' : pick.ang === 'laugh' ? 'smile' : pick.ang; if(seen.has(fam) || seenKeys.has(pick.k)) continue;
     if(out.length && !room) break;   // fără loc: doar reperul tare
     let box = pick.box;
-    if(box === undefined){ const b = await DB.get(pick.k).catch(() => null); if(!b) continue; box = (rwFor('ancorat') ? await viLocalBox(b) : null) || await faceBoxOf(b); if(pick.ang === 'user'){ c.refBoxes = c.refBoxes || {}; c.refBoxes[pick.k] = box; saveChars(); } }
+    if(box === undefined){
+      const b = await DB.get(pick.k).catch(() => null); if(!b) continue;
+      box = (runware ? await viLocalBox(b) : null) || (localOnly ? null : await faceBoxOf(b));
+      if(pick.ang === 'user' && !localOnly){ c.refBoxes = c.refBoxes || {}; c.refBoxes[pick.k] = box; saveChars(); }
+    }
     if(!box) continue;
     const img = await refCropUp(pick.k, box); if(!img || !img.size) continue;
     const approved=pick.ang.startsWith('vi-');
@@ -2253,7 +2258,7 @@ async function angleRefsFor(c, shot, room, n = 1, leg = false){
     out.push({img, ang:pick.ang, name:nm, txt, lbl:approved ? 'reper aprobat ('+VI_ROLES[pick.ang.slice(3)]+')' : pick.ang === 'user' ? 'poza ta în plus' : 'unghi din fișă (' + (SHEET_RO[pick.ang] || pick.ang) + ')', strong:pick.strong}); seen.add(fam); seenKeys.add(pick.k);
   }
   if(!leg && room && out.length < n && framingOf(shot).k !== 'close' && S.idAnchor !== 'off'){ const a = idAnchorOf(c, seen);   // 13.7 (4)
-    if(a && !seenKeys.has(a.k) && a.k !== c.photo && a.k !== c.photoFull){ let box = a.box; if(box === undefined){ const b = await DB.get(a.k).catch(() => null); box = b ? await faceBoxOf(b) : null; }
+    if(a && !seenKeys.has(a.k) && a.k !== c.photo && a.k !== c.photoFull){ let box = a.box; if(box === undefined){ const b = await DB.get(a.k).catch(() => null); box = b ? (localOnly ? await viLocalBox(b) : await faceBoxOf(b)) : null; }
       const img = await refCropUp(a.k, box); if(img) out.push({img, ang:a.ang, name:'a second identity reference', txt:ANCHOR_TXT, lbl:'ancora (' + (SHEET_RO[a.ang] || a.ang) + ')', strong:false, anchor:true}); } }
   return out;
 }
@@ -2534,7 +2539,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   // 9.83 (2): scena cere un unghi pe care portretul nu-l arată (profil, zâmbet larg) → și unghiul din fișa de identitate
   let angRef = null, angName = '', angTxt = '', angLbl = '', ang2 = null;   // 10.6 (B) + 11.0 (C2): după scor; fără corp în cadru, două
   if(!opt.faceOnly && !bodyRef && st === 'photo'){ const wantS = !!(opt.sref && sceneRefOn(c, opt)), room = clothedBody ? 2 + (clothedBody.full2 ? 1 : 0) + (wantS ? 1 : 0) < 4 : true;
-    try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){} }
+    try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg, !!opt.localBodyComparison); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){} }
   let ratioTxt = ''; if(clothedBody && !opt.chatIdentity){ try{ ratioTxt = bodyRatioText(await refBodySig(c)); }catch(e){} }   // 9.89 (a)
   const faceInstruction = clothedBody
     ? `Image 1 is a close-up of ${c.name}'s face: keep exactly this face and identity (${HEAD_KEEP}). Image 2 shows ${c.name}'s whole body (its head is blurred on purpose: take ONLY the body from it, never the face or the hair): reproduce exactly the same body, with the same build, weight, height impression and proportions of shoulders, chest, waist, hips, arms and legs; do NOT copy its clothing, pose, framing, background or light, which come only from this text.${clothedBody.full2 ? ` Image ${angRef ? 4 : 3} is the same person's whole body standing, front view (head blurred on purpose): the same body, for its exact proportions.` : ''}${ratioTxt ? ' ' + ratioTxt : ''}${angRef ? ` Image 3 is ${angTxt}` : ''}`
@@ -6701,26 +6706,65 @@ function bodyComparisonAvailable(m){
     && rw.params.outputFormat === 'JPG' && rw.params.outputQuality === 94 && rw.params.acceleration === 'none'
     && rw.referenceManifest?.length >= 2 && rw.prompt?.includes("whole body (its head is blurred on purpose: take ONLY the body from it"));
 }
+async function prepareChatBodyComparison(c,m,signal,localOnly = false){
+  if(!c?.photo || !bodyComparisonAvailable(m)) throw Error('Diagnosticul acestei fotografii nu permite reconstrucția reperelor.');
+  const rw = m.photoDiagnostic.runware, shot = m.reviewScene;
+  const [portrait,id] = await Promise.all([DB.get(c.photo),localOnly
+    ? (c.faceBox?.k === c.photo ? c.faceBox : null) : identityOf(c).catch(()=>null)]);
+  if(!portrait) throw Error('Portretul nu poate fi citit.');
+  const comparisonRef = m.photoDiagnostic.chatBodyRef ? await chatBodyReferenceForReview(m.photoDiagnostic) : {};
+  const opt = {chatIdentity:true,sceneWardrobe:true,bounded:true,prepareBodyComparison:true,localBodyComparison:localOnly,...comparisonRef};
+  const prepared = await creatorScene(c,shot,signal,null,opt,portrait,id,framingOf(shot));
+  if(!prepared?.two || prepared.refs.length < 2) throw Error('Nu s-au putut pregăti reperele originale.');
+  const {refs} = prepared;
+  const manifest = await rwReferenceManifest(refs);
+  if(manifest.length !== rw.referenceManifest.length) throw Error('Numărul reperelor pregătite diferă de diagnosticul original.');
+  const different = manifest.flatMap((r,i) => r.sha256 && r.sha256 === rw.referenceManifest[i].sha256 ? [] : [i+1]);
+  if(different.length) throw Error('Reperele pregătite nu coincid cu cererea din diagnostic. Imaginea sau imaginile afectate: ' + different.join(', ') + '.');
+  return {rw,refs,manifest,comparisonRef};
+}
+async function previewChatBodyComparison(c,m,image){
+  if(!image?.size || !/^image\//.test(image.type)) throw Error('Alege un fișier imagine cu reperul de corp.');
+  const {rw,manifest} = await prepareChatBodyComparison(c,m,undefined,true);
+  const original = manifest[1];
+  const whole = await wholeRef(image), masked = await headHide(whole);
+  if(masked === whole) throw Error('Capul din fotografia alternativă nu a putut fi estompat. Alege o poză cu persoana clar vizibilă.');
+  const alternate = await toJpegC(masked,768,.92);
+  const [candidate] = await rwReferenceManifest([alternate]);
+  if(!candidate.sha256 || candidate.sha256 === original.sha256) throw Error('Cele două repere corporale sunt identice sau nu pot fi verificate.');
+  return {rw,original,candidate,count:manifest.length};
+}
+function openChatBodyComparisonPreview(c,m){
+  const panel = openSheet(`<h4>Verificare locală A/B</h4><div class="pad">
+    <label for="bodyABPhoto">Fotografia alternativă de corp</label><input id="bodyABPhoto" type="file" accept="image/*">
+    <p data-body-ab-status aria-live="polite"></p><div data-body-ab-preview></div>
+    <button class="btn" type="button" data-close>Închide</button></div>`);
+  panel.querySelector('.sheet').classList.add('body-ab-sheet');
+  const input = panel.querySelector('#bodyABPhoto'), status = panel.querySelector('[data-body-ab-status]'), preview = panel.querySelector('[data-body-ab-preview]');
+  input.onchange = async () => {
+    const image = input.files[0]; if(!image) return;
+    status.textContent = 'Verific reperele originale…'; preview.replaceChildren(); input.disabled = true;
+    try{
+      const {rw,original,candidate,count} = await previewChatBodyComparison(c,m,image);
+      if(!panel.isConnected) return;
+      status.textContent = `${count}/${count} amprente originale verificate. În varianta B diferă doar reperul 2. ${rw.model} · seed ${rw.params.seed}.`;
+      preview.innerHTML = `<div class="body-ab">${[original,candidate].map((r,i)=>`<figure>${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumbnail||'') ? `<img src="${esc(r.thumbnail)}" alt="">` : ''}<figcaption>${i ? 'B · reper alternativ' : 'A · reper original'}</figcaption></figure>`).join('')}</div>`;
+    }catch(error){ if(panel.isConnected) status.textContent = String(error.message || error); }
+    finally{ input.value = ''; input.disabled = false; }
+  };
+}
 async function compareChatBodyReferences(c,m){
   if(!bodyComparisonAvailable(m) || !c.photo || !c.photoFull || c.photo === c.photoFull || chatBodyKey(c) !== c.photoFull) throw Error('Comparația necesită portretul și fotografia separată de corp întreg.');
   if(!rwFor('ancorat') || rwCapLeft() < 2 * rwPer()) throw Error('Runware nu este disponibil sau plafonul nu acoperă două imagini.');
-  const rw = m.photoDiagnostic.runware, shot = m.reviewScene, signal = new AbortController().signal;
-  const [portrait,id] = await Promise.all([DB.get(c.photo),identityOf(c).catch(()=>null)]);
-  if(!portrait) throw Error('Portretul nu poate fi citit.');
-  const comparisonRef = m.photoDiagnostic.chatBodyRef ? await chatBodyReferenceForReview(m.photoDiagnostic) : {};
-  const opt = {chatIdentity:true,sceneWardrobe:true,bounded:true,prepareBodyComparison:true,...comparisonRef};
-  const prepared = await creatorScene(c,shot,signal,null,opt,portrait,id,framingOf(shot));
-  if(!prepared?.two) throw Error('Nu s-au putut pregăti reperele originale.');
-  const {refs} = prepared;
+  const shot = m.reviewScene, signal = new AbortController().signal;
+  const {rw,refs,manifest,comparisonRef} = await prepareChatBodyComparison(c,m,signal);
   const alternate = await bodyRefFor(c,shot,{chatIdentity:true,sceneWardrobe:true,bounded:true,usePortraitBody:true});
   if(!alternate) throw Error('Portretul nu a putut fi pregătit ca reper corporal.');
   const replacement = await toJpegC(alternate.blob,768,.92);
   const changed = refs.slice();
   changed[1] = replacement;
-  const manifests = await Promise.all([rwReferenceManifest(refs),rwReferenceManifest(changed)]);
-  const [a,b] = manifests;
-  if(a.length !== rw.referenceManifest.length || a.some((r,i)=>!r.sha256 || r.sha256 !== rw.referenceManifest[i].sha256)) throw Error('Reperele pregătite nu coincid cu cererea din diagnostic. Comparația a fost oprită înainte de generare.');
-  if(!b[1].sha256 || b[1].sha256 === a[1].sha256) throw Error('Cele două repere corporale sunt identice sau nu pot fi verificate.');
+  const [b] = await rwReferenceManifest([replacement]);
+  if(!b.sha256 || b.sha256 === manifest[1].sha256) throw Error('Cele două repere corporale sunt identice sau nu pot fi verificate.');
   const seed = rw.params.seed;
   const baseline = await rwRun(rw.prompt,refs,rw.w,rw.h,signal,rw.model,1,seed);
   if(rwCapLeft() < rwPer()) throw Error('După prima imagine, plafonul Runware nu mai acoperă a doua generare.');
@@ -10970,7 +11014,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
   let inner, cls = me ? 'me' : 'ai';
   if(m.pendingImg){ const stg = live && live.ch === chat && live.stage || {t:'✨ Se pregătește', p:8, pv:0}, pcx = duoOn(cur) && m.who != null ? duoChar(cur, m.who) || cur : cur;   // 14.3
     inner = `<div class="picload">${pcx.photo ? `<img class="plbg" data-k="${esc(photoNow(pcx))}" alt="">` : ''}<div class="plgrain"></div><div class="plin"><span class="shut"><i></i></span><b>${esc(m.duoBoth ? duoNm(cur, 0) + ' și ' + duoNm(cur, 1) + ' îți fac' : pcx.name + ' îți face')} o poză</b><small>${esc(whereIn(chat.where) || 'se aranjează…')}</small><span class="plst">${esc(stg.t)}</span><span class="plbar"><i style="width:${stg.pv || 0}%"></i></span><span class="plpct">${Math.floor(stg.pv || 0)}%</span></div></div>`; cls += ' picm'; }
-  else if(m.err) inner = `<div style="min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box" class="bub err${m.errKind === 'flag' ? ' flag' : ''}">${m.errKind === 'flag' ? '🚫' : '⚠️'} ${esc(m.err)}${m.reviewImg ? `<div><small>Diagnostic local — fotografia nu este publicată.</small><img class="pic" style="max-width:100%;border-radius:8px" data-k="${esc(m.reviewImg)}" alt="Fotografie pentru verificare"><details style="min-width:0;max-width:100%;overflow:hidden;overflow-wrap:anywhere"><summary>Diagnostic complet</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(photoDetails62(m))}</p>${photoReferenceThumbs(m)}</details><button class="btn sm" data-review-reeval>Reevaluează fotografia</button> ${bodyComparisonAvailable(m) ? '<button class="btn sm" data-review-body-ab>Compară reperele de corp</button>' : ''} <button class="btn sm" data-review-accept>Acceptă manual</button> <button class="btn sm" data-review-delete>Șterge fotografia</button></div>` : ''}</div>`;
+  else if(m.err) inner = `<div style="min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box" class="bub err${m.errKind === 'flag' ? ' flag' : ''}">${m.errKind === 'flag' ? '🚫' : '⚠️'} ${esc(m.err)}${m.reviewImg ? `<div><small>Diagnostic local — fotografia nu este publicată.</small><img class="pic" style="max-width:100%;border-radius:8px" data-k="${esc(m.reviewImg)}" alt="Fotografie pentru verificare"><details style="min-width:0;max-width:100%;overflow:hidden;overflow-wrap:anywhere"><summary>Diagnostic complet</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(photoDetails62(m))}</p>${photoReferenceThumbs(m)}</details><button class="btn sm" data-review-reeval>Reevaluează fotografia</button> ${bodyComparisonAvailable(m) ? '<button class="btn sm" data-review-body-ab-preview>Verifică A/B local</button> <button class="btn sm" data-review-body-ab>Compară reperele de corp</button>' : ''} <button class="btn sm" data-review-accept>Acceptă manual</button> <button class="btn sm" data-review-delete>Șterge fotografia</button></div>` : ''}</div>`;
   else if(m.img && !me){
     cls += ' picm';
     const fresh = !devDone.has(m.img) && m.ts && Date.now() - m.ts < 3 * 60e3;   // poza abia sosită „se developează”
@@ -19747,6 +19791,10 @@ function bind(){
     if(e.target.closest('.hero')){ charProfile(cur.id); return; }
     const w = e.target.closest('.mw'); if(!w) return;
     const i = +w.dataset.i, m = chat.msgs[i];
+    if(e.target.closest('[data-review-body-ab-preview]')){
+      if(!busy && m?.reviewImg && bodyComparisonAvailable(m)) openChatBodyComparisonPreview(cur,m);
+      return;
+    }
     const compareButton = e.target.closest('[data-review-body-ab]');
     if(compareButton){
       if(busy || m?._comparingBody) return;
