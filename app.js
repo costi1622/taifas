@@ -2100,33 +2100,6 @@ async function fdPersist(blob,mode){
   return p;
 }
 
-// ── (A) îmbunătățirea din vizualizator ──
-// claritate fină (rază mică) + contrast local (rază mare), doar pe luminozitate; mai puțin în lumini și umbre
-async function srEnhance(blob){
-  const u = URL.createObjectURL(blob);
-  try{
-    const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight; if(!W || !H) return null;
-    const lay = r => { const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; const x = c2.getContext('2d', {willReadFrequently:true}); x.filter = `blur(${r}px)`; x.drawImage(im, 0, 0); return x.getImageData(0, 0, W, H).data; };
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 0, 0);
-    const A = g.getImageData(0, 0, W, H), d = A.data, k = Math.max(W, H) / 1536, B1 = lay(Math.max(.9, 1.3 * k)), B2 = lay(Math.max(6, Math.round(14 * k)));
-    for(let i = 0; i < d.length; i += 4){
-      const y = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8, y1 = (B1[i] * 77 + B1[i + 1] * 150 + B1[i + 2] * 29) >> 8, y2 = (B2[i] * 77 + B2[i + 1] * 150 + B2[i + 2] * 29) >> 8;
-      let det = y - y1; const ad = Math.abs(det); det *= Math.min(1, ad / 3);   // prag moale: diferențele foarte mici (zgomotul) aproape nu se întăresc
-      const mid = Math.max(0, 1 - Math.abs(y - 128) / 150);
-      const dy = det * .75 * (.45 + .55 * mid) + (y - y2) * .16 * mid;
-      d[i] += dy; d[i + 1] += dy; d[i + 2] += dy;   // Uint8ClampedArray: se oprește singur la 0–255
-    }
-    g.putImageData(A, 0, 0);
-    return await new Promise(r => cv.toBlob(r, 'image/jpeg', .93));
-  }catch(e){ return null; } finally { URL.revokeObjectURL(u); }
-}
-const SR_V = 'y';   // 10.6: cheia nouă (mărire + îmbunătățire); cele vechi („x”, doar mărite) se șterg o dată
-async function srMigrate(){
-  if(S.srMig === 2) return;
-  try{ for(const k of await DB.keys()) if(/^thx:/.test(String(k))) await DB.del(k).catch(() => {}); }catch(e){}
-  S.srMig = 2; saveSettings();
-}
-
 // ── (B) al treilea reper, în pozele din chat ──
 const ANG_TXT = {
   side:['seen in side profile', "the same person's face seen in side profile: use it for how the face looks from that angle."],
@@ -2369,11 +2342,13 @@ async function referenceImages0(job, legacy, args, opt){
   if(DB.restoreTask) throw Error('Așteaptă terminarea restaurării înainte de a completa reperele.');
   const current = await DB.get(job), previous = legacy ? await DB.get(legacy) : null;
   const saved = [current,previous].filter(record=>record?.images?.length);
-  if(saved.length) return {images:saved.flatMap(record=>record.images),fresh:false,jobs:saved.map(record=>record === current ? job : legacy)};
-  if(opt.recoverOnly && opt.local){
-    const local = await opt.local();
-    if(local) return {images:[local.image],fresh:false,source:local.source};
+  const local = opt.recoverOnly && opt.local ? await opt.local() : null;
+  if(saved.length){
+    const images = saved.flatMap(record=>record.images);
+    if(local) images.push(local.image);
+    return {images,fresh:false,jobs:saved.map(record=>record === current ? job : legacy)};
   }
+  if(local) return {images:[local.image],fresh:false,source:local.source};
   const old = current?.taskUUID ? current : previous?.taskUUID ? previous : current || previous;
   if(old?.taskUUID){
     const source = old === previous ? legacy : job;
@@ -2838,7 +2813,10 @@ function refreshExistingReference(force, options, reference, version){
 }
 function manualFaceReferencePrompt(angle){
   const view = angle === 'l34' || angle === 'r34' ? 'Keep both eyes visible in the requested three-quarter view.' : angle === 'side' || angle === 'side2' ? 'Show a true 90-degree profile in the requested direction, with only the near eye visible.' : '';
-  return ' ' + (view ? view + ' ' : '') + 'Match the primary portrait for eyewear. Keep the same frames if present, and keep the face free of glasses if absent. Preserve the reference hairline, skin texture and visible identifying marks.';
+  return ' ' + (view ? view + ' ' : '') + 'Preserve the reference hairline, skin texture and visible identifying marks.';
+}
+function referenceEyeArea(image){
+  return ` Copy the eyes and the area around them exactly as shown in ${image}. Keep the area clear wherever it is clear in ${image}.`;
 }
 async function sheetGen(c, force, onStep, o = {}){
   const report = o.report;
@@ -2917,14 +2895,14 @@ async function sheetGen(c, force, onStep, o = {}){
       const mx = manual ? mxN : sheetMaxOf(c,ang);
       if(recover) status('Mai încerc unghiul ' + (SHEET_RO[ang] || ang) + '…');
       else if(onStep) onStep(ang,doneN);
-      const p = `Edit this exact photo: the same person, photographed from ${vw}. Head and shoulders, ${SHEET_LIT[ang] ? 'softly blurred background' : 'plain softly blurred background, even soft light'}. Keep the exact same face and identity, hairstyle, skin and age, and the same clothes.${bodyHint(c)}${manual ? manualFaceReferencePrompt(ang) : ''} ${photoHairInstruction('')}${STIL_TAG.photo}`;
-      const p2 = cr ? p + (manual ? ' Image 1 is the primary portrait. Use the close-up in image 2 only for facial detail, with eyewear determined by image 1.' : ' Image 2 is a close-up of the same person: use it for the exact face (face shape, eyes, eyebrows, nose, lips, skin, glasses); everything else from image 1.') : p;
+      const p = `Edit this exact photo: the same person, photographed from ${vw}. Head and shoulders, ${SHEET_LIT[ang] ? 'softly blurred background' : 'plain softly blurred background, even soft light'}. Keep the exact same face and identity, hairstyle, skin and age, and the same clothes.${bodyHint(c)}${manual ? manualFaceReferencePrompt(ang) : ''}${referenceEyeArea('image 1')} ${photoHairInstruction('')}${STIL_TAG.photo}`;
+      const p2 = cr ? p + ' Image 1 is the primary portrait. Image 2 supplies facial detail only. Image 1 determines the area around the eyes.' : p;
       const cands = [], h0 = have.find(y => y.ang === ang), needTwo = !(h0 && h0.k && !force);
       const previousPass = recover ? retry.get(ang) : null;
       let stop = false, gotAny = !!previousPass?.gotAny, bestAny = previousPass?.bestAny || null, rf = 0, generationError = '';
       let wrongAngle = false, comparableAngle = false, multipleFaces = false;
       const RF = o.redo || fill ? 1 : 2;
-      const idImg = cr || base;
+      const idImg = portraitHead || base;
       const refresh = refreshExistingReference(force, o, h0, bodyVer(c)) && h0.d != null && h0.d < mx && c.sheet?.rv === profdV();
       const TR = o.coverage ? 1 : fill ? (recover ? 2 : 1) : o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : SHEET_TRIES;
       const comparable = c.sheet?.rv === profdV() && (h0?.bv || 0) === bodyVer(c);
@@ -2956,7 +2934,7 @@ async function sheetGen(c, force, onStep, o = {}){
         // 11.9: niciunul destul de asemănător → a doua trecere: același cadru (unghi, păr, haine, lumină), doar fața refăcută după portret
         while(!localImport && !journaled && !refresh && !stop && (!fill || recover) && (!(o.redo || fill) || t < TR && capacity() > 0) && rf < RF && bestAny && sheetRefineOn() && !cands.some(x => x.d != null && x.strict)){
           rf++;
-          const pr = `Edit image 1: keep the pose, head angle, expression, framing, hair, clothes, light and background of image 1 exactly as they are. Change only the face so it is exactly the face of the person in image 2: the same face shape, eyes, eyebrows, nose, lips, jawline, skin and age${!manual && /glasses/i.test(c.physEn || '') ? ', the same glasses' : ''}.${manual ? ' Image 2 comes from the primary portrait. Match its eyewear exactly, including the absence of glasses.' : ''} Photorealistic, natural, seamless. ${photoHairInstruction('')}${STIL_TAG.photo}`;
+          const pr = `Edit image 1: keep the pose, head angle, expression, framing, hair, clothes, light and background of image 1 exactly as they are. Change only the face so it is exactly the face of the person in image 2: the same face shape, eyes, eyebrows, nose, lips, jawline, skin and age.${referenceEyeArea('image 2')} Photorealistic, natural, seamless. ${photoHairInstruction('')}${STIL_TAG.photo}`;
           let rbs = []; try{ rbs = await genMany(pr, bestAny.b, idImg, {model:mdl, size:'768x1024', force:{two:true}, px1:1024, px2:768, p1:pr, quiet:true, why:'profil', signal:o.signal,...provider}, o.redo || fill ? 1 : 2); }catch(e){ if(o.redo || fill) stop = true; break; }
           if(o.redo || fill) t += Math.max(1, rbs.length);
           for(const b of rbs) await take(b,true);
@@ -3291,9 +3269,7 @@ async function closeGen(c, force){
       c.closeTry = attempt;
       try{ await saveChars(); }
       catch(e){ if(c.closeTry === attempt) c.closeTry = before; throw e; }
-      let id = null; try{ id = await identityOf(c); }catch(e){}
-      const gl = id && !id.none && id.glasses ? ` The same glasses (${idCut(id.glasses, 80)}), the same frames.` : '';
-      const p = `Edit this exact photo: the same person in a close-up portrait, head and shoulders filling the frame, straight front view, eyes towards the camera, relaxed natural expression with the mouth closed, even soft daylight on the face, plain softly blurred background. Keep exactly the same face and identity, the same skin with its texture, freckles and marks, the same age, the same hair (the same color, length, curls, volume and parting, all of it visible) and the same clothes.${gl}${bodyHint(c)} Sharp focus on the face, natural skin texture, no retouching. ${STIL_TAG.photo}`;
+      const p = `Edit this exact photo: the same person in a close-up portrait, head and shoulders filling the frame, straight front view, eyes towards the camera, relaxed natural expression with the mouth closed, even soft daylight on the face, plain softly blurred background. Keep exactly the same face and identity, the same skin with its texture, freckles and marks, the same age, the same hair (the same color, length, curls, volume and parting, all of it visible) and the same clothes.${referenceEyeArea('image 1')}${bodyHint(c)} Sharp focus on the face, natural skin texture, no retouching. ${STIL_TAG.photo}`;
       for(let t = 0, stop = false; t < tries && !stop; ){   // 11.1 (V1): câte două pe cerere
         let bs; try{ bs = await genMany(p, base, null, {model:mdl, size:'768x1024', force:{two:false, px:1024}, p1:p, quiet:true, why:'profil'}, Math.min(2, tries - t)); }catch(e){ if(stopPhotoRetry(e)) throw e; break; }
         t += Math.max(1, bs.length);
@@ -3502,8 +3478,9 @@ async function bsheetGen(c, force, onStep, o = {}){
       if(c.photoFull !== k0 || c.photo !== portrait || bodyVer(c) !== bv) return;
       const vw = BSHEET_VIEWS[pose];
       if(onStep) onStep(pose, doneN);
-      const p = `Edit this exact photo: the same person photographed ${vw}. Keep exactly the same person: the same face, the same body (build, weight and proportions), ${BSHEET_CLOTH[pose] ? 'the same hairstyle; ' + BSHEET_CLOTH[pose] : 'the same clothes and hairstyle'}. Plain neutral background, even soft light. ${STIL_TAG.photo}`;
-      const p2 = cr ? p + ' Image 2 is a close-up of the same person: use it only for the exact face, hair and glasses; the body, clothes and everything else from image 1.' : p;   // 10.9
+      const scene = `Edit this exact photo: the same person photographed ${vw}. Keep exactly the same person: the same face, the same body (build, weight and proportions), ${BSHEET_CLOTH[pose] ? 'the same hairstyle; ' + BSHEET_CLOTH[pose] : 'the same clothes and hairstyle'}. Plain neutral background, even soft light. ${STIL_TAG.photo}`;
+      const p = scene + referenceEyeArea('image 1');
+      const p2 = cr ? scene + ' Take the face and hair from portrait image 2, and the body proportions and clothes from image 1.' + referenceEyeArea('portrait image 2') : p;
       const noFace = pose === 'side' || pose === 'back', noBody = BSHEET_NOBODY.has(pose), tol = BSHEET_TOL[pose] || BODY_SHEET_OK;   // 11.0
       const previous = have.find(x => x.pose === pose);
       const comparable = (previous?.bv || 0) === bodyVer(c);
@@ -3981,32 +3958,6 @@ async function srUpscale(blob, alive = () => true, onProg){
     }
   } finally { src.dispose(); }
   return await new Promise(r => out.toBlob(r, 'image/jpeg', .92));
-}
-const srKey = k => thKey(SR_V, k);
-let srBusy = null;
-// 10.6 (A): mărire 2× (doar la pozele mici) + îmbunătățire; o dată pe poză, apoi se ia din memorie
-async function srGet(k, alive = () => true, onProg){
-  const hit = await DB.get(srKey(k)).catch(() => null); if(hit) return hit;
-  if(S.sr === 'off') return null;
-  for(let i = 0; i < 150 && srBusy && alive(); i++) await sleep(200);   // altă poză încă se mărește: o așteaptă (înainte renunța)
-  while(alive() && (sheetBusy || etalonJob || busy)){ if(onProg) onProg(0, 'wait'); await sleep(1000); }   // 10.8: întâi pozele în lucru
-  if(tfStalled) return null;
-  if(srBusy || !alive()) return null;
-  const b = await DB.get(k).catch(() => null); if(!b) return null;
-  srBusy = k;
-  try{
-    const mid = await DB.get(thKey('z', k)).catch(() => null);   // 10.7: mărirea făcută deja (finisarea fusese întreruptă)
-    let x = mid || null, big = false;
-    if(!x){ try{ x = await srUpscale(b, alive, onProg); }catch(e){ console.warn('mărirea 2× n-a mers', e); }
-      if(!x){ if(!alive()) return null; big = true; }   // null: ori ai ieșit în timpul măririi (se reia), ori poza e deja mare
-      else await DB.set(thKey('z', k), x).catch(() => {}); }
-    // 10.7: de aici nu se mai renunță când ieși din poză (înainte: ieșeai la „100%”, în timpul finisării, și totul se arunca)
-    if(onProg) onProg(1, 'fin');
-    const e = await srEnhance(big ? b : x);
-    const out = e || (big ? null : x); if(!out) return null;
-    await DB.set(srKey(k), out).catch(() => {}); DB.del(thKey('z', k)).catch(() => {});
-    return out;
-  } finally { srBusy = null; }
 }
 /* ═════════ 9.88 ═════════
    (1) REZOLUȚIA: poza finală din chat la ~1,8 MP (1152×1536 în loc de 768×1024): la zoom nu se mai văd pixelii; repararea corpului
@@ -13200,7 +13151,7 @@ function picName(k, b){
   return `Taifas-${who}-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.${ext}`;
 }
 async function saveImage(k){
-  const b = (await DB.get(srKey(k)).catch(() => null)) || await DB.get(k); if(!b){ toast('Poza nu mai există.'); return; }   // 9.87: varianta mărită, dacă există
+  const b = await DB.get(k); if(!b){ toast('Poza nu mai există.'); return; }
   download(b, picName(k, b));
   toast('Poza se salvează în Descărcări.');
 }
@@ -13208,7 +13159,7 @@ function canShareFiles(){
   try{ return !!(navigator.canShare && navigator.canShare({files:[new File([new Blob(['x'], {type:'image/png'})], 'x.png', {type:'image/png'})]})); }catch(e){ return false; }
 }
 async function shareImage(k){
-  const b = (await DB.get(srKey(k)).catch(() => null)) || await DB.get(k); if(!b) return;
+  const b = await DB.get(k); if(!b) return;
   const f = new File([b], picName(k, b), {type:b.type || 'image/jpeg'});
   try{ await navigator.share({files:[f]}); }catch(e){ if(e.name !== 'AbortError') saveImage(k); }
 }
@@ -17743,7 +17694,7 @@ async function viewImg(k, list, meta, vopt = {}){
   let idx = list.indexOf(k);
   const v = document.createElement('div'); v.className = 'viewer';
   v.innerHTML = `<div class="vbg"></div><img class="vimg" alt="" draggable="false">
-    <div class="vtop"><span class="vcount"></span><span class="vsr" hidden></span><button class="ib vplay" aria-label="Prezentare" hidden>▶</button><button class="ib x" aria-label="Închide">✕</button></div><div class="vcap"></div>
+    <div class="vtop"><span class="vcount"></span><button class="ib vplay" aria-label="Prezentare" hidden>▶</button><button class="ib x" aria-label="Închide">✕</button></div><div class="vcap"></div>
     <button class="ib vnav l" aria-label="Înapoi">‹</button><button class="ib vnav r" aria-label="Înainte">›</button>
     <div class="vbar"><button class="btn" id="vwFace" hidden>👤 Față</button><button class="btn" id="vwSave">⬇ Salvează</button>${canShareFiles() ? '<button class="btn" id="vwShare">↗️ Trimite</button>' : ''}<button class="btn" id="vwRef" hidden>📌 Reper</button><button class="btn" id="vwRe" hidden>🎲 Alta</button></div>`;
   document.body.appendChild(v);
@@ -17763,17 +17714,6 @@ async function viewImg(k, list, meta, vopt = {}){
     await img.decode?.().catch(() => {});
     // centrăm: originea transformării e colțul stânga-sus al imaginii afișate
     requestAnimationFrame(() => { img.style.transition = 'transform .25s ease, opacity .2s'; img.style.opacity = '1'; tx = 0; apply(true); });
-    // 9.87 (3): mărirea 2× pe telefon (o dată pe poză; apoi se ia din memorie)
-    if(!raw && S.sr !== 'off'){ const my = idx, key = list[idx], badge = v.querySelector('.vsr'); badge.hidden = false; badge.classList.remove('done'); badge.textContent = '✨ Îmbunătățesc…';
-      badge.onpointerdown = badge.onpointerup = badge.onpointerleave = badge.onpointercancel = null;
-      srGet(key, () => document.body.contains(v) && idx === my, (p, st) => { if(idx === my) badge.textContent = st === 'fin' ? '✨ Finisez…' : st === 'wait' ? '✨ Aștept să se termine pozele în lucru…' : `✨ Îmbunătățesc… ${Math.round(p * 100)}%`; }).then(x => {
-        if(idx !== my || !document.body.contains(v)) return; if(!x){ badge.hidden = true; return; }
-        const su = URL.createObjectURL(x), pre = new Image(), lbl = '✨ Îmbunătățită · ține apăsat: originalul';
-        pre.onload = () => { if(idx !== my){ URL.revokeObjectURL(su); return; } img.src = su; badge.classList.add('done'); badge.textContent = lbl;   // 10.6 (A): rămâne afișată; ții apăsat → originalul
-          badge.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if(idx === my){ img.src = u; badge.textContent = '👁 Originalul'; } };
-          badge.onpointerup = badge.onpointerleave = badge.onpointercancel = e => { e.stopPropagation(); if(idx === my && img.src !== su){ img.src = su; badge.textContent = lbl; } }; };
-        pre.src = su; }).catch(() => { if(idx === my) badge.hidden = true; }); }
-    else v.querySelector('.vsr').hidden = true;
     v.querySelector('.vcount').textContent = list.length > 1 ? `${idx + 1} / ${list.length}` : '';
     const mt = meta[list[idx]];
     // 7.4: doar data și ora; scena (textul pentru generator) rămâne în apăsare lungă → „Ce scenă a ales”
@@ -18633,16 +18573,9 @@ async function photoCheck(pb, full){
   st.faces = fs.length; const d0 = await imgDims(pb).catch(() => null); if(d0){ st.W = d0.W; st.H = d0.H; }
   if(!fs.length) return {st, out:pb};
   const f = fs.sort((a, b) => b.a - a.a)[0], box = {x:f.box.x / f.W, y:f.box.y / f.H, w:f.box.w / f.W, h:f.box.h / f.H}; st.fw = Math.round(f.box.w);
-  let out = pb, fw = f.box.w, W = f.W, H = f.H;
+  let out = pb;
   if(full && box.h < .2){   // fața mică într-o poză cu tot corpul: portretul se decupează din ea
-    try{ const cr = await cropNative(pb, box); const fs2 = await faceDescs(cr); if(fs2.length){ const g = fs2.sort((a, b) => b.a - a.a)[0]; out = cr; st.crop = true; fw = g.box.w; W = g.W; H = g.H; } }catch(e){}
-  }
-  if(S.sr !== 'off' && !tfStalled && Math.max(W, H) <= 1400 && (Math.min(W, H) < 900 || fw < 200)){
-    try{
-      const x = await srUpscale(out); if(x){ const e = await srEnhance(x).catch(() => null), y = e || x;
-        const fs3 = await faceDescs(y), g = fs3.length ? fs3.sort((a, b) => b.a - a.a)[0] : null;
-        if(g && fdist(g.d, f.d) < .3){ out = y; st.enh = true; st.fw2 = Math.round(g.box.w); } }
-    }catch(e){}
+    try{ const cr = await cropNative(pb, box); const fs2 = await faceDescs(cr); if(fs2.length){ out = cr; st.crop = true; } }catch(e){}
   }
   return {st, out};
 }
@@ -18661,7 +18594,6 @@ function photoChkLine(st){
   if(!st.faces) return '⚠️ nu găsesc clar o față: pentru fidelitate, urcă o poză cu fața bine vizibilă, din față';
   const a = [st.faces > 1 ? `⚠️ ${st.faces} fețe: folosesc fața cea mai mare; pentru fidelitate maximă, o poză cu o singură persoană` : '✅ o singură persoană'];
   if(st.crop) a.push('✂️ portretul e decupat din poza ta (pixeli reali), iar poza ta rămâne modelul de corp');
-  if(st.enh) a.push(`✨ mărită 2× și clarificată (fața: ${st.fw} → ${st.fw2 || st.fw * 2} px)`);
   else if(st.fw && st.fw < 160) a.push(`⚠️ fața e mică (${st.fw} px): o poză mai de aproape ar ține identitatea mai bine`);
   else if(st.fw) a.push(`✅ fața clară (${st.fw} px)`);
   return a.join(' · ');
@@ -20262,7 +20194,6 @@ async function init(){
   navigator.storage?.persist?.().catch(() => {});
   setTimeout(runDueSched, 1500);
   setInterval(runDueSched, 30e3);
-  whenIdle(srMigrate, 8000);   // 10.6 (A): pozele mărite în versiunile vechi (fără îmbunătățire) se șterg o dată
   setTimeout(jrnSweep, 6000); setInterval(jrnSweep, 30 * 60e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden){ setTimeout(runDueSched, 800); setTimeout(jrnSweep, 4000); } });
   if('serviceWorker' in navigator && location.protocol === 'https:'){
