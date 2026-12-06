@@ -2343,14 +2343,14 @@ async function referenceImages0(job, legacy, args, opt){
   const current = await DB.get(job), previous = legacy ? await DB.get(legacy) : null;
   const saved = [current,previous].filter(record=>record?.images?.length);
   const local = opt.recoverOnly && opt.local ? await opt.local() : null;
-  if(saved.length){
+  if(saved.length && !opt.replace){
     const images = saved.flatMap(record=>record.images);
     if(local) images.push(local.image);
     return {images,fresh:false,jobs:saved.map(record=>record === current ? job : legacy)};
   }
   if(local) return {images:[local.image],fresh:false,source:local.source};
-  const old = current?.taskUUID ? current : previous?.taskUUID ? previous : current || previous;
-  if(old?.taskUUID){
+  const old = [current,previous].find(record=>record?.taskUUID && !record.images?.length) || current || previous;
+  if(old?.taskUUID && !old.images?.length){
     const source = old === previous ? legacy : job;
     if(!rwReady()) throw rwPending(old,'Verifică setările Runware pentru a recupera cererea existentă.');
     if(old.direct !== rwDirect()) throw rwPending(old,'Recuperarea folosește aceeași conexiune Runware ca la generare.');
@@ -2413,7 +2413,7 @@ const sheetStale = c => sheetOf(c).filter(x => (x.bv || 0) !== bodyVer(c)).map(x
 const bsheetStale = c => bsheetOf(c).filter(x => (x.bv || 0) !== bodyVer(c)).map(x => x.pose);
 const closeStale = c => !!(c && c.closeRef && c.closeRef.k === c.photo && c.closeRef.img && (c.closeRef.bv || 0) !== bodyVer(c));
 function bodyRevBump(c, txt, change){ c.bodyRev = {v:bodyVer(c) + 1, txt:txt || '', change:change || '', at:Date.now()}; }
-async function bsheetReject(c, pose, onStep){ return await bsheetGen(c, false, onStep, {only:[pose],redo:true,coverage:true,retry:true,signal:new AbortController().signal}).catch(() => false); }
+async function bsheetReject(c, pose, onStep){ return await bsheetGen(c, false, onStep, {only:[pose],redo:true,replace:true,coverage:true,retry:true,signal:new AbortController().signal}).catch(error => { redoInfo = {pose,reason:error.message}; return false; }); }
 function etalonStats(run){
   const ok = run.rows.filter(x => x.s != null), avg = f => { const a = ok.map(f).filter(v => v != null); return a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : null; };
   run.score = avg(x => x.s); run.face = avg(x => x.fd != null ? idPct(x.fd) : null); run.body = avg(x => x.bd != null ? bodyPct(x.bd) : null); run.look = avg(x => lookPct(x.lk));
@@ -3518,10 +3518,13 @@ async function bsheetGen(c, force, onStep, o = {}){
           const faceOk = fd == null ? noFace : fd < .55, bodyOk = noBody || (bd != null && bd <= tol);
           if(faceOk && !noBody && (!weak || (bd ?? 9) < (weak.bd ?? 9))) weak = {pose, b, bd:bd == null ? null : Math.round(bd * 1000) / 1000, sig, sc:9, weak:true};   // 11.2: ultima rezervă
           if(faceOk && !noBody && bd != null && bd <= BODY_SHEET_LOOSE && (!loose || bd < loose.bd)) loose = {pose, b, bd:Math.round(bd * 1000) / 1000, sig, sc:bd};   // 10.9: rezerva, dacă poziția lipsește cu totul
-          if(!faceOk || !bodyOk) continue;
+          if(!faceOk || !bodyOk){
+            if(o.redo) reason = !faceOk ? (fd == null ? 'Fața candidatului nu a putut fi măsurată.' : 'Fața candidatului diferă prea mult de referință.') : bd == null ? 'Silueta candidatului nu a putut fi comparată.' : 'Silueta candidatului depășește toleranța pentru poziție.';
+            continue;
+          }
           const sc = (bd ?? .06) + (fd ?? .4) * .2;
           const candidate = {pose, b, bd:bd == null ? null : Math.round(bd * 1000) / 1000, sig, sc};
-          if(o.redo && !redoReferenceAccept(candidate,previous,comparable,'bd')) continue;
+          if(o.redo && !o.replace && !redoReferenceAccept(candidate,previous,comparable,'bd')){ reason = 'Reperul salvat are scorul de siluetă mai bun.'; continue; }
           if(!keep || sc < keep.sc) keep = candidate;
           if(o.redo || noBody || (bd != null && bd <= tol * .6)) stop = true;   // destul de aproape: nu mai plătește alte încercări
         }
