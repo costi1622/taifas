@@ -4177,7 +4177,7 @@ function kitState(c){
     if(sheetOn(c)){ const cr = c.closeRef && c.closeRef.k === c.photo ? c.closeRef : null;   // 10.5 (R2)
       add('aproape', '🔍 Portretul de aproape', (!!cr && (!!cr.img || !!cr.skip || !!cr.fail)) || !!(c.closeTry && c.closeTry.k === c.photo && Date.now() - c.closeTry.at < 7 * 864e5), cr ? (cr.img ? (cr.off ? 'oprit de tine' : 'fața ' + idPct(cr.d) + '% · reperul de față la poze') : cr.skip ? 'nu e nevoie (fața e mare în portret)' : cr.fail ? 'n-a ieșit destul de fidel: rămâne decupajul din portret' : '') : 'se face după fișă', sv > 0, !!cr && !!cr.fail && !cr.img); }
     { const o = checkedRefs ? checkedRefs.e.filter(x => x.out).length : 0;   // 10.5 (R3)
-      add('consens', '🤝 Reperele se potrivesc între ele', true, rs ? (o ? o + (o === 1 ? ' a ieșit din grup și nu e folosit' : ' au ieșit din grup și nu sunt folosite') : 'toate în grup') : 'se compară în telefon', false, o > 0); }
+      add('consens', '🤝 Reperele se potrivesc între ele', true, checkedRefs ? (o ? o + (o === 1 ? ' a ieșit din grup și nu e folosit' : ' au ieșit din grup și nu sunt folosite') : 'toate în grup') : 'se compară în telefon', false, o > 0); }
     if(c.bodyRev && sheetOn(c)){ const st = sheetStale(c).length + bsheetStale(c).length + (closeStale(c) ? 1 : 0);   // 11.2 (4)
       add('corpNou', '🔄 Reperele, după corpul nou', !st, st ? st + (st === 1 ? ' reper de refăcut' : ' repere de refăcut') + ' (până atunci rămân cele vechi)' : 'toate făcute pentru corpul de acum'); }
     { const fbm = fb && c.faceBox.multi; add('pasaport2', '🪪 Trăsăturile verificate pe toate pozele', !!fbm && c.faceBox.multi === passKey(c), fbm ? (c.faceBox.multi === passKey(c) ? 'din ' + (c.faceBox.multiN || 2) + ' poze' : 'se recitesc (pozele s-au schimbat)') : 'după fișă', sv > 0); }   // 9.99 (4)
@@ -13534,6 +13534,14 @@ async function charProfile(id, push = true){
   afterShow(() => { body.querySelectorAll('img[data-lk]').forEach(i => { i.dataset.k = i.dataset.lk; i.removeAttribute('data-lk'); }); hydrate(body); });
   show('vProf', push);
   $('#pfScroll').scrollTop = 0;
+  pfTabsInit();
+  $('#pfChat').onclick = () => { if(fromChat) history.back(); else openChat(id); };
+  $('#pfCall').onclick = async () => {
+    await openChat(id, !fromChat);
+    if(cur?.id === id && !$('#vChat').hidden) callChoice();
+  };
+  $('#pfAlbum').onclick = () => showCharacterAlbum(c, media);
+  if(featured) $('#pfLatest').onclick = () => showCharacterAlbum(c, media, featured);
   body.onclick = e => {
     const tile = e.target.closest('[data-pf-media]');
     if(tile){ showCharacterAlbum(c,media,media[Number(tile.dataset.pfMedia)]); return; }
@@ -13581,7 +13589,6 @@ async function charProfile(id, push = true){
   };
   drawPrefs();
   drawLife(c); drawAgenda(c); drawMem(c); drawPicsFor(c); drawAv(c); drawStk(c);   // 14.4
-  pfTabsInit();
   drawProfileReferenceStatus(c);
   $('#pfStudioEdit').onclick = () => openEditor(id);
   $('#pfReferencePortrait').onclick = () => c.photo ? viewImg(c.photo,[c.photo]) : openEditor(id);
@@ -13605,13 +13612,6 @@ async function charProfile(id, push = true){
   $('#pfVPlay').onclick = () => voiceSample(c, $('#pfVPlay'));
   $('#pfVPick').onclick = () => pickVoice(c, () => { $('#pfVName').textContent = voiceLabel(c); });
   $('#pfEditTop').onclick = () => openEditor(id);
-  $('#pfCall').onclick = async () => {
-    await openChat(id, !fromChat);
-    if(cur?.id === id && !$('#vChat').hidden) callChoice();
-  };
-  $('#pfAlbum').onclick = () => showCharacterAlbum(c, media);
-  if(featured) $('#pfLatest').onclick = () => showCharacterAlbum(c, media, featured);
-  $('#pfChat').onclick = () => { if(fromChat) history.back(); else openChat(id); };
 }
 
 // target = mesajul-poză de refăcut; mode: 'same' (aceeași scenă, altă variantă) sau 'new' (altă scenă)
