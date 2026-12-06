@@ -6636,7 +6636,7 @@ async function rwReferenceManifest(refs){
     return {index:i + 1, ...await details};
   }));
 }
-async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedSeed, referenceJob){
+async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedSeed, referenceJob, claimReference = false){
   const f3 = mdl === RW_F3;
   const task = f3 ? {taskType:'imageInference', taskUUID:crypto.randomUUID(), model:RW_F3, positivePrompt:String(prompt).slice(0, 30000),
       width:w, height:h, numberResults:1, outputType:'base64Data', outputFormat:'JPG', includeCost:true, settings:{grounding:false}}
@@ -6649,7 +6649,9 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedS
   const direct = rwDirect(), url = direct ? RW_URL : wkUrl() + '/proxy/runware/v1';
   if(referenceJob){
     if(DB.restoreTask) throw Error('Așteaptă terminarea restaurării înainte de a porni generarea.');
-    await DB.set(referenceJob,{taskUUID:task.taskUUID,numberResults:task.numberResults,direct,at:Date.now()});
+    const record = {taskUUID:task.taskUUID,numberResults:task.numberResults,direct,at:Date.now()};
+    if(claimReference) await DB._req('readwrite', store => store.add(record,referenceJob));
+    else await DB.set(referenceJob,record);
   }
   const t0 = performance.now();
   const tac = new AbortController(), tT = setTimeout(() => tac.abort(), RW_TO.ms), onAb = () => tac.abort();   // 10.8: limită de timp
@@ -6725,32 +6727,101 @@ async function prepareChatBodyComparison(c,m,signal,localOnly = false){
 }
 async function previewChatBodyComparison(c,m,image){
   if(!image?.size || !/^image\//.test(image.type)) throw Error('Alege un fișier imagine cu reperul de corp.');
-  const {rw,manifest} = await prepareChatBodyComparison(c,m,undefined,true);
+  const {rw,refs,manifest} = await prepareChatBodyComparison(c,m,undefined,true);
   const original = manifest[1];
   const whole = await wholeRef(image), masked = await headHide(whole);
   if(masked === whole) throw Error('Capul din fotografia alternativă nu a putut fi estompat. Alege o poză cu persoana clar vizibilă.');
   const alternate = await toJpegC(masked,768,.92);
   const [candidate] = await rwReferenceManifest([alternate]);
   if(!candidate.sha256 || candidate.sha256 === original.sha256) throw Error('Cele două repere corporale sunt identice sau nu pot fi verificate.');
-  return {rw,original,candidate,count:manifest.length};
+  return {rw,original,candidate,count:manifest.length,refs:refs.map((ref,i)=>i === 1 ? alternate : ref)};
+}
+function chatBodyComparisonJob(m){
+  const id = m?.photoDiagnostic?.runware?.taskUUID;
+  return m?.reviewImg && bodyComparisonAvailable(m) && typeof id === 'string' && id ? 'body-ab:' + id : '';
+}
+async function runChatBodyComparisonVariant(m,prepared){
+  const job = chatBodyComparisonJob(m);
+  if(!job) throw Error('Fotografia A sau identificatorul cererii originale lipsește.');
+  const baseline = await DB.get(m.reviewImg);
+  if(!baseline) throw Error('Fotografia A nu mai este disponibilă în aplicație.');
+  const previous = await DB.get(job);
+  const signal = new AbortController().signal;
+  if(previous?.images?.length) return [baseline,previous.images[0]];
+  if(previous?.taskUUID){
+    const result = await referenceImages(job,[null,null,null,{signal}],{recoverOnly:true});
+    if(result.images.length) return [baseline,result.images[0]];
+    throw Error(result.reason || 'Varianta B este încă indisponibilă. Poți verifica rezultatul aceleiași cereri.');
+  }
+  if(previous?.done) throw Error(previous.reason || 'Generarea B a fost încercată deja.');
+  if(prepared?.rw !== m.photoDiagnostic.runware) throw Error('Verifică din nou reperele pentru această fotografie.');
+  if(!rwFor('ancorat') || rwCapLeft() < rwPer()) throw Error('Runware nu este disponibil sau plafonul nu acoperă o imagine.');
+  const {rw,refs} = prepared;
+  try{
+    const generate = () => rwRun(rw.prompt,refs,rw.w,rw.h,signal,rw.model,1,rw.params.seed,job,true);
+    const candidate = await (globalThis.navigator?.locks ? navigator.locks.request(job,generate) : generate());
+    return [baseline,candidate];
+  }catch(error){
+    if(error.name === 'ConstraintError') throw Error('Varianta B a fost deja solicitată. Verifică rezultatul cererii existente.');
+    throw error;
+  }
 }
 function openChatBodyComparisonPreview(c,m){
   const panel = openSheet(`<h4>Verificare locală A/B</h4><div class="pad">
     <label for="bodyABPhoto">Fotografia alternativă de corp</label><input id="bodyABPhoto" type="file" accept="image/*">
     <p data-body-ab-status aria-live="polite"></p><div data-body-ab-preview></div>
-    <button class="btn" type="button" data-close>Închide</button></div>`);
+    <div class="btns"><button class="btn pri" type="button" data-body-ab-run hidden>Generează doar B</button>
+    <button class="btn" type="button" data-close>Închide</button></div></div>`);
   panel.querySelector('.sheet').classList.add('body-ab-sheet');
   const input = panel.querySelector('#bodyABPhoto'), status = panel.querySelector('[data-body-ab-status]'), preview = panel.querySelector('[data-body-ab-preview]');
+  const run = panel.querySelector('[data-body-ab-run]'), job = chatBodyComparisonJob(m);
+  let prepared = null, previous = null;
+  const drawAction = () => {
+    run.hidden = !job || !!previous?.done || !(previous?.taskUUID || previous?.images?.length || prepared);
+    run.textContent = previous?.images?.length ? 'Vezi rezultatele A/B' : previous?.taskUUID ? 'Verifică rezultatul B' : 'Generează doar B';
+  };
+  const refresh = async () => {
+    if(job) previous = await DB.get(job);
+    if(!panel.isConnected) return;
+    if(previous?.done) status.textContent = previous.reason || 'Generarea B a fost încercată deja.';
+    drawAction();
+  };
+  refresh().then(() => {
+    if(!panel.isConnected || !previous) return;
+    input.disabled = true;
+    if(previous.images?.length) status.textContent = 'Rezultatul B este salvat pe acest dispozitiv.';
+    else if(previous.taskUUID) status.textContent = 'Poți verifica rezultatul cererii B existente.';
+  }).catch(error => { if(panel.isConnected) status.textContent = String(error.message || error); });
   input.onchange = async () => {
-    const image = input.files[0]; if(!image) return;
-    status.textContent = 'Verific reperele originale…'; preview.replaceChildren(); input.disabled = true;
+    const image = input.files[0]; if(!image || previous) return;
+    prepared = null; run.disabled = true;
+    status.textContent = 'Verific reperele originale…'; preview.replaceChildren(); input.disabled = true; drawAction();
     try{
-      const {rw,original,candidate,count} = await previewChatBodyComparison(c,m,image);
+      const verified = await previewChatBodyComparison(c,m,image);
       if(!panel.isConnected) return;
+      prepared = verified;
+      const {rw,original,candidate,count} = verified;
       status.textContent = `${count}/${count} amprente originale verificate. În varianta B diferă doar reperul 2. ${rw.model} · seed ${rw.params.seed}.`;
       preview.innerHTML = `<div class="body-ab">${[original,candidate].map((r,i)=>`<figure>${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumbnail||'') ? `<img src="${esc(r.thumbnail)}" alt="">` : ''}<figcaption>${i ? 'B · reper alternativ' : 'A · reper original'}</figcaption></figure>`).join('')}</div>`;
     }catch(error){ if(panel.isConnected) status.textContent = String(error.message || error); }
-    finally{ input.value = ''; input.disabled = false; }
+    finally{ input.value = ''; input.disabled = !!previous; run.disabled = false; drawAction(); }
+  };
+  run.onclick = async () => {
+    if(run.disabled || run.hidden || !job) return;
+    run.disabled = input.disabled = true;
+    try{
+      await refresh();
+      if(!panel.isConnected || previous?.done) return;
+      if(!previous && !confirm('Generezi o singură imagine Runware pentru varianta B. Cost estimat ' + usd4(rwPer()) + '. Fotografia A este refolosită. Continui?')) return;
+      status.textContent = previous ? 'Caut rezultatul B deja solicitat…' : 'Generez doar varianta B…';
+      const images = await runChatBodyComparisonVariant(m,prepared);
+      if(!panel.isConnected) return;
+      await showChatBodyComparisonResults(images,['A · fotografia existentă','B · fotografia cu reperul alternativ'],m.photoDiagnostic.runware.params.seed);
+    }catch(error){ if(panel.isConnected) status.textContent = String(error.message || error); }
+    finally{
+      if(panel.isConnected) await refresh().catch(()=>{});
+      run.disabled = false; input.disabled = !!previous;
+    }
   };
 }
 async function compareChatBodyReferences(c,m){
@@ -6769,10 +6840,14 @@ async function compareChatBodyReferences(c,m){
   const baseline = await rwRun(rw.prompt,refs,rw.w,rw.h,signal,rw.model,1,seed);
   if(rwCapLeft() < rwPer()) throw Error('După prima imagine, plafonul Runware nu mai acoperă a doua generare.');
   const variant = await rwRun(rw.prompt,changed,rw.w,rw.h,signal,rw.model,1,seed);
-  const images = await Promise.all([baseline,variant].map(async blob=>'data:image/jpeg;base64,'+await b64C(blob)));
   const labels = [comparisonRef.chatBodyRef?.source === 'sheet' ? 'A · Reper din fișa de corp' : 'A · Reper corp întreg','B · Portretul drept reper de corp'];
-  const panel = openSheet(`<h4>Comparație repere de corp</h4><div class="pad"><p>Același prompt, model și seed (${seed}). S-a schimbat doar imaginea 2.</p><div class="body-ab">${images.map((url,i)=>`<figure><button type="button" data-body-ab-zoom aria-label="Mărește sau micșorează varianta ${i ? 'B' : 'A'}" aria-pressed="false"><img src="${esc(url)}" alt="${labels[i]}"></button><figcaption>${labels[i]}</figcaption></figure>`).join('')}</div><div class="btns"><button class="btn" type="button" data-close>Închide</button></div></div>`);
+  await showChatBodyComparisonResults([baseline,variant],labels,seed);
+}
+async function showChatBodyComparisonResults(blobs,labels,seed){
+  const images = await Promise.all(blobs.map(async blob=>'data:image/jpeg;base64,'+await b64C(blob)));
+  const panel = openSheet(`<h4>Comparație repere de corp</h4><div class="pad"><p>Același prompt, model și seed (${seed}). S-a schimbat doar imaginea 2.</p><div class="body-ab">${images.map((url,i)=>`<figure><button type="button" data-body-ab-zoom aria-label="Mărește sau micșorează varianta ${i ? 'B' : 'A'}" aria-pressed="false"><img src="${esc(url)}" alt="${labels[i]}"></button><figcaption>${labels[i]}</figcaption></figure>`).join('')}</div><div class="btns"><button class="btn" type="button" data-body-ab-save>Salvează B</button><button class="btn" type="button" data-close>Închide</button></div></div>`);
   panel.querySelector('.sheet').classList.add('body-ab-sheet');
+  panel.querySelector('[data-body-ab-save]').onclick = () => download(blobs[1],'Taifas-Test-AB-B.jpg');
   panel.querySelectorAll('[data-body-ab-zoom]').forEach(button=>{
     button.onclick = () => {
       const figure = button.closest('figure');
