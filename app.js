@@ -2313,7 +2313,7 @@ async function refMigrate(c){
 let refsAll = null;
 function refsAllNeed(c){
   if(!c.photo || (c.stil || 'photo') !== 'photo' || looksYoung(c)) return 0;
-  const sv = sheetOf(c).filter(faceSheetActive), fMiss = Object.keys(SHEET_VIEWS).filter(a => !sv.some(x => x.ang === a)).length, fAlt = sv.filter(x => !x.k2 || !faceSheetScorePass(x.d2)).length;
+  const sv = sheetOf(c).filter(faceSheetActive), fMiss = Object.keys(SHEET_VIEWS).filter(a => !sv.some(x => x.ang === a)).length, fAlt = sv.filter(x => !faceSheetAlternateActive(x)).length;
   const bMiss = c.photoFull ? bsheetMiss(c).filter(x => !bsheetTried(c, x)).length : 0, cl = closeNeeded(c) && !(c.closeRef && c.closeRef.k === c.photo) ? 2 : 0;
   return Math.round(fMiss * 1.8 + fAlt * 1.3 + bMiss * 1.6 + cl + (c.photoFull ? 0 : 1));
 }
@@ -2397,8 +2397,9 @@ async function referenceImages0(job, legacy, args, opt){
       return {images:[],fresh:false,reason:e.message};
     }
   }
-  if(opt.recoverOnly) return {images:[],fresh:false,reason:old?.reason || 'fără cerere recuperabilă'};
-  if(old?.done && !opt.retry) return {images:[],fresh:false,reason:old.reason || 'încercat deja'};
+  const savedEarlier = old?.reason === 'salvat' || old?.reason === 'salvat ca rezervă';
+  if(opt.recoverOnly) return {images:[],fresh:false,reason:!savedEarlier && old?.reason || 'fără cerere recuperabilă'};
+  if(old?.done && !opt.retry) return {images:[],fresh:false,reason:!savedEarlier && old.reason || 'încercat deja'};
   if(await opt.capacity() < 1) return {images:[],fresh:false,reason:'plafon'};
   if(!rwFor(settings.model)) await DB.set(job,{done:true,reason:'furnizorul nu are recuperare disponibilă'});
   const images = await genMany(prompt,base,close,{...settings,referenceJob:job},1);
@@ -2808,10 +2809,21 @@ function faceSheetScorePass(distance){
   return Number.isFinite(distance) && idPct(distance) >= FACE_SHEET_MIN_SCORE;
 }
 function faceSheetActive(reference){
-  return !reference.weak && faceSheetScorePass(reference.d);
+  return !reference.weak && !reference.wrongAngle && faceSheetScorePass(reference.d);
+}
+function faceSheetAlternateActive(reference){
+  return !!reference.k2 && !reference.wrongAngle2 && faceSheetScorePass(reference.d2);
 }
 function faceSheetHasBetterVariant(reference){
-  return !reference.okU && !!reference.k2 && !faceSheetScorePass(reference.d) && faceSheetScorePass(reference.d2);
+  return !reference.okU && (reference.wrongAngle || !faceSheetScorePass(reference.d)) && faceSheetAlternateActive(reference);
+}
+function faceSheetWrongAngle(angle,face){
+  const yaw = face?.lm ? yawOfLm(face.lm) : null;
+  if(!Number.isFinite(yaw)) return false;
+  const turn = Math.abs(yaw);
+  if(angle === 'side' || angle === 'side2') return turn < .26;
+  if(/^[lr]34s?$/.test(angle)) return turn < .09;
+  return ['smile','serious','warm','sun','window','indoor'].includes(angle) && turn >= .46;
 }
 function faceSheetDistance(face, portrait){
   for(const candidate of [face.d,face.fa]){
@@ -2846,7 +2858,7 @@ async function sheetGen(c, force, onStep, o = {}){
   // 9.99: forțat = toată fișa; altfel doar unghiurile care lipsesc (fișele vechi primesc unghiurile noi); o.only = doar acelea
   const gaps = all.filter(a => !have.some(x => x.ang === a && faceSheetActive(x) && (x.bv || 0) === bodyVer(c)));
   const fill = !!(!o.coverage && force && report && gaps.length);
-  const want = o.only ? o.only.filter(a => SHEET_VIEWS[a]) : force ? (report && gaps.length ? gaps : all.slice()) : all.filter(a => { const h = have.find(x => x.ang === a); return !h || !faceSheetActive(h) || !h.k2 || !faceSheetScorePass(h.d2) || (h.bv || 0) !== bodyVer(c); });
+  const want = o.only ? o.only.filter(a => SHEET_VIEWS[a]) : force ? (report && gaps.length ? gaps : all.slice()) : all.filter(a => { const h = have.find(x => x.ang === a); return !h || !faceSheetActive(h) || !faceSheetAlternateActive(h) || (h.bv || 0) !== bodyVer(c); });
   if(!want.length) return stopped('Nu sunt unghiuri de procesat.');
   prioSort(want, SHEET_PRIO);   // 11.1 (V6)
   if(fill){
@@ -2910,6 +2922,7 @@ async function sheetGen(c, force, onStep, o = {}){
       const cands = [], h0 = have.find(y => y.ang === ang), needTwo = !(h0 && h0.k && !force);
       const previousPass = recover ? retry.get(ang) : null;
       let stop = false, gotAny = !!previousPass?.gotAny, bestAny = previousPass?.bestAny || null, rf = 0, generationError = '';
+      let wrongAngle = false, comparableAngle = false, multipleFaces = false;
       const RF = o.redo || fill ? 1 : 2;
       const idImg = cr || base;
       const refresh = refreshExistingReference(force, o, h0, bodyVer(c)) && h0.d != null && h0.d < mx && c.sheet?.rv === profdV();
@@ -2955,6 +2968,9 @@ async function sheetGen(c, force, onStep, o = {}){
           if(charged) addUsage(c.id, imgPrice(), 'img', null, 'fisa');
           try{ if(!localImport && b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
           gotAny = true; const fs = await faceDescs(b).catch(() => []);
+          if(fs.length > 1){ multipleFaces = true; return; }
+          if(fs.length && faceSheetWrongAngle(ang,fs[0])){ wrongAngle = true; return; }
+          if(fs.length) comparableAngle = true;
           const compare = references => fs.map(f=>({f,d:faceSheetDistance(f,references)})).filter(x=>x.d != null).sort((x,y)=>x.d-y.d)[0];
           let best = compare([ref]);
           if(!best && fs.length){
@@ -2969,11 +2985,12 @@ async function sheetGen(c, force, onStep, o = {}){
       }
       const strict = cands.filter(x => x.strict);
       const use = o.redo ? strict.filter(x => redoReferenceAccept(x,h0,comparable,'d')) : strict.length ? strict : cands;
+      const rejection = !comparableAngle && wrongAngle ? 'unghi diferit' : !comparableAngle && multipleFaces ? 'mai multe fețe detectate' : '';
       if(use.length) out.push({ang,cands:use,jobs});
       else if(!gotAny && !h0) noRes++;
       if(fill && !recover && gotAny && !use.length) retry.set(ang,{bestAny,gotAny});
-      if(report) report[ang] = {status:use.length ? 'verificat, încă nesalvat' : !gotAny ? generationError || 'fără imagini' : bestAny ? 'sub prag' : 'față nemăsurabilă',score:bestAny ? idPct(bestAny.d) : null, ...(source ? {source} : {})};
-      if(o.redo) redoInfo = {ang,best:bestAny?.d ?? null,old:h0?.d ?? null,n:gotAny,reason:generationError};
+      if(report) report[ang] = {status:use.length ? 'verificat, încă nesalvat' : !gotAny ? (h0?.wrongAngle && generationError === 'fără cerere recuperabilă' ? 'unghi diferit în reperul salvat' : generationError || 'fără imagini') : rejection || (bestAny ? 'sub prag' : 'față nemăsurabilă'),score:bestAny ? idPct(bestAny.d) : null, ...(source ? {source} : {})};
+      if(o.redo) redoInfo = {ang,best:bestAny?.d ?? null,old:h0?.d ?? null,n:gotAny,reason:generationError,rejection};
       if(!recover){ doneN++; refProg.i = doneN; }
     };
     if(o.coverage){ for(const ang of want) await one(ang); }
@@ -2991,7 +3008,7 @@ async function sheetGen(c, force, onStep, o = {}){
       const previous = c.sheet, v = sheetOf(c).slice();
       const h = v.find(y => y.ang === o.ang), pool = [];
       const excl = !!h && (redo || (h.bv || 0) !== bvNow);   // 11.2: respins de tine / făcut pentru alt corp: nu mai concurează (dar rămâne dacă nu iese nimic nou)
-      if(h && !excl){ if(h.k && faceSheetActive(h)) pool.push({k:h.k, d:h.d, box:h.box}); if(h.k2 && faceSheetScorePass(h.d2)) pool.push({k:h.k2, d:h.d2, box:h.box2}); }
+      if(h && !excl){ if(h.k && faceSheetActive(h)) pool.push({k:h.k, d:h.d, box:h.box}); if(faceSheetAlternateActive(h)) pool.push({k:h.k2, d:h.d2, box:h.box2}); }
       for(const x of o.cands) pool.push(x);
       pool.sort((a, b) => (a.d ?? 9) - (b.d ?? 9));
       const top = pool.slice(0, 2), drop = h ? [h.k,h.k2].filter(k=>k && !top.some(x=>x.k === k)) : [];
@@ -3324,7 +3341,7 @@ const yawOfLm = lm => { try{ return lm ? geoOf(lm).yaw : null; }catch(e){ return
 let refSetBusy = new Map();
 async function refSet(c){
   if(!c || !c.photo) return null;
-  const portrait = c.photo, sheet = c.sheet, cr = closeOf(c), items = [{key:portrait, kind:'portret'}, ...(c.refs || []).slice(0, 2).map(k => ({key:k, kind:'ref'})), ...(cr ? [{key:cr.img, kind:'aproape'}] : []), ...sheetOf(c).filter(faceSheetActive).flatMap(x => [x.k && {key:x.k, kind:'unghi', ang:x.ang, ...(x.okU ? {okU:1} : {})}, x.k2 && faceSheetScorePass(x.d2) && {key:x.k2, kind:'unghi', ang:x.ang, alt:1}].filter(Boolean))];   // 14.0: ✓ al tău
+  const portrait = c.photo, sheet = c.sheet, cr = closeOf(c), items = [{key:portrait, kind:'portret'}, ...(c.refs || []).slice(0, 2).map(k => ({key:k, kind:'ref'})), ...(cr ? [{key:cr.img, kind:'aproape'}] : []), ...sheetOf(c).filter(faceSheetActive).flatMap(x => [x.k && {key:x.k, kind:'unghi', ang:x.ang, ...(x.okU ? {okU:1} : {})}, faceSheetAlternateActive(x) && {key:x.k2, kind:'unghi', ang:x.ang, alt:1}].filter(Boolean))];   // 14.0: ✓ al tău
   const k = (c.refsAuto ? 'auto90:' : '') + items.map(x => x.key).join('|');
   const mode = await fdMode(), cached = currentRefSet(c);
   if(cached?.k === k && cached.mode === mode) return cached;
@@ -3493,7 +3510,7 @@ async function bsheetGen(c, force, onStep, o = {}){
       const refresh = refreshExistingReference(force, o, previous, bodyVer(c)) && (noBody || previous.bd != null && previous.bd <= tol);
       const journaled = o.coverage && !localImport;
       const settings = {model:mdl, size:'832x1248', force:cr ? {two:true} : {two:false, px:1024}, px1:1024, px2:768, p1:p, quiet:true, why:'profil', signal:o.signal};
-      let keep = null, loose = null, weak = null, stop = false, reason = '', gotAny = false, measured = false, jobs = [], source;
+      let keep = null, loose = null, weak = null, stop = false, reason = '', gotAny = false, measured = false, wrongPose = false, comparablePose = false, jobs = [], source;
       const BT = o.coverage ? 1 : o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : 3;
       for(let t = 0; t < BT && !stop; ){
         const count = o.redo ? Math.min(redoReferenceBatch(t),referenceCapacity(mdl)) : t === 0 ? Math.min(BT, o.firstPass ? 1 : 2) : BT - t;
@@ -3516,10 +3533,12 @@ async function bsheetGen(c, force, onStep, o = {}){
           gotAny = true;
           if(charged) addUsage(c.id, imgPrice(), 'img', null, 'fisa');
           try{ if(!localImport && b.type === 'image/png') b = await toJpeg(b, 1536, .9); }catch(e){}
+          if(await bodySheetWrongPosture(pose,b)){ wrongPose = true; continue; }
+          comparablePose = true;
           const [{d:fd}, sig] = await Promise.all([localFace(b,c).catch(() => ({d:null})), noBody ? null : measuredBody(b).catch(() => null)]);
           const bd = sig && ref ? bodyDist2(sig, ref) : null;
           if(fd != null) measured = true;
-          const faceOk = fd == null ? noFace : fd < .55, bodyOk = noBody || !ref ? true : bd != null && bd <= tol;
+          const faceOk = fd == null ? noFace : fd < .55, bodyOk = noBody || (bd != null && bd <= tol);
           if(faceOk && !noBody && (!weak || (bd ?? 9) < (weak.bd ?? 9))) weak = {pose, b, bd:bd == null ? null : Math.round(bd * 1000) / 1000, sig, sc:9, weak:true};   // 11.2: ultima rezervă
           if(faceOk && !noBody && bd != null && bd <= BODY_SHEET_LOOSE && (!loose || bd < loose.bd)) loose = {pose, b, bd:Math.round(bd * 1000) / 1000, sig, sc:bd};   // 10.9: rezerva, dacă poziția lipsește cu totul
           if(!faceOk || !bodyOk) continue;
@@ -3532,6 +3551,8 @@ async function bsheetGen(c, force, onStep, o = {}){
       }
       if(!o.redo && !keep && loose && (!previous || previous.weak)) keep = loose;
       if(!o.redo && !keep && weak && !have.some(x => x.pose === pose)) keep = weak;
+      if(!comparablePose && wrongPose) reason = 'poziție diferită';
+      if(!gotAny && previous?.wrongPose && reason === 'fără cerere recuperabilă') reason = 'poziție diferită în reperul salvat';
       { const h0 = have.find(x => x.pose === pose); if(!keep && o.redo && h0 && h0.weak){ const nb = loose || weak; if(nb && (h0.bd == null || (nb.bd != null && nb.bd < h0.bd))) keep = {...nb, weak:true}; } if(o.redo) redoInfo = {pose,best:keep?.bd ?? null,old:h0?.bd ?? null,reason}; }   // 11.5: o rezervă ⚠️ mai apropiată o înlocuiește pe cea de acum
       if(keep && noBody) keep.bd = null;   // întinsă / profil: silueta nu se compară (afișa 0%)
       if(keep) out.push({...keep,jobs});
@@ -3556,7 +3577,7 @@ async function bsheetGen(c, force, onStep, o = {}){
         key = await saveImg(candidate.b);
         if(c.photoFull !== k0 || c.photo !== portrait || bodyVer(c) !== bv || !charById(c.id) || c.bsheet !== previous) throw Error('Reperul de corp s-a schimbat în timpul refacerii.');
         const v = rows.filter(x=>x !== old);
-        v.push({pose:candidate.pose,k:key,bd:candidate.bd,sig:candidate.sig,bv,...(candidate.weak ? {weak:true} : {})});
+        v.push({pose:candidate.pose,k:key,bd:candidate.bd,sig:candidate.sig,bv,poseV:1,...(candidate.weak ? {weak:true} : {})});
         v.sort((a,b)=>all.indexOf(a.pose)-all.indexOf(b.pose));
         next = {k:k0,v,at:Date.now()};
         c.bsheet = next;
@@ -3576,6 +3597,36 @@ async function bsheetGen(c, force, onStep, o = {}){
     if(saveError) throw Error((saved ? 'Poziții de corp salvate: ' + saved + '. ' : '') + 'Salvarea fișei de corp a întâmpinat o eroare: ' + saveError.message);
     return saved > 0;
   } finally { sheetBusy = null; keepAwake(false); refProg.n = 0; }
+}
+const BODY_SHEET_STANDING = new Set(['34','side','back','front','walk','lean','fit']);
+function bodySheetExpectedPosture(pose){
+  return pose === 'sit' ? 'sitting' : pose === 'lie' ? 'lying' : BODY_SHEET_STANDING.has(pose) ? 'standing' : null;
+}
+async function bodySheetWrongPosture(pose,blob){
+  const expected = bodySheetExpectedPosture(pose);
+  if(!expected) return false;
+  const observed = (await postureOf(blob).catch(()=>null))?.k;
+  return !!observed && observed !== expected;
+}
+async function recheckBodySheet(c){
+  const sheet = c.bsheet, portrait = c.photo, body = c.photoFull, version = bodyVer(c);
+  if(!sheet || sheet.k !== body || looksYoung(c) || !sheet.v?.some(row=>!row.poseV && bodySheetExpectedPosture(row.pose))) return false;
+  const snapshot = sheet.v.map(row=>({...row})), rows = [];
+  for(const row of snapshot){
+    if(!row.poseV && bodySheetExpectedPosture(row.pose)){
+      const b = await DB.get(row.k);
+      if(b && await bodySheetWrongPosture(row.pose,b)) Object.assign(row,{wrongPose:true,weak:true});
+      row.poseV = 1;
+    }
+    rows.push(row);
+  }
+  if(c.bsheet !== sheet || c.photo !== portrait || c.photoFull !== body || bodyVer(c) !== version || sheet.v.length !== snapshot.length ||
+    sheet.v.some((row,i)=>row.k !== snapshot[i].k || row.pose !== snapshot[i].pose || row.okU !== snapshot[i].okU)) return false;
+  const next = {...sheet,v:rows};
+  c.bsheet = next;
+  try{ await saveChars(); }
+  catch(error){ if(c.bsheet === next) c.bsheet = sheet; throw error; }
+  return true;
 }
 // poza de corp potrivită scenei: așezată, din profil, ¾ sau poza întreagă (toată silueta, încadrată fără tăieturi)
 function bodyPoseOf(shot){
@@ -3710,7 +3761,7 @@ async function bodyRefFor(c, shot, opt = {}){
     if(original) return {blob:await headHide(await wholeRef(original), 'chat-body:' + primary), pose:'full', full2:null};
     if(primary === c.photo) return null;
   }   // 9.94 (D)
-  const want = bodyPoseOf(shot), bs = bsheetOf(c).filter(x => x.pose === want), pick = want === 'full' ? null : bs.find(x => !x.weak) || (S.bodyWeak !== 'off' ? bs[0] : null);   // 14.0 (4): ⚠️ la corp = măsurătoare între poziții diferite, nu un corp greșit
+  const want = bodyPoseOf(shot), bs = bsheetOf(c).filter(x => x.pose === want && !x.wrongPose), pick = want === 'full' ? null : bs.find(x => !x.weak) || (S.bodyWeak !== 'off' ? bs[0] : null);   // 14.0 (4): ⚠️ la corp = măsurătoare între poziții diferite, nu un corp greșit
   let k = pick ? pick.k : c.photoFull, b = await DB.get(k).catch(() => null);
   if(!b && k !== c.photoFull){ k = c.photoFull; b = await DB.get(k).catch(() => null); }
   if(!b && rwFor('ancorat')){const r=await viBodyFallback(c);if(r)return {blob:await headHide(await wholeRef(r.b),'vi-body:'+r.k),pose:'full',full2:null};}
@@ -4203,7 +4254,7 @@ function kitState(c){
     add('intreaga', '🧍 Poza întreagă (modelul de corp)', !!c.photoFull, c.photoFull ? (c.fullOwn ? 'poza ta (exactă)' : 'generată din portret') : 'lipsește: corpul ar fi aproximativ');
     const gaps = referenceGaps(c), kf = c.photoFull || '';
     const nDrop = sheetDropOf(c).size, nV = Object.keys(SHEET_VIEWS).length - nDrop, sv = nV - gaps.face.length;
-    add('fisa', '🧩 Fișa feței', !gaps.face.length, `${sv} din ${nV} unghiuri active (≥90%)` + (nDrop ? ` · ${nDrop} ${nDrop === 1 ? 'scos' : 'scoase'}` : ''),sheetOn(c));
+    add('fisa', '🧩 Fișa feței', !gaps.face.length, `${sv} din ${nV} unghiuri active (scor ≥90/100)` + (nDrop ? ` · ${nDrop} ${nDrop === 1 ? 'scos' : 'scoase'}` : ''),sheetOn(c));
     if(sheetOn(c)){ const cr = c.closeRef && c.closeRef.k === c.photo ? c.closeRef : null;   // 10.5 (R2)
       add('aproape', '🔍 Portretul de aproape', (!!cr && (!!cr.img || !!cr.skip || !!cr.fail)) || !!(c.closeTry && c.closeTry.k === c.photo && Date.now() - c.closeTry.at < 7 * 864e5), cr ? (cr.img ? (cr.off ? 'oprit de tine' : 'fața ' + idPct(cr.d) + '% · reperul de față la poze') : cr.skip ? 'nu e nevoie (fața e mare în portret)' : cr.fail ? 'n-a ieșit destul de fidel: rămâne decupajul din portret' : '') : 'se face după fișă', sv > 0, !!cr && !!cr.fail && !cr.img); }
     { const o = checkedRefs ? checkedRefs.e.filter(x => x.out).length : 0;   // 10.5 (R3)
@@ -4384,6 +4435,7 @@ async function kitBuildSheets(c, o, step, valid){
   if(!await wait()) return false;
   await sheetTidy(c).catch(()=>{});
   await sheetRemeasure(c).catch(()=>{});
+  if(o.recoverOnly && valid()) await recheckBodySheet(c).catch(e=>o.failures?.push(String(e.message || e)));
   if(!valid()) return false;
   const targets = referenceGaps(c);
   const batches = [
@@ -5832,7 +5884,7 @@ const GOOD_REF = .38;
 /* 11.9: amprenta feței din portret = media a trei măsurători ale aceleiași fețe: poza, oglinda ei și fața decupată și mărită la
    640 px. O singură măsurătoare pe o față mică sau luminată ciudat „sare” ușor, iar atunci tot ce se compară cu ea (fișa, portretul
    de aproape, pozele din chat) iese mai departe decât e. Se calculează o dată pe portret și se ține minte (c.profD). */
-const PROFD_V = 4, profDMem = new Map(), profDPend = new Map(); const profdV = () => fdModeNow() === 'a' ? 'a' + PROFD_V : PROFD_V;
+const PROFD_V = 5, profDMem = new Map(), profDPend = new Map(); const profdV = () => fdModeNow() === 'a' ? 'a' + PROFD_V : PROFD_V;
 const sheetRefineOn = () => { try{ return localStorage.getItem('taifas-norefine') !== '1'; }catch(e){ return true; } };   // testele vechi (care numără generările) o opresc
 async function profDesc0(key){ const b = key ? await DB.get(key).catch(() => null) : null; if(!b) return null; const fs = await faceDescs(b).catch(() => []); return fs.length ? fs.sort((x, y) => y.a - x.a)[0].d : null; }
 async function profDesc(c){   // 12.0: din nou o singură măsurătoare a pozei de profil (media din 11.9 muta „centrul” feței și lăsa să treacă repere mai slabe)
@@ -5861,21 +5913,25 @@ async function sheetRemeasure(c){
     for(const old of before){
       if(c.photo !== key || c.sheet !== sheet) return false;
       const e = {...old};
-      for(const [kk,dk] of [['k','d'],['k2','d2']]){
+      for(const [kk,dk,ak] of [['k','d','wrongAngle'],['k2','d2','wrongAngle2']]){
         if(!e[kk]) continue;
         const b = await DB.get(e[kk]);
         const fs = b ? await faceDescs(b) : [];
-        const nd = Math.min(...fs.map(f=>faceSheetDistance(f,descriptors)).filter(Number.isFinite));
+        const nd = fs.length === 1 ? faceSheetDistance(fs[0],descriptors) : null;
         e[dk] = Number.isFinite(nd) ? Math.max(0,Math.round(nd*1000)/1000) : null;
+        if(fs.length === 1 && faceSheetWrongAngle(e.ang,fs[0])) e[ak] = true; else delete e[ak];
       }
       if(faceSheetHasBetterVariant(e)){
         [e.k,e.k2] = [e.k2,e.k]; [e.d,e.d2] = [e.d2,e.d]; [e.box,e.box2] = [e.box2,e.box];
+        if(e.wrongAngle) e.wrongAngle2 = true; else delete e.wrongAngle2;
+        delete e.wrongAngle;
       }
-      if(!e.okU){ if(faceSheetScorePass(e.d)) delete e.weak; else e.weak = true; }
+      if(e.wrongAngle) e.weak = true;
+      else if(!e.okU){ if(faceSheetScorePass(e.d)) delete e.weak; else e.weak = true; }
       rows.push(e);
     }
     if(c.photo !== key || c.sheet !== sheet || sheet.v.length !== before.length || before.some((old,i)=>
-      ['ang','k','k2','d','d2','bv','weak','okU'].some(field=>sheet.v[i][field] !== old[field]))) return false;
+      ['ang','k','k2','d','d2','bv','weak','okU','wrongAngle','wrongAngle2'].some(field=>sheet.v[i][field] !== old[field]))) return false;
     const next = {...sheet,v:rows,rv:profdV()}, oldRefs = c.refSet;
     c.sheet = next; delete c.refSet;
     try{ await saveChars(); }
@@ -6363,7 +6419,7 @@ async function boundedScene(c, shot, signal, opt){
 async function makeScenePhoto0(c, shot, signal, opt = {}){
   shot=cleanPhotoScene(shot,opt);
   try{ await ageLook(c); }catch(e){}   // 9.94 (D)
-  if([opt.requestedExposure, exposureMode(shot)].some(mode => mode && mode !== 'clothed') && !clearlyAdultCharacter(c)) throw new Error('Acest cadru nu a trecut verificarea de siguranță privind vârsta. Vârsta declarată în profil nu garantează acceptarea cadrului. Generarea a fost oprită.');
+  if([opt.requestedExposure, exposureMode(shot)].some(mode => mode && mode !== 'clothed') && !clearlyAdultCharacter(c)) throw new Error('Pentru acest cadru, fișa personajului trebuie să precizeze clar că este adult (18+).');
   if(looksYoung(c) && (exposureMode(shot) !== 'clothed' || /lingerie|underwear|bikini|thong|swimsuit|bra\b|panties|sexy|seductive|sensual|provocative|lenjerie|chilo[țt]i|sutien|costum de baie|tanga|sexi|seduc[ăa]t|senzual|provocat/i.test(String(shot || '')))) throw new Error('Personajul nu pare clar adult, așa că pozele de felul ăsta sunt oprite pentru el.');
   if(opt.publishDirect) return boundedScene(c,shot,signal,opt);
   if(S.photoFlow === 'bounded' && opt.kind === 'chat' && !isAuto(opt) && !opt.together && !opt.partner
@@ -9789,6 +9845,7 @@ function drawSheet(c, box){
   const v = sheetOf(c), bv = bsheetOf(c), P = pfbGet(c), rej = PFB_KEYS.filter(k => P[k] >= .5).map(k => `${PFB_RO[k]} ×${Math.round(P[k] * 10) / 10}`);
   const rescore = v.length && (v.some(faceSheetHasBetterVariant) || (c.sheet.rv !== PROFD_V && c.sheet.rv !== 'a' + PROFD_V));
   const gaps = referenceGaps(c), incomplete = gaps.face.length + gaps.body.length > 0, canRecover = referenceImportOn(c);
+  const bodyNeedsCheck = canRecover && !looksYoung(c) && bv.some(row=>!row.poseV && bodySheetExpectedPosture(row.pose));
   const K = kitState(c), kb = kitBusy.has(c.id);
   box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfKit"><b>🧬 Pachetul de identitate ${K.ok ? '<span class="kok">✅ complet</span>' : `<span class="kno">${kb ? '⏳ se completează' : '⚠️ ' + K.miss.length + ' de completat'}</span>`}</b><small>Tot ce folosește aplicația ca să-l reproducă la fel în orice poză (chat, grup, stories, avatare). Se reface singur când schimbi o poză.</small>
     <ul class="kitl">${K.items.map(x => `<li class="${x.ok ? 'ok' : x.warn ? 'warn' : 'no'}"><span>${x.ok ? '✅' : x.warn ? '⚠️' : '⏳'} ${esc(x.l)}</span><small>${esc(x.v || '')}</small></li>`).join('')}</ul>
@@ -9803,16 +9860,17 @@ function drawSheet(c, box){
       { const K2 = kitState(c), left = K2.items.filter(x => !x.ok && !x.warn), warn = K2.items.filter(x => x.warn);
         toast(left.length ? '⏳ N-au ieșit încă: ' + left.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + '. Vezi pozițiile lipsă în fișă.' : warn.length ? '✅ Gata. ⚠️ ' + warn.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + ': vezi motivul în listă.' : '✅ Pachetul de identitate e complet.', 5000); }
       const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } }; }
-  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, generate din portret și verificate pe dispozitiv. Procentul indică asemănarea facială estimată. Reperele generate sub 90% sau fără scor rămân inactive. La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a reface doar acel unghi. Reperul actual rămâne dacă alternativa nu trece verificarea. Refacerea acceptă un candidat de minimum 90% care trece verificarea de asemănare.' : 'Fișa se poate pregăti după salvarea personajului. Folosește opțiunile de mai jos pentru pozițiile lipsă.'}</small>
-    ${v.length ? `<div class="shgrid">${v.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${manualFaceSheetOn(c) ? `<button type="button" class="shx" data-shx="${esc(x.ang)}" aria-label="Nu seamănă: refă unghiul">✕</button>` : ''}${x.weak && faceSheetScorePass(x.d) && sheetOn(c) ? `<button type="button" class="shok" data-sok="${esc(x.ang)}" aria-label="E bună: folosește-l">✓</button>` : ''}<figcaption>${esc(SHEET_RO[x.ang] || x.ang)}<br>${!faceSheetActive(x) ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${Number.isFinite(x.d) && x.d !== 9 ? '👤 ' + idPct(x.d) + '%' : 'Nemăsurat'}</figcaption></figure>`).join('')}</div>` : ''}
-    ${bv.length ? `<small style="margin-top:6px">🧍 Fișa de corp (din poza întreagă, verificată prin măsurare; se alege după poziția din scenă):</small><div class="shgrid">${bv.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${sheetOn(c) ? `<button type="button" class="shx" data-bsx="${esc(x.pose)}" aria-label="Nu seamănă: refă poziția">✕</button>` : ''}${x.weak && sheetOn(c) ? `<button type="button" class="shok" data-bok="${esc(x.pose)}" aria-label="E bună: folosește-o">✓</button>` : ''}<figcaption>${esc(BSHEET_RO[x.pose] || x.pose)}<br>${x.weak ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.bd != null && !BSHEET_NOBODY.has(x.pose) ? '🧍 ' + bodyPct(x.bd) + '%' : BSHEET_NOBODY.has(x.pose) ? 'Unghi fără scor de siluetă' : 'Siluetă nemăsurată'}</figcaption></figure>`).join('')}</div>` : c.photoFull && S.idSheet !== 'off' ? '<small style="margin-top:6px">🧍 Fișa de corp folosește poza întreagă ca reper principal.</small>' : ''}
-    ${v.some(x => !faceSheetActive(x)) || bv.some(x => x.weak) ? `<small style="margin-top:6px">⚠️ = sub prag sau nemăsurat${fdModeNow() === 'a' ? ' (judecător: ArcFace)' : ''}. La față nu se folosește; la corp se folosește oricum (silueta se compară greu între poziții diferite). ✓ = e bun, folosește-l; ✕ = refă-l.</small>` : ''}
+  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, generate din portret și verificate pe dispozitiv. Scorul facial estimează asemănarea pe o scară de 100. Pragul este 90 de puncte. Unghiurile care contrazic clar cererea rămân inactive. La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a reface doar acel unghi. Reperul actual rămâne dacă alternativa nu trece verificarea. Refacerea verifică asemănarea și unghiul.' : 'Fișa se poate pregăti după salvarea personajului. Folosește opțiunile de mai jos pentru pozițiile lipsă.'}</small>
+    ${v.length ? `<div class="shgrid">${v.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${manualFaceSheetOn(c) ? `<button type="button" class="shx" data-shx="${esc(x.ang)}" aria-label="Nu seamănă: refă unghiul">✕</button>` : ''}${x.weak && !x.wrongAngle && faceSheetScorePass(x.d) && sheetOn(c) ? `<button type="button" class="shok" data-sok="${esc(x.ang)}" aria-label="E bună: folosește-l">✓</button>` : ''}<figcaption>${esc(SHEET_RO[x.ang] || x.ang)}<br>${!faceSheetActive(x) ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${Number.isFinite(x.d) && x.d !== 9 ? '👤 ' + idPct(x.d) + '/100' : 'Nemăsurat'}${x.wrongAngle ? ' · Unghi diferit' : ''}</figcaption></figure>`).join('')}</div>` : ''}
+    ${bv.length ? `<small style="margin-top:6px">🧍 Fișa de corp · poziția și măsurarea siluetei se verifică separat.</small><div class="shgrid">${bv.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${sheetOn(c) ? `<button type="button" class="shx" data-bsx="${esc(x.pose)}" aria-label="Nu seamănă: refă poziția">✕</button>` : ''}${x.weak && !x.wrongPose && sheetOn(c) ? `<button type="button" class="shok" data-bok="${esc(x.pose)}" aria-label="E bună: folosește-o">✓</button>` : ''}<figcaption>${esc(BSHEET_RO[x.pose] || x.pose)}<br>${x.weak ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.bd != null && !BSHEET_NOBODY.has(x.pose) ? 'Siluetă ' + bodyPct(x.bd) + '/100' : BSHEET_NOBODY.has(x.pose) ? 'Unghi fără scor de siluetă' : 'Siluetă nemăsurată'}${x.wrongPose ? ' · Poziție diferită' : ''}</figcaption></figure>`).join('')}</div>` : c.photoFull && S.idSheet !== 'off' ? '<small style="margin-top:6px">🧍 Fișa de corp folosește poza întreagă ca reper principal.</small>' : ''}
+    ${v.some(x => !faceSheetActive(x)) || bv.some(x => x.weak) ? `<small style="margin-top:6px">⚠️ = reper de verificat. Când unghiul sau poziția diferă, cardul indică motivul. ✓ = folosește-l, ✕ = refă-l.</small>` : ''}
     ${(() => { const st = sheetStale(c).length + bsheetStale(c).length + (closeStale(c) ? 1 : 0); return st ? `<small style="margin-top:6px">🔄 ${st} ${st === 1 ? 'reper e făcut' : 'repere sunt făcute'} pentru corpul de dinainte: se refac la „Completează”, iar până atunci rămân cele vechi.</small>` : ''; })()}
     ${v.length || bv.length ? '<div class="btns" style="margin-top:6px"><button class="btn sm" id="pfSheetSave" type="button">⬇ Salvează toate pozele din fișă</button></div>' : ''}
     ${sheetOn(c) && c.photoFull && !looksYoung(c) ? '<div class="btns"><button class="btn sm" id="pfBodyRev" type="button">🧍 Adaptează reperele la corpul de acum</button></div>' : ''}
-    ${incomplete ? `<div class="btns">
-      ${manualFaceSheetOn(c) ? '<button type="button" class="btn sm" id="pfSheetGo">Completează reperele lipsă</button>' : ''}
-      ${canRecover ? '<button type="button" class="btn sm" id="pfSheetRecover">Recuperează fără generare</button><button type="button" class="btn sm" id="pfSheetImport">Importă fotografii din Runware</button>' : ''}</div>` : ''}
+    ${incomplete || bodyNeedsCheck ? `<div class="btns">
+      ${incomplete && manualFaceSheetOn(c) ? '<button type="button" class="btn sm" id="pfSheetGo">Completează reperele lipsă</button>' : ''}
+      ${canRecover ? '<button type="button" class="btn sm" id="pfSheetRecover">Recuperează fără generare</button>' : ''}
+      ${incomplete && canRecover ? '<button type="button" class="btn sm" id="pfSheetImport">Importă fotografii din Runware</button>' : ''}</div>` : ''}
     ${canRecover ? '<small id="pfSheetStatus" role="status" aria-live="polite"></small>' : ''}
     ${rej.length ? `<small style="margin-top:8px">🎲 Ai respins la poze: ${esc(rej.join(', '))}. Pozele noi pun accent pe asta (scade singur în 2 săptămâni). <button class="btn sm" id="pfPfbX" type="button">Uită</button></small>` : ''}</div>`);
   const el = box.lastElementChild; hydrate(el);
@@ -9823,7 +9881,7 @@ function drawSheet(c, box){
   el.querySelectorAll('[data-sok],[data-bok]').forEach(bt => bt.onclick = async e => {
     e.stopPropagation(); const fa = bt.dataset.sok, po = bt.dataset.bok;
     const x = fa ? (c.sheet && c.sheet.v || []).find(y => y.ang === fa) : (c.bsheet && c.bsheet.v || []).find(y => y.pose === po);
-    if(!x || (fa && !faceSheetScorePass(x.d))) return; delete x.weak; x.okU = Date.now(); if(fa) delete c.refSet; await saveChars();
+    if(!x || x.wrongAngle || x.wrongPose || (fa && !faceSheetScorePass(x.d))) return; delete x.weak; x.okU = Date.now(); if(fa) delete c.refSet; await saveChars();
     toast(fa ? `✓ „${SHEET_RO[fa] || fa}” se folosește la poze.` : `✓ Poziția „${BSHEET_RO[po] || po}” se folosește la poze.`, 2500);
     el.remove(); const kk = $('#pfKit'); if(kk) kk.remove(); drawSheet(c, box); });
   // 9.99 (5): ✕ pe un unghi: se reface doar el
@@ -9834,14 +9892,15 @@ function drawSheet(c, box){
     toast(`🧩 Verific „${SHEET_RO[ang] || ang}”. Pot genera cel mult o variantă nouă.`,3000);
     const ok = await sheetReject(c, ang).catch(() => false), ri = redoInfo, x2 = sheetOf(c).find(y => y.ang === ang);
     const name = SHEET_RO[ang] || ang;
-    const oldScore = Number.isFinite(ri?.old) ? ' (' + idPct(ri.old) + '%)' : '';
+    const oldScore = Number.isFinite(ri?.old) ? ' (' + idPct(ri.old) + '/100)' : '';
     const bestScore = Number.isFinite(ri?.best) ? idPct(ri.best) : null;
     const reason = !ri ? 'Verifică dacă portretul principal este accesibil și măsurabil.'
       : !ri.n ? ri.reason || 'Generatorul nu a întors imagini.'
+      : ri.rejection ? (ri.rejection === 'unghi diferit' ? 'Imaginea arată un alt unghi.' : 'Imaginea conține mai multe fețe.')
       : bestScore == null ? 'Aplicația nu a putut măsura fața din imagini.'
-      : bestScore < FACE_SHEET_MIN_SCORE ? `Cel mai bun candidat: ${bestScore}%. Prag: ${FACE_SHEET_MIN_SCORE}%.`
-      : `Cel mai bun candidat: ${bestScore}%. Reperul existent a avut o distanță facială mai mică.`;
-    toast(ok ? `🧩 „${name}” e refăcut: ${idPct(x2.d)}%.` : `„${name}”${oldScore} rămâne în fișă. ${reason}`, 8500);
+      : bestScore < FACE_SHEET_MIN_SCORE ? `Cel mai bun candidat a obținut ${bestScore}/100. Pragul este ${FACE_SHEET_MIN_SCORE}/100.`
+      : `Cel mai bun candidat a obținut ${bestScore}/100. Reperul existent are un scor de asemănare mai bun.`;
+    toast(ok ? `🧩 „${name}” e refăcut cu ${idPct(x2.d)}/100.` : `„${name}”${oldScore} rămâne în fișă. ${reason}`, 8500);
     el.remove(); const kk = $('#pfKit'); if(kk) kk.remove(); drawSheet(c, box); });
   // 11.2: ✕ pe o poziție de corp: se reface doar ea; cea veche rămâne dacă nu iese una nouă
   el.querySelectorAll('[data-bsx]').forEach(bt => bt.onclick = async e => {
@@ -9866,7 +9925,7 @@ function drawSheet(c, box){
     if(sheetBusy || kitBusy.has(c.id)){ progress('O fișă se pregătește deja. Poți continua după ce se termină.'); return; }
     for(const button of [go,recovery,importButton].filter(Boolean)) button.disabled = true;
     progress('Caut fotografiile salvate și cererile Runware existente…');
-    const faceReport = {}, bodyReport = {}, failures = [], key = kitKey(c), bv = bodyVer(c), before = c.sheet, missingBefore = referenceGaps(c);
+    const faceReport = {}, bodyReport = {}, failures = [], key = kitKey(c), bv = bodyVer(c), before = c.sheet, beforeBody = c.bsheet, missingBefore = referenceGaps(c);
     const valid = () => charById(c.id) === c && kitKey(c) === key && bodyVer(c) === bv;
     const signal = new AbortController().signal;
     try{
@@ -9884,7 +9943,7 @@ function drawSheet(c, box){
       (missing ? ` Pentru ${missing} poziții nu există fotografii sau cereri înregistrate. Pozele disponibile în Runware pot fi importate în lot.` : '');
     toast(message,6500);
     if(!el.isConnected) return;
-    if(savedFaces || savedBodies || reserves || c.sheet !== before){
+    if(savedFaces || savedBodies || reserves || c.sheet !== before || c.bsheet !== beforeBody){
       el.remove(); const kk = box.querySelector('#pfKit'); if(kk) kk.remove(); drawSheet(c,box);
     }
     const panel = box.querySelector('#pfSheet'); if(!panel) return;
@@ -9897,7 +9956,7 @@ function drawSheet(c, box){
     for(const [report,labels] of [[faceReport,SHEET_RO],[bodyReport,BSHEET_RO]]) for(const [slot,result] of Object.entries(report)){
       const li = document.createElement('li');
       li.textContent = (labels[slot] || slot) + ' · ' + result.status + (result.score == null ? '' :
-        ' · ' + result.score + '%' + (labels === SHEET_RO && result.status === 'sub prag' ? ' (minim ' + FACE_SHEET_MIN_SCORE + '%)' : '')) + (result.source ? ' · ' + result.source : '');
+        ' · ' + result.score + '/100' + (labels === SHEET_RO && result.status === 'sub prag' ? ' (minim ' + FACE_SHEET_MIN_SCORE + '/100)' : '')) + (result.source ? ' · ' + result.source : '');
       list.append(li);
     }
     for(const note of failures){ const li = document.createElement('li'); li.textContent = note; list.append(li); }
@@ -10611,20 +10670,7 @@ function avSoft(c){
 setInterval(avTick, 60e3);
 
 /* ───────── 🗂️ carduri de personaj ───────── */
-function profileAgeValid(v){ return Number.isInteger(v) && v >= 0 && v <= 130; }
-function profileAgeConflicts(age, aspect){
-  if(!profileAgeValid(age)) return [];
-  const t = String(aspect || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-  const patterns = [/\b(?:femeie|barbat|personaj|woman|man|person)\s+(?:adulta?\s+|adult\s+)?(?:de\s+|in varsta de\s+|aged\s+)?(\d{1,3})\s*(?:de\s+)?(?:ani|years? old)\b/g, /\b(\d{1,3})[- ]year[- ]old\s+(?:woman|man|person)\b/g, /^\s*(?:varsta|age)\s*:\s*(\d{1,3})\b/gm];
-  return [...new Set(patterns.flatMap(re=>[...t.matchAll(re)].map(m=>Number(m[1]))))].filter(n=>profileAgeValid(n)&&n!==age);
-}
-function profileAgeDraw(){
-  const input=$('#edProfileAge'), msg=$('#edProfileAgeStatus'); if(!input||!msg)return;
-  const raw=input.value, age=raw===''?null:Number(raw);
-  const conflicts=profileAgeConflicts(age,$('#edAspect').value);
-  msg.textContent=input.validity.badInput || (raw!==''&&!profileAgeValid(age))?'Introdu o vârstă întreagă între 0 și 130.':raw===''?'Vârstă necompletată.':conflicts.length?'Neconcordanță în descriere: '+conflicts.join(', ')+' ani. Verifică profilul.':'Nu s-au detectat contradicții numerice explicite.';
-}
-const CARD_FIELDS = ['profileAge', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang'];
+const CARD_FIELDS = ['city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang'];
 async function exportCard(c){
   toast('Pregătesc cardul…');
   const out = {app:'taifas-card', v:1, date:new Date().toISOString(), char:{}};
@@ -10641,7 +10687,6 @@ async function exportCard(c){
 const CARD_TXT = {outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:6000, speech:600, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
 function cleanCardField(k, v){
   const txt = (x, n) => String(x).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u202A-\u202E\u2066-\u2069]/g, '').slice(0, n).trim();
-  if(k === 'profileAge') return profileAgeValid(v) ? v : undefined;
   if(CARD_TXT[k]) return typeof v === 'string' || typeof v === 'number' ? txt(v, CARD_TXT[k]) : undefined;
   if(k === 'accent') return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : undefined;
   if(k === 'strictIdentity' || k === 'aiPortrait' || k === 'lifeOff' || k === 'avLive' || k === 'sendPics') return typeof v === 'boolean' ? v : undefined;
@@ -18784,7 +18829,7 @@ async function lookRevert(c){
 /* ───────── EDITOR ───────── */
 let ed = null; // {id|null, photoBlob|null, photoKey}
 function edModeSet(adv){ $('#vEdit').classList.toggle('ed-advanced', adv); $('#vEdit').classList.toggle('ed-simple', !adv); $('#edMode').textContent = adv ? '✨ Mod simplu' : '⚙️ Avansat'; $('#edMode').setAttribute('aria-pressed', String(adv)); }
-const STUDIO_FIELDS = ['edProfileAge','edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
+const STUDIO_FIELDS = ['edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
 let studioDraftWrites = Promise.resolve();
 function studioSource(source){
   ed.source = source;
@@ -18891,7 +18936,6 @@ async function openEditor(id){
   $('#edPrepareRefs').checked = !c && S.preKit !== 'off';
   $('#edName').value = c?.name || ''; $('#edTag').value = c?.tag || '';
   $('#edAspect').value = c?.aspect || ''; $('#edPersona').value = c?.persona || '';
-  $('#edProfileAge').value = profileAgeValid(c?.profileAge) ? String(c.profileAge) : ''; profileAgeDraw();
   duoFill(c);   // 9.63
   $('#edCallLang').value = callLanguage(c) ? c.callLang : '';
   $('#edSpeech').value = c?.speech || ''; $('#edGreet').value = c?.greet || '';
@@ -18926,7 +18970,6 @@ function edGo(n){
   $('#edNext').textContent = edStep < 4 ? 'Continuă ›' : (ed && ed.id ? 'Salvează' : 'Creează personajul');
   $('#edSave').hidden = !(ed && ed.id);
   $('#edScroll').scrollTop = 0;
-  profileAgeDraw();
   if(edStep === 3) drawEdPreview();
   if(edStep === 4) drawStudioReview();
   storeStudioDraft();
@@ -19157,8 +19200,6 @@ async function persistEditorCharacter(target, draft, baseline, isNew){
 async function saveEditorNow(){
   let name = $('#edName').value.trim();
   if(!name){ edGo(1); toast('Pune un nume.'); $('#edName').focus(); return; }
-  const ageInput = $('#edProfileAge'), rawAge = ageInput.value, profileAge = rawAge === '' ? null : Number(rawAge);
-  if(ageInput.validity.badInput || (rawAge !== '' && !profileAgeValid(profileAge))){ edGo(1); toast('Vârstă invalidă.'); ageInput.focus(); return; }
   const duo = duoRead(); if(duo === false) return;   // 9.63
   const E = ed, existing = E.id ? charById(E.id) : null;
   if(E.id && !existing) throw Error('Personajul nu mai există.');
@@ -19189,7 +19230,6 @@ async function saveEditorNow(){
     else if(c.duo){ c.duo.on = false; }
     if(prepare && sheetOn(c)){ c.referenceSetup = c.photo; delete c.referenceAutoOff; }
     else if(isNew) c.referenceAutoOff = !prepare;
-    if(profileAge === null) delete c.profileAge; else c.profileAge = profileAge;
     await persistEditorCharacter(target,c,baseline,isNew);
   }catch(error){
     await Promise.allSettled(created.map(key=>delImg(key)));
@@ -20023,7 +20063,6 @@ function bind(){
     storeStudioDraft();
   };
   $('#vEdit').addEventListener('input', storeStudioDraft);
-  $('#vEdit').addEventListener('input', profileAgeDraw);
   $('#vEdit').addEventListener('change', storeStudioDraft);
   $('#edPrepareRefs').onchange = edIdCard;
   $('#edReferenceHistory').onclick = studioReferenceHistory;
