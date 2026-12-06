@@ -6708,6 +6708,88 @@ function bodyComparisonAvailable(m){
     && rw.params.outputFormat === 'JPG' && rw.params.outputQuality === 94 && rw.params.acceleration === 'none'
     && rw.referenceManifest?.length >= 2 && rw.prompt?.includes("whole body (its head is blurred on purpose: take ONLY the body from it"));
 }
+function neutralBodyComparisonAvailable(m){
+  return bodyComparisonAvailable(m) && !!(m.reviewImg && m.photoDiagnostic.chatBodyRef?.k && m.photoDiagnostic.runware.taskUUID);
+}
+function neutralMaskBounds(mask){
+  let left = 256, right = -1, top = 256, bottom = -1;
+  for(let i = 0; i < mask.length; i++){
+    if(!(mask[i] >= .5)) continue;
+    const x = i % 256, y = Math.floor(i / 256);
+    left = Math.min(left,x); right = Math.max(right,x);
+    top = Math.min(top,y); bottom = Math.max(bottom,y);
+  }
+  if(right <= left || bottom <= top) return null;
+  return [Math.max(0,left / 256 - .075),Math.max(0,top / 256 - .04),
+    Math.min(1,(right + 1) / 256 + .075),Math.min(1,(bottom + 1) / 256 + .04)];
+}
+function neutralMaskLayers(main, detail, bounds, width, height){
+  const [left,top,right,bottom] = bounds;
+  const alpha = new Float32Array(width * height), totals = new Float32Array(8), losses = new Float32Array(8);
+  for(let y = 0; y < height; y++){
+    const v = (y + .5) / height, row = Math.min(255,Math.floor(v * 256));
+    for(let x = 0; x < width; x++){
+      const u = (x + .5) / width, col = Math.min(255,Math.floor(u * 256));
+      const first = main[row * 256 + col];
+      const second = u < left || u > right || v < top || v > bottom ? 0 :
+        detail[Math.min(255,Math.floor((v - top) / (bottom - top) * 256)) * 256 + Math.min(255,Math.floor((u - left) / (right - left) * 256))];
+      const conservative = smooth01(.35,.78,Math.min(first,second));
+      alpha[y * width + x] = conservative;
+      if(Math.max(first,second) >= .78 && v >= top && v <= bottom){
+        const band = Math.min(3,Math.floor((v - top) / (bottom - top) * 4)) * 2 + +(u > (left + right) / 2);
+        totals[band]++; losses[band] += 1 - conservative;
+      }
+    }
+  }
+  return {alpha, loss:Math.max(...Array.from(totals,(n,i)=>n >= 100 ? losses[i] / n : 0))};
+}
+function neutralPoseProblem(before,after,width,height){
+  const torso = [5,6,11,12], limbs = [9,10,13,14,15,16];
+  const visible = (points,i)=>posePointVisible(points,i,width,height);
+  if(!torso.every(i=>visible(before,i))) return 'Poziția corpului nu a putut fi verificată pe reper.';
+  if([...torso,...limbs].some(i=>visible(before,i) && (!visible(after,i)
+    || Math.hypot(before[i][0] - after[i][0],before[i][1] - after[i][1]) > Math.max(width,height) * .045)))
+    return 'Izolarea schimbă poziția detectată a corpului sau ascunde un membru.';
+  const posture = postureFromKp(before,width,height)?.k;
+  if(posture && posture !== postureFromKp(after,width,height)?.k) return 'Poziția corpului nu a rămas verificabilă.';
+  return '';
+}
+async function neutralBodyComparisonImage(original, source){
+  const srcURL = URL.createObjectURL(source), originalURL = URL.createObjectURL(original);
+  try{
+    const [src,base] = await Promise.all([loadImgEl(srcURL),loadImgEl(originalURL)]);
+    const W = src.naturalWidth, H = src.naturalHeight, size = base.naturalWidth;
+    if(!W || !H || size !== 512 || base.naturalHeight !== size) throw Error('Reperul original nu are încadrarea compatibilă.');
+    const main = await segMask(src), bounds = neutralMaskBounds(main);
+    if(!bounds) throw Error('Telefonul sau PC-ul nu a putut separa persoana de fundal.');
+    const [x0,y0,x1,y1] = bounds, zoom = document.createElement('canvas');
+    zoom.width = zoom.height = 256;
+    zoom.getContext('2d').drawImage(src,x0 * W,y0 * H,(x1 - x0) * W,(y1 - y0) * H,0,0,256,256);
+    const detail = await segMask(zoom), scale = size / Math.max(W,H);
+    const width = Math.round(W * scale), height = Math.round(H * scale);
+    const left = Math.round((size - W * scale) / 2), top = Math.round((size - H * scale) / 2);
+    const {alpha,loss} = neutralMaskLayers(main,detail,bounds,width,height);
+    const cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const g = cv.getContext('2d',{willReadFrequently:true});
+    g.drawImage(base,0,0);
+    const frame = g.getImageData(0,0,size,size);
+    for(let y = 0; y < size; y++) for(let x = 0; x < size; x++){
+      const inside = x >= left && x < left + width && y >= top && y < top + height;
+      const a = inside ? alpha[(y - top) * width + x - left] : 0, i = (y * size + x) * 4;
+      for(let channel = 0; channel < 3; channel++) frame.data[i + channel] = Math.round(frame.data[i + channel] * a + 138 * (1 - a));
+    }
+    g.putImageData(frame,0,0);
+    const blob = await new Promise(resolve=>cv.toBlob(resolve,'image/jpeg',.92));
+    if(!blob) throw Error('Previzualizarea fundalului neutru nu a putut fi salvată.');
+    const candidateURL = URL.createObjectURL(blob);
+    try{
+      const before = await crPose(base), after = await crPose(await loadImgEl(candidateURL));
+      const warning = neutralPoseProblem(before,after,size,size) ||
+        (loss > .20 ? 'Cele două măști pierd o parte prea mare dintr-o zonă a conturului.' : '');
+      return {blob,warning};
+    } finally { URL.revokeObjectURL(candidateURL); }
+  } finally { URL.revokeObjectURL(srcURL); URL.revokeObjectURL(originalURL); }
+}
 async function prepareChatBodyComparison(c,m,signal,localOnly = false){
   if(!c?.photo || !bodyComparisonAvailable(m)) throw Error('Diagnosticul acestei fotografii nu permite reconstrucția reperelor.');
   const rw = m.photoDiagnostic.runware, shot = m.reviewScene;
@@ -6734,14 +6816,24 @@ async function previewChatBodyComparison(c,m,image){
   const alternate = await toJpegC(masked,768,.92);
   const [candidate] = await rwReferenceManifest([alternate]);
   if(!candidate.sha256 || candidate.sha256 === original.sha256) throw Error('Cele două repere corporale sunt identice sau nu pot fi verificate.');
-  return {rw,original,candidate,count:manifest.length,refs:refs.map((ref,i)=>i === 1 ? alternate : ref)};
+  return {rw,original,candidate,count:manifest.length,refs:refs.map((ref,i)=>i === 1 ? alternate : ref),mode:'alternate'};
 }
-function chatBodyComparisonJob(m){
+async function previewNeutralBodyComparison(c,m){
+  if(!neutralBodyComparisonAvailable(m)) throw Error('Reperul original pentru acest diagnostic nu a fost salvat.');
+  const {rw,refs,manifest,comparisonRef} = await prepareChatBodyComparison(c,m,undefined,true);
+  const {blob,warning} = await neutralBodyComparisonImage(refs[1],comparisonRef.chatBodyRef.b);
+  const [candidate] = await rwReferenceManifest([blob]), original = manifest[1];
+  if(!candidate.sha256 || candidate.sha256 === original.sha256) throw Error('Varianta cu fundal neutru nu poate fi verificată.');
+  return {rw,original,originalBlob:refs[1],candidate,count:manifest.length,refs:refs.map((ref,i)=>i === 1 ? blob : ref),mode:'neutral',warning};
+}
+function chatBodyComparisonJob(m,mode = 'alternate'){
   const id = m?.photoDiagnostic?.runware?.taskUUID;
-  return m?.reviewImg && bodyComparisonAvailable(m) && typeof id === 'string' && id ? 'body-ab:' + id : '';
+  if(mode === 'neutral' && !neutralBodyComparisonAvailable(m)) return '';
+  return m?.reviewImg && bodyComparisonAvailable(m) && typeof id === 'string' && id ?
+    (mode === 'neutral' ? 'body-ab-neutral:' : 'body-ab:') + id : '';
 }
-async function runChatBodyComparisonVariant(m,prepared){
-  const job = chatBodyComparisonJob(m);
+async function runChatBodyComparisonVariant(m,prepared,mode = 'alternate'){
+  const job = chatBodyComparisonJob(m,mode);
   if(!job) throw Error('Fotografia A sau identificatorul cererii originale lipsește.');
   const baseline = await DB.get(m.reviewImg);
   if(!baseline) throw Error('Fotografia A nu mai este disponibilă în aplicație.');
@@ -6754,7 +6846,8 @@ async function runChatBodyComparisonVariant(m,prepared){
     throw Error(result.reason || 'Varianta B este încă indisponibilă. Poți verifica rezultatul aceleiași cereri.');
   }
   if(previous?.done) throw Error(previous.reason || 'Generarea B a fost încercată deja.');
-  if(prepared?.rw !== m.photoDiagnostic.runware) throw Error('Verifică din nou reperele pentru această fotografie.');
+  if(prepared?.rw !== m.photoDiagnostic.runware || prepared.mode !== mode) throw Error('Verifică din nou reperele pentru această fotografie.');
+  if(prepared.warning) throw Error(prepared.warning);
   if(!rwFor('ancorat') || rwCapLeft() < rwPer()) throw Error('Runware nu este disponibil sau plafonul nu acoperă o imagine.');
   const {rw,refs} = prepared;
   try{
@@ -6766,18 +6859,19 @@ async function runChatBodyComparisonVariant(m,prepared){
     throw error;
   }
 }
-function openChatBodyComparisonPreview(c,m){
-  const panel = openSheet(`<h4>Verificare locală A/B</h4><div class="pad">
-    <label for="bodyABPhoto">Fotografia alternativă de corp</label><input id="bodyABPhoto" type="file" accept="image/*">
+function openChatBodyComparisonPreview(c,m,mode = 'alternate'){
+  const neutral = mode === 'neutral';
+  const panel = openSheet(`<h4>${neutral ? 'Verifică fundalul neutru' : 'Verificare locală A/B'}</h4><div class="pad">
+    ${neutral ? '' : '<label for="bodyABPhoto">Fotografia alternativă de corp</label><input id="bodyABPhoto" type="file" accept="image/*">'}
     <p data-body-ab-status aria-live="polite"></p><div data-body-ab-preview></div>
     <div class="btns"><button class="btn pri" type="button" data-body-ab-run hidden>Generează doar B</button>
     <button class="btn" type="button" data-close>Închide</button></div></div>`);
   panel.querySelector('.sheet').classList.add('body-ab-sheet');
   const input = panel.querySelector('#bodyABPhoto'), status = panel.querySelector('[data-body-ab-status]'), preview = panel.querySelector('[data-body-ab-preview]');
-  const run = panel.querySelector('[data-body-ab-run]'), job = chatBodyComparisonJob(m);
+  const run = panel.querySelector('[data-body-ab-run]'), job = chatBodyComparisonJob(m,mode);
   let prepared = null, previous = null;
   const drawAction = () => {
-    run.hidden = !job || !!previous?.done || !(previous?.taskUUID || previous?.images?.length || prepared);
+    run.hidden = !job || !!previous?.done || !(previous?.taskUUID || previous?.images?.length || (prepared && !prepared.warning));
     run.textContent = previous?.images?.length ? 'Vezi rezultatele A/B' : previous?.taskUUID ? 'Verifică rezultatul B' : 'Generează doar B';
   };
   const refresh = async () => {
@@ -6786,41 +6880,49 @@ function openChatBodyComparisonPreview(c,m){
     if(previous?.done) status.textContent = previous.reason || 'Generarea B a fost încercată deja.';
     drawAction();
   };
+  const showPreview = async image => {
+    prepared = null; run.disabled = true;
+    status.textContent = neutral ? 'Verific reperul și separ fundalul pe acest dispozitiv…' : 'Verific reperele originale…';
+    preview.replaceChildren(); if(input) input.disabled = true; drawAction();
+    try{
+      const verified = neutral ? await previewNeutralBodyComparison(c,m) : await previewChatBodyComparison(c,m,image);
+      if(!panel.isConnected) return;
+      const {rw,original,candidate,count,warning} = verified;
+      const views = neutral ? await Promise.all([verified.originalBlob,verified.refs[1]].map(async blob=>'data:image/jpeg;base64,'+await b64C(blob))) :
+        [original,candidate].map(r=>r.thumbnail || '');
+      if(!panel.isConnected) return;
+      prepared = verified;
+      status.textContent = warning ? warning + ' Reperul original rămâne disponibil.' :
+        `${count}/${count} amprente originale verificate. În varianta B diferă doar reperul 2. ${rw.model} · seed ${rw.params.seed}.`;
+      preview.innerHTML = `<div class="body-ab">${views.map((url,i)=>`<figure>${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url) ? `<img src="${esc(url)}" alt="">` : ''}<figcaption>${i ? (neutral ? 'B · fundal neutru' : 'B · reper alternativ') : 'A · reper original'}</figcaption></figure>`).join('')}</div>`;
+    }catch(error){ if(panel.isConnected) status.textContent = String(error.message || error); }
+    finally{ if(input){ input.value = ''; input.disabled = !!previous; } run.disabled = false; drawAction(); }
+  };
   refresh().then(() => {
-    if(!panel.isConnected || !previous) return;
-    input.disabled = true;
+    if(!panel.isConnected) return;
+    if(!previous) return neutral ? showPreview() : undefined;
+    if(input) input.disabled = true;
     if(previous.images?.length) status.textContent = 'Rezultatul B este salvat pe acest dispozitiv.';
     else if(previous.taskUUID) status.textContent = 'Poți verifica rezultatul cererii B existente.';
   }).catch(error => { if(panel.isConnected) status.textContent = String(error.message || error); });
-  input.onchange = async () => {
-    const image = input.files[0]; if(!image || previous) return;
-    prepared = null; run.disabled = true;
-    status.textContent = 'Verific reperele originale…'; preview.replaceChildren(); input.disabled = true; drawAction();
-    try{
-      const verified = await previewChatBodyComparison(c,m,image);
-      if(!panel.isConnected) return;
-      prepared = verified;
-      const {rw,original,candidate,count} = verified;
-      status.textContent = `${count}/${count} amprente originale verificate. În varianta B diferă doar reperul 2. ${rw.model} · seed ${rw.params.seed}.`;
-      preview.innerHTML = `<div class="body-ab">${[original,candidate].map((r,i)=>`<figure>${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumbnail||'') ? `<img src="${esc(r.thumbnail)}" alt="">` : ''}<figcaption>${i ? 'B · reper alternativ' : 'A · reper original'}</figcaption></figure>`).join('')}</div>`;
-    }catch(error){ if(panel.isConnected) status.textContent = String(error.message || error); }
-    finally{ input.value = ''; input.disabled = !!previous; run.disabled = false; drawAction(); }
+  if(input) input.onchange = () => {
+    const image = input.files[0]; if(image && !previous) return showPreview(image);
   };
   run.onclick = async () => {
     if(run.disabled || run.hidden || !job) return;
-    run.disabled = input.disabled = true;
+    run.disabled = true; if(input) input.disabled = true;
     try{
       await refresh();
       if(!panel.isConnected || previous?.done) return;
       if(!previous && !confirm('Generezi o singură imagine Runware pentru varianta B. Cost estimat ' + usd4(rwPer()) + '. Fotografia A este refolosită. Continui?')) return;
       status.textContent = previous ? 'Caut rezultatul B deja solicitat…' : 'Generez doar varianta B…';
-      const images = await runChatBodyComparisonVariant(m,prepared);
+      const images = await runChatBodyComparisonVariant(m,prepared,mode);
       if(!panel.isConnected) return;
-      await showChatBodyComparisonResults(images,['A · fotografia existentă','B · fotografia cu reperul alternativ'],m.photoDiagnostic.runware.params.seed);
+      await showChatBodyComparisonResults(images,['A · fotografia existentă',neutral ? 'B · fotografia cu reper pe fundal neutru' : 'B · fotografia cu reperul alternativ'],m.photoDiagnostic.runware.params.seed);
     }catch(error){ if(panel.isConnected) status.textContent = String(error.message || error); }
     finally{
       if(panel.isConnected) await refresh().catch(()=>{});
-      run.disabled = false; input.disabled = !!previous;
+      run.disabled = false; if(input) input.disabled = !!previous;
     }
   };
 }
@@ -11089,7 +11191,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
   let inner, cls = me ? 'me' : 'ai';
   if(m.pendingImg){ const stg = live && live.ch === chat && live.stage || {t:'✨ Se pregătește', p:8, pv:0}, pcx = duoOn(cur) && m.who != null ? duoChar(cur, m.who) || cur : cur;   // 14.3
     inner = `<div class="picload">${pcx.photo ? `<img class="plbg" data-k="${esc(photoNow(pcx))}" alt="">` : ''}<div class="plgrain"></div><div class="plin"><span class="shut"><i></i></span><b>${esc(m.duoBoth ? duoNm(cur, 0) + ' și ' + duoNm(cur, 1) + ' îți fac' : pcx.name + ' îți face')} o poză</b><small>${esc(whereIn(chat.where) || 'se aranjează…')}</small><span class="plst">${esc(stg.t)}</span><span class="plbar"><i style="width:${stg.pv || 0}%"></i></span><span class="plpct">${Math.floor(stg.pv || 0)}%</span></div></div>`; cls += ' picm'; }
-  else if(m.err) inner = `<div style="min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box" class="bub err${m.errKind === 'flag' ? ' flag' : ''}">${m.errKind === 'flag' ? '🚫' : '⚠️'} ${esc(m.err)}${m.reviewImg ? `<div><small>Diagnostic local — fotografia nu este publicată.</small><img class="pic" style="max-width:100%;border-radius:8px" data-k="${esc(m.reviewImg)}" alt="Fotografie pentru verificare"><details style="min-width:0;max-width:100%;overflow:hidden;overflow-wrap:anywhere"><summary>Diagnostic complet</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(photoDetails62(m))}</p>${photoReferenceThumbs(m)}</details><button class="btn sm" data-review-reeval>Reevaluează fotografia</button> ${bodyComparisonAvailable(m) ? '<button class="btn sm" data-review-body-ab-preview>Verifică A/B local</button> <button class="btn sm" data-review-body-ab>Compară reperele de corp</button>' : ''} <button class="btn sm" data-review-accept>Acceptă manual</button> <button class="btn sm" data-review-delete>Șterge fotografia</button></div>` : ''}</div>`;
+  else if(m.err) inner = `<div style="min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box" class="bub err${m.errKind === 'flag' ? ' flag' : ''}">${m.errKind === 'flag' ? '🚫' : '⚠️'} ${esc(m.err)}${m.reviewImg ? `<div><small>Diagnostic local — fotografia nu este publicată.</small><img class="pic" style="max-width:100%;border-radius:8px" data-k="${esc(m.reviewImg)}" alt="Fotografie pentru verificare"><details style="min-width:0;max-width:100%;overflow:hidden;overflow-wrap:anywhere"><summary>Diagnostic complet</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(photoDetails62(m))}</p>${photoReferenceThumbs(m)}</details><button class="btn sm" data-review-reeval>Reevaluează fotografia</button> ${bodyComparisonAvailable(m) ? '<button class="btn sm" data-review-body-ab-preview>Verifică A/B local</button> <button class="btn sm" data-review-body-ab>Compară reperele de corp</button>' : ''} ${neutralBodyComparisonAvailable(m) ? '<button class="btn sm" data-review-body-ab-preview="neutral">Verifică fundalul neutru</button>' : ''} <button class="btn sm" data-review-accept>Acceptă manual</button> <button class="btn sm" data-review-delete>Șterge fotografia</button></div>` : ''}</div>`;
   else if(m.img && !me){
     cls += ' picm';
     const fresh = !devDone.has(m.img) && m.ts && Date.now() - m.ts < 3 * 60e3;   // poza abia sosită „se developează”
@@ -19866,8 +19968,11 @@ function bind(){
     if(e.target.closest('.hero')){ charProfile(cur.id); return; }
     const w = e.target.closest('.mw'); if(!w) return;
     const i = +w.dataset.i, m = chat.msgs[i];
-    if(e.target.closest('[data-review-body-ab-preview]')){
-      if(!busy && m?.reviewImg && bodyComparisonAvailable(m)) openChatBodyComparisonPreview(cur,m);
+    const bodyPreview = e.target.closest('[data-review-body-ab-preview]');
+    if(bodyPreview){
+      const neutral = bodyPreview.dataset.reviewBodyAbPreview === 'neutral';
+      if(!busy && m?.reviewImg && (neutral ? neutralBodyComparisonAvailable(m) : bodyComparisonAvailable(m)))
+        openChatBodyComparisonPreview(cur,m,neutral ? 'neutral' : 'alternate');
       return;
     }
     const compareButton = e.target.closest('[data-review-body-ab]');
