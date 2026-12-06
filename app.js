@@ -10611,7 +10611,20 @@ function avSoft(c){
 setInterval(avTick, 60e3);
 
 /* ───────── 🗂️ carduri de personaj ───────── */
-const CARD_FIELDS = ['city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang'];
+function profileAgeValid(v){ return Number.isInteger(v) && v >= 0 && v <= 130; }
+function profileAgeConflicts(age, aspect){
+  if(!profileAgeValid(age)) return [];
+  const t = String(aspect || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const patterns = [/\b(?:femeie|barbat|personaj|woman|man|person)\s+(?:adulta?\s+|adult\s+)?(?:de\s+|in varsta de\s+|aged\s+)?(\d{1,3})\s*(?:de\s+)?(?:ani|years? old)\b/g, /\b(\d{1,3})[- ]year[- ]old\s+(?:woman|man|person)\b/g, /^\s*(?:varsta|age)\s*:\s*(\d{1,3})\b/gm];
+  return [...new Set(patterns.flatMap(re=>[...t.matchAll(re)].map(m=>Number(m[1]))))].filter(n=>profileAgeValid(n)&&n!==age);
+}
+function profileAgeDraw(){
+  const input=$('#edProfileAge'), msg=$('#edProfileAgeStatus'); if(!input||!msg)return;
+  const raw=input.value, age=raw===''?null:Number(raw);
+  const conflicts=profileAgeConflicts(age,$('#edAspect').value);
+  msg.textContent=input.validity.badInput || (raw!==''&&!profileAgeValid(age))?'Introdu o vârstă întreagă între 0 și 130.':raw===''?'Vârstă necompletată.':conflicts.length?'Neconcordanță în descriere: '+conflicts.join(', ')+' ani. Verifică profilul.':'Nu s-au detectat contradicții numerice explicite.';
+}
+const CARD_FIELDS = ['profileAge', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang'];
 async function exportCard(c){
   toast('Pregătesc cardul…');
   const out = {app:'taifas-card', v:1, date:new Date().toISOString(), char:{}};
@@ -10628,6 +10641,7 @@ async function exportCard(c){
 const CARD_TXT = {outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:6000, speech:600, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
 function cleanCardField(k, v){
   const txt = (x, n) => String(x).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u202A-\u202E\u2066-\u2069]/g, '').slice(0, n).trim();
+  if(k === 'profileAge') return profileAgeValid(v) ? v : undefined;
   if(CARD_TXT[k]) return typeof v === 'string' || typeof v === 'number' ? txt(v, CARD_TXT[k]) : undefined;
   if(k === 'accent') return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : undefined;
   if(k === 'strictIdentity' || k === 'aiPortrait' || k === 'lifeOff' || k === 'avLive' || k === 'sendPics') return typeof v === 'boolean' ? v : undefined;
@@ -18770,7 +18784,7 @@ async function lookRevert(c){
 /* ───────── EDITOR ───────── */
 let ed = null; // {id|null, photoBlob|null, photoKey}
 function edModeSet(adv){ $('#vEdit').classList.toggle('ed-advanced', adv); $('#vEdit').classList.toggle('ed-simple', !adv); $('#edMode').textContent = adv ? '✨ Mod simplu' : '⚙️ Avansat'; $('#edMode').setAttribute('aria-pressed', String(adv)); }
-const STUDIO_FIELDS = ['edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
+const STUDIO_FIELDS = ['edProfileAge','edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
 let studioDraftWrites = Promise.resolve();
 function studioSource(source){
   ed.source = source;
@@ -18877,6 +18891,7 @@ async function openEditor(id){
   $('#edPrepareRefs').checked = !c && S.preKit !== 'off';
   $('#edName').value = c?.name || ''; $('#edTag').value = c?.tag || '';
   $('#edAspect').value = c?.aspect || ''; $('#edPersona').value = c?.persona || '';
+  $('#edProfileAge').value = profileAgeValid(c?.profileAge) ? String(c.profileAge) : ''; profileAgeDraw();
   duoFill(c);   // 9.63
   $('#edCallLang').value = callLanguage(c) ? c.callLang : '';
   $('#edSpeech').value = c?.speech || ''; $('#edGreet').value = c?.greet || '';
@@ -18911,6 +18926,7 @@ function edGo(n){
   $('#edNext').textContent = edStep < 4 ? 'Continuă ›' : (ed && ed.id ? 'Salvează' : 'Creează personajul');
   $('#edSave').hidden = !(ed && ed.id);
   $('#edScroll').scrollTop = 0;
+  profileAgeDraw();
   if(edStep === 3) drawEdPreview();
   if(edStep === 4) drawStudioReview();
   storeStudioDraft();
@@ -19141,6 +19157,8 @@ async function persistEditorCharacter(target, draft, baseline, isNew){
 async function saveEditorNow(){
   let name = $('#edName').value.trim();
   if(!name){ edGo(1); toast('Pune un nume.'); $('#edName').focus(); return; }
+  const ageInput = $('#edProfileAge'), rawAge = ageInput.value, profileAge = rawAge === '' ? null : Number(rawAge);
+  if(ageInput.validity.badInput || (rawAge !== '' && !profileAgeValid(profileAge))){ edGo(1); toast('Vârstă invalidă.'); ageInput.focus(); return; }
   const duo = duoRead(); if(duo === false) return;   // 9.63
   const E = ed, existing = E.id ? charById(E.id) : null;
   if(E.id && !existing) throw Error('Personajul nu mai există.');
@@ -19171,6 +19189,7 @@ async function saveEditorNow(){
     else if(c.duo){ c.duo.on = false; }
     if(prepare && sheetOn(c)){ c.referenceSetup = c.photo; delete c.referenceAutoOff; }
     else if(isNew) c.referenceAutoOff = !prepare;
+    if(profileAge === null) delete c.profileAge; else c.profileAge = profileAge;
     await persistEditorCharacter(target,c,baseline,isNew);
   }catch(error){
     await Promise.allSettled(created.map(key=>delImg(key)));
@@ -20004,6 +20023,7 @@ function bind(){
     storeStudioDraft();
   };
   $('#vEdit').addEventListener('input', storeStudioDraft);
+  $('#vEdit').addEventListener('input', profileAgeDraw);
   $('#vEdit').addEventListener('change', storeStudioDraft);
   $('#edPrepareRefs').onchange = edIdCard;
   $('#edReferenceHistory').onclick = studioReferenceHistory;

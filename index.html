@@ -2390,6 +2390,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
         <div class="hint" id="edCreaOff" hidden>Pornește pozele din Setări → Poze ca AI-ul să-i poată face poza din descriere.</div>
         <div class="lblrow"><label for="edName">Nume</label><button type="button" class="btn sm" id="edNameGen">🎲 Alte nume</button></div>
         <input id="edName" placeholder="ex. Ana" maxlength="40">
+        <label for="edProfileAge">Vârsta (ani, opțional)</label><input id="edProfileAge" type="number" min="0" max="130" step="1" inputmode="numeric" placeholder="Nespecificată">
+        <p id="edProfileAgeStatus" role="status" aria-live="polite"></p>
         <div class="namechips" id="edNames"></div>
         <label for="edTag">Pe scurt</label>
         <input id="edTag" placeholder="o frază care apare pe card" maxlength="120">
