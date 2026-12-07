@@ -15709,6 +15709,24 @@ function vfWord(c, e){
   if(VF_LAUGH.test(w)) V.laughT = now;   // 9.81
   if(/^[.!?…]/.test(after) || VF_WARM.test(w)){ V.lensUntil = now + 1300 + Math.random() * 900; V.sacAt = now; }   // 9.23: îți spune asta în ochi
 }
+function vfFraming(w, h, width, height, face){
+  const scale = Math.max(width / w, height / h, Math.min(height * .24, width * .36) / face.height);
+  const dw = w * scale, dh = h * scale;
+  return {width:dw, height:dh,
+    left:Math.max(width - dw, Math.min(0, width * .5 - face.x * scale)),
+    top:Math.max(height - dh, Math.min(0, height * .32 - face.y * scale))};
+}
+function vfApplyFraming(V){
+  const {img, w, h, face} = V.frame;
+  const parent = V.cv.parentElement;
+  if(!parent || !parent.clientWidth || !parent.clientHeight) return;
+  const box = vfFraming(w, h, parent.clientWidth, parent.clientHeight, face);
+  for(const layer of [img, V.cv]){
+    for(const [key, value] of Object.entries(box)) layer.style[key] = value + 'px';
+    layer.style.objectFit = 'fill';
+    layer.style.transformOrigin = (face.x / w * 100) + '% ' + (face.y / h * 100) + '%';
+  }
+}
 async function vfSwitch(c, img){
   const V = c.vf; if(!V || !img) return;
   V.ready = false; V.cv.classList.remove('on');
@@ -15723,6 +15741,9 @@ async function vfSwitch(c, img){
     const W0 = img.naturalWidth, H0 = img.naturalHeight;
     if(!L || (L[16][0] - L[0][0]) < W0 * .06){ V.why = L ? 'fața e prea mică în imagine' : 'nu găsesc fața în imagine (nici ochii)'; return; }   // fără față sau prea mică: rămâne imaginea simplă
     V.how = L.how || '';
+    V.frame = {img, w:W0, h:H0, face:{x:(L[36][0] + L[45][0]) / 2,
+      y:(L[36][1] + L[45][1]) / 2, height:Math.max(1, L[8][1] - (L[19][1] + L[24][1]) / 2)}};
+    vfApplyFraming(V);
     const k = Math.min(1, 1024 / Math.max(W0, H0)), W = Math.round(W0 * k), H = Math.round(H0 * k);
     V.cv.width = W; V.cv.height = H;
     const pts = L.map(([x, y]) => [x * k, y * k]);
@@ -16100,7 +16121,9 @@ function vfStart(c){
   let g; try{ g = vfGL(cv); }catch(e){ g = null; }
   if(!g){ c.vfWhy = 'telefonul n-a pornit WebGL: rămâne imaginea simplă, fără gură'; return; }   // fără WebGL: rămâne imaginea simplă
   cvd.insertBefore(cv, cvd.querySelector('.cgrain')); cvd.classList.add('vf');
-  c.vf = {cv, g, q:[], open:0, ready:false};
+  const V = c.vf = {cv, g, q:[], open:0, ready:false};
+  V.resize = new ResizeObserver(() => { if(V.frame) vfApplyFraming(V); });
+  V.resize.observe(cvd);
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if(c.vf) c.vf.ready = false; });
   let last = 0;
   const loop = now => {
@@ -16114,7 +16137,7 @@ function vfStart(c){
   c.vf.raf = requestAnimationFrame(loop);
   vfSwitch(c, cvd.querySelector('img.on'));
 }
-function vfStop(c){ if(!c || !c.vf) return; cancelAnimationFrame(c.vf.raf); try{ const x = c.vf.g.gl.getExtension('WEBGL_lose_context'); if(x) x.loseContext(); }catch(e){} c.vf = null; }
+function vfStop(c){ if(!c || !c.vf) return; cancelAnimationFrame(c.vf.raf); c.vf.resize.disconnect(); try{ const x = c.vf.g.gl.getExtension('WEBGL_lose_context'); if(x) x.loseContext(); }catch(e){} c.vf = null; }
 /* ═════════ 🎬 9.23: apelul video realist, tot în telefon, fără niciun cost ═════════
    Sunetul camerei ei (WebAudio), vocea cu emoție, „îhî / da” cât vorbești, adâncime 3D (segmentarea persoanei în telefon),
    lumina ei reală (ora, apusul, norii), telefonul ținut în mână / sprijinit / în mers, „stai să-ți arăt” (o poză din telefonul ei),
