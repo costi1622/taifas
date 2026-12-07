@@ -11736,6 +11736,7 @@ async function rvNext(){
 }
 function rvBegin(u, dur){
   u._st = performance.now(); u._tm = [];
+  RV.amp = u._src ? 0 : -1;
   try{ u._start && u._start.call(u, {type:'start', utterance:u}); }catch(e){ console.warn(e); }
   // cuvintele, pe durata reală a sunetului (subtitrarea se aprinde, gura le urmează)
   const L = u.text.length || 1, lead = .08, span = Math.max(.2, dur - lead - .15);
@@ -14979,7 +14980,7 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
   return Promise.all(parts.map(([s, at], k) => new Promise(res => {
     const u = new SpeechSynthesisUtterance(s); u.lang = speechLang; if(v) u.voice = v; if(american) u._strictVoice = true; else u._rc = vc; u._rtag = 'apel'; if(fill) u._fill = 1;   // 12.9
     const P = callProso(c, s, text, v); u.pitch = who ? Math.min(2, P.pitch + .14) : P.pitch * (c.sleepy ? .96 : 1); u.rate = P.rate * (c.sleepy && !who ? .9 : 1); u.volume = P.vol;   // 9.98: alt ton pentru a doua voce
-    u.onstart = () => { if(!current()) return; u._t0 = performance.now(); if(!who) ccTalk(c, true); if(c.state !== 'listen'){ c.state = 'speak'; callState(who ? who.name + ' vorbește' : 'vorbește', 'speak'); callBarge(c); if(!who) vfUtter(c, u); } };   // 9.62: gura pe cronologia textului
+    u.onstart = () => { if(!current()) return; u._t0 = performance.now(); if(!who) ccTalk(c, true); if(c.state !== 'listen'){ c.state = 'speak'; if(!who && c.video){ c.faceSpeech = u; vfUtter(c, u); } callState(who ? who.name + ' vorbește' : 'vorbește', 'speak'); callBarge(c); } };
     u.onboundary = e => {
       if(!current()) return;
       if(turn && Number.isFinite(e.charIndex) && e.charIndex > 0){
@@ -14992,6 +14993,7 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
       if(window.__talk) window.__talk(e, capOff + at);
     };
     u.onend = u.onerror = ev => {
+      vfEndSpeech(c,u);
       if(!current()){ res(); return; }
       if(!who) ccTalk(c, false);   // 12.6
       if(ev && ev.type === 'end' && u._t0){
@@ -15205,7 +15207,7 @@ function callInterrupt(c, recognition, result){
   callStopBarge(c);
   if(c.scriptStop) c.scriptStop();
   ccTalk(c, false);
-  if(c.vf) c.vf.kf = [];
+  vfEndSpeech(c);
   try{ ttsCancel(); }catch(e){}
   if(busy && live && live.ch === c.ch) busy.abort();
   c.lastSpeakEnd = Date.now();
@@ -15687,6 +15689,7 @@ function vfCalib(u, ms){   // cât a durat de fapt propoziția → viteza vocii,
 }
 function vfWord(c, e){
   const V = c.vf; if(!V || !V.ready) return;
+  if(c.faceSpeech !== e?.utterance || !c.faceSpeech) return;
   const u = e && e.utterance, txt = u ? u.text : '', i = e && typeof e.charIndex === 'number' ? e.charIndex : -1;
   if(u && u._id && !u._bnd){ u._bnd = true; const now0 = performance.now(); V.kf = V.kf.filter(x => x.src !== u._id || x.t <= now0); }   // 9.62: vocea anunță cuvintele: renunțăm la cronologie
   let w = ''; if(txt && i >= 0){ const m = txt.slice(i).match(/^[\p{L}\p{N}'’-]+/u); w = m ? m[0] : ''; }
@@ -15854,6 +15857,19 @@ async function sprGen(ch, baseK, onDone){
     return ok;
   }catch(e){ return false; } finally { sprBusy = false; }
 }
+function vfEndSpeech(c, utterance){
+  if(utterance && c.faceSpeech !== utterance) return;
+  c.faceSpeech = null;
+  if(c.vf) c.vf.kf = [];
+}
+function vfAudioMouth(c, open, width, press){
+  const u = c.faceSpeech;
+  if(c.state !== 'speak' || !u) return [0,1,0];
+  if(RV.cur !== u || !u._src || RV.amp < 0) return [open,width,press];
+  const a = Math.min(1,Math.max(0,(RV.amp - .008) / .102));
+  if(!a) return [0,1,1];
+  return [Math.max(open * (.45 + .65 * a), a * .5 * (1 - press)),width,press];
+}
 function vfDraw(c, now){
   const V = c.vf; if(!V || !V.ready) return;
   const g = V.g, gl = g.gl, B = V.base, P = B.map(p => p.slice()), st = c.state, s = st === 'speak', fh = V.fh, fw = V.fw;
@@ -15870,9 +15886,8 @@ function vfDraw(c, now){
   if(prev && next && next.t - prev.t < 400){ const f = (now - prev.t) / (next.t - prev.t), m = f * f * (3 - 2 * f);
     tO = (prev.o * (prev.a || 1)) * (1 - m) + (next.o * (next.a || 1)) * m; tW = prev.w * (1 - m) + next.w * m; tP = (prev.p ? 1 - m : 0) + (next.p ? m : 0); }
   else if(next && next.t - now < 120){ tO = next.o * (next.a || 1) * (1 - (next.t - now) / 120); tW = 1 + (next.w - 1) * (1 - (next.t - now) / 120); tP = next.p ? 1 - (next.t - now) / 120 : 0; }
-  if(s && !V.kf.length && now - (V.lastWord || 0) > 450){ const t = now / 1000; tO = Math.max(0, .55 * Math.sin(t * 11.3) * Math.sin(t * 3.1 + 1) + .15 * Math.sin(t * 23)); tW = 1 + .06 * Math.sin(t * 4.7); }
-  if(s && RV.cur && RV.amp >= 0){ const a = Math.min(1, RV.amp / .11); tO = a < .06 ? tO * .12 : Math.max(tO * (.45 + .7 * a), a * .5); }   // 12.9: volumul real
-  if(!s){ tO = 0; tW = 1; tP = 0; }
+  if(s && c.faceSpeech && !V.kf.length && now - (V.lastWord || 0) > 450){ const t = now / 1000; tO = Math.max(0, .55 * Math.sin(t * 11.3) * Math.sin(t * 3.1 + 1) + .15 * Math.sin(t * 23)); tW = 1 + .06 * Math.sin(t * 4.7); }
+  [tO,tW,tP] = vfAudioMouth(c,tO,tW,tP);
   if(BH){ if(BH.open > tO){ tO = BH.open; tW = .92; } if(BH.press > tP) tP = BH.press; }   // 9.81: căscat, buze strânse când se gândește
   V.open = ease(V.open, tO, .6, .42); V.wid = ease(V.wid, tW, .45, .35); V.press = ease(V.press, tP, .6, .4);
   // 9.81: cadrele reale ale gurii: deschiderea se împarte între „a” (larg), „o” (rotunjit) și „e” (întins), după forma literei
@@ -16634,6 +16649,10 @@ function callMicFallback(c, reason){
     toast(reason + ' Apasă „Scrie” sau reîncearcă din „Microfon”.', 5500);
   }
 }
+function callTurnPause(text, turn, video){
+  if(callHold(text)) return 1950;
+  return video && turn.final && turn.speechEnded ? 650 : 1200;
+}
 function callListen(quiet, recognition){
   const c = call;
   if(!c || c.ending || c.away || c.rec || !['idle', 'listen'].includes(c.state)) return;
@@ -16641,7 +16660,7 @@ function callListen(quiet, recognition){
   if(c.muted){ callState('microfon oprit'); return; }
   if(!SpeechRec || c.micFailed){ callMicFallback(c, 'Recunoașterea vocală nu este disponibilă.'); return; }
   callStopBarge(c);
-  const turn = c.turn || (c.turn = {prefix:'', latest:'', last:0, speaking:false, stopping:false});
+  const turn = c.turn || (c.turn = {prefix:'', latest:'', last:0, speaking:false, stopping:false, final:false, speechEnded:false});
   c.state = 'listen';
   callState('te ascultă…', 'listen');
   clearTimeout(c.capOldT);
@@ -16656,7 +16675,7 @@ function callListen(quiet, recognition){
     c.listenTimer = setTimeout(() => { if(listening()) callListen(true); }, delay);
   };
   const text = () => [turn.prefix, turn.latest].filter(Boolean).join(' ');
-  const pause = () => callHold(text()) ? 1950 : 1200;
+  const pause = () => callTurnPause(text(),turn,c.video);
   const backchannel = () => {
     clearTimeout(c.backchannelTimer);
     c.backchannelTimer = 0;
@@ -16705,6 +16724,8 @@ function callListen(quiet, recognition){
   const activity = speaking => {
     if(!current() || turn.stopping) return;
     turn.speaking = speaking;
+    turn.speechEnded = !speaking;
+    if(speaking) turn.final = false;
     turn.last = Date.now();
     c.interim = text() || (speaking ? '…' : '');
     if(speaking) c.heardAt = performance.now();
@@ -16722,8 +16743,14 @@ function callListen(quiet, recognition){
   r.onresult = e => {
     if(!current()) return;
     const latest = callTranscript(e);
-    if(!latest || latest === turn.latest) return;
+    if(!latest) return;
+    const final = Array.from(e.results).every(result=>result.isFinal === true);
+    if(latest === turn.latest){
+      if(turn.final !== final){ turn.final = final; checkPause(); }
+      return;
+    }
     turn.latest = latest;
+    turn.final = final;
     clearTimeout(c.recTimer);
     c.micErrors = 0;
     c.bcStart = c.bcStart || Date.now();
