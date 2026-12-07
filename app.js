@@ -6382,7 +6382,7 @@ async function boundedScene(c, shot, signal, opt){
 async function makeScenePhoto0(c, shot, signal, opt = {}){
   shot=cleanPhotoScene(shot,opt);
   try{ await ageLook(c); }catch(e){}   // 9.94 (D)
-  if([opt.requestedExposure, exposureMode(shot)].some(mode => mode && mode !== 'clothed') && !clearlyAdultCharacter(c)) throw new Error('Pentru acest cadru, fișa personajului trebuie să precizeze clar că este adult (18+).');
+  if([opt.requestedExposure, exposureMode(shot)].some(mode => mode && mode !== 'clothed') && !clearlyAdultCharacter(c)) throw new Error('Pentru acest cadru, verificarea de siguranță nu a confirmat statutul de adult. Consultă diagnosticul vârstei din Profil.');
   if(looksYoung(c) && (exposureMode(shot) !== 'clothed' || /lingerie|underwear|bikini|thong|swimsuit|bra\b|panties|sexy|seductive|sensual|provocative|lenjerie|chilo[țt]i|sutien|costum de baie|tanga|sexi|seduc[ăa]t|senzual|provocat/i.test(String(shot || '')))) throw new Error('Personajul nu pare clar adult, așa că pozele de felul ăsta sunt oprite pentru el.');
   if(opt.publishDirect) return boundedScene(c,shot,signal,opt);
   if(S.photoFlow === 'bounded' && opt.kind === 'chat' && !isAuto(opt) && !opt.together && !opt.partner
@@ -10649,7 +10649,7 @@ function avSoft(c){
 setInterval(avTick, 60e3);
 
 /* ───────── 🗂️ carduri de personaj ───────── */
-const CARD_FIELDS = ['city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang'];
+const CARD_FIELDS = ['age', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang'];
 async function exportCard(c){
   toast('Pregătesc cardul…');
   const out = {app:'taifas-card', v:1, date:new Date().toISOString(), char:{}};
@@ -10665,6 +10665,7 @@ async function exportCard(c){
 // 8.20: un card venit de la altcineva e tratat ca date străine: doar tipurile așteptate, cu lungimi limitate
 const CARD_TXT = {outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:100000, speech:12000, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
 function cleanCardField(k, v){
+  if(k === 'age') return Number.isInteger(v) && v >= 0 && v <= 130 ? v : undefined;
   const txt = (x, n) => String(x).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u202A-\u202E\u2066-\u2069]/g, '').slice(0, n).trim();
   if(CARD_TXT[k]) return typeof v === 'string' || typeof v === 'number' ? txt(v, CARD_TXT[k]) : undefined;
   if(k === 'accent') return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : undefined;
@@ -13567,6 +13568,7 @@ async function charProfile(id, push = true){
       <div class="profileIntro"><h1>${esc(c.name)}</h1>${c.tag || c.persona ? `<p>${esc(c.tag || c.persona)}</p>` : ''}</div>
       <div class="profileActions"><button class="btn pri" id="pfChat">Conversație</button><button class="btn" id="pfCall">Apel</button></div>
     </div>
+    <section class="pfSec" data-profile-panel="profil"><h3>Vârsta personajului · diagnostic 2</h3><p>Vârstă declarată (metadată, nu validare): <b id="pfAgeValue">${Number.isInteger(c.age) ? esc(c.age) + ' ani' : 'necompletată'}</b></p><button class="btn sm" id="pfAgeEdit">Editează vârsta declarată</button><p>Verificare textuală: ${declaredAdultCharacter(c) ? 'acceptată' : 'neconfirmată'} · Evaluare vizuală: ${looksYoung(c) ? 'semnal de risc' : c.ageLook?.k === c.photo && (c.ageLook?.a != null || c.ageLook?.ta != null) ? 'fără semnal de risc' : 'nedeterminată'}</p><small>Vârsta declarată nu înlocuiește verificările de siguranță.</small></section>
     <nav class="profileTabs" id="pfTabs" aria-label="Secțiunile fișei"><button data-pt="profil">Profil</button><button data-pt="album">Album</button><button data-pt="studio">Studio</button><button data-pt="memorie">Memorie</button></nav>
     ${featured ? `<button class="profileLatest" data-profile-panel="profil" id="pfLatest"><img data-k="${esc(featured.poster)}" data-t="m" alt=""><span><b>${featured.kind === 'video' ? 'Cel mai recent clip' : 'Cea mai recentă fotografie'}</b><small>${esc(when(featured.ts))}</small></span><span aria-hidden="true">›</span></button>` : ''}
     ${c.persona && !duoOn(c) ? `<details class="profileFold" data-profile-panel="profil"><summary>Povestea personajului</summary><div class="pfSec"><p>${esc(c.persona)}</p></div></details>` : ''}
@@ -13621,6 +13623,7 @@ async function charProfile(id, push = true){
   show('vProf', push);
   $('#pfScroll').scrollTop = 0;
   pfTabsInit();
+  $('#pfAgeEdit').onclick = async () => { const raw = prompt('Vârsta declarată în ani (0–130). Lasă gol pentru a elimina valoarea.', Number.isInteger(c.age) ? String(c.age) : ''); if(raw === null) return; if(!raw.trim()) delete c.age; else { if(!/^\d{1,3}$/.test(raw.trim()) || Number(raw) > 130){ toast('Vârstă invalidă.'); return; } c.age = Number(raw); } await saveChars(); const el = $('#pfAgeValue'); if(el) el.textContent = Number.isInteger(c.age) ? c.age + ' ani' : 'necompletată'; };
   $('#pfChat').onclick = () => { if(fromChat) history.back(); else openChat(id); };
   $('#pfCall').onclick = async () => {
     await openChat(id, !fromChat);
@@ -13810,7 +13813,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     const adultSolo = chatIdentity && plannedExposure !== 'explicit' && (exposure === 'topless' || exposure === 'full');
     if(adultSolo){
       await ageLook(c).catch(()=>{});
-      if(!clearlyAdultCharacter(c)) throw Object.assign(new Error('Pentru acest cadru, fișa personajului trebuie să precizeze clar că este adult (18+).'),{photoKind:'local'});
+      if(!clearlyAdultCharacter(c)) throw Object.assign(new Error('Pentru acest cadru, verificarea de siguranță nu a confirmat statutul de adult. Consultă diagnosticul vârstei din Profil.'),{photoKind:'local'});
     }
     const publishDirect = !together && !sceneOpt.partner && !duoBoth && !peopleIn
       && (adultSolo || exposure === 'clothed' && plannedExposure === 'clothed');
