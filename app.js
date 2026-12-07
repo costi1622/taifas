@@ -13786,8 +13786,8 @@ async function askPhoto0(spont, target, mode, opt = {}){
         asked.push('natural non-explicit artistic nudity');
       }
       // 14.3: amândouă în aceeași poză (doar scene obișnuite): cealaltă intră ca „partener”, cu poza și fața ei
-      if(duoBoth && requestedExposure !== 'clothed'){
-        throw Object.assign(new Error('Taifas nu poate genera acest tip de cadru cu două personaje. Poți cere un cadru solo sau o altă compoziție.'), {photoKind:'local'});
+      if(requestedExposure !== 'clothed' && (duoBoth || together || pl.people?.length)){
+        throw Object.assign(new Error('Pentru acest tip de fotografie, cere un cadru solo cu personajul adult.'), {photoKind:'local'});
       }
       if(duoBoth && !together){
         const pp = duoChar(c0, 1 - who);   // 14.4: generarea cu reperele amândurora + verificarea fiecărei fețe
@@ -13804,8 +13804,14 @@ async function askPhoto0(spont, target, mode, opt = {}){
     }
     // 9.92: motorul unic: generarea + garanția + finisarea (și pentru editări și pozele împreună)
     const chatIdentity = !!(c.photo && !together && !sceneOpt.partner && !duoBoth && !peopleIn && !edited);
+    const plannedExposure = exposureMode(shot), exposure = sceneOpt.requestedExposure || plannedExposure;
+    const adultSolo = chatIdentity && plannedExposure !== 'explicit' && (exposure === 'topless' || exposure === 'full');
+    if(adultSolo){
+      await ageLook(c).catch(()=>{});
+      if(!clearlyAdultCharacter(c)) throw Object.assign(new Error('Pentru acest cadru, fișa personajului trebuie să precizeze clar că este adult (18+).'),{photoKind:'local'});
+    }
     const publishDirect = !together && !sceneOpt.partner && !duoBoth && !peopleIn
-      && (!sceneOpt.requestedExposure || sceneOpt.requestedExposure === 'clothed') && exposureMode(shot) === 'clothed';
+      && (adultSolo || exposure === 'clothed' && plannedExposure === 'clothed');
     const verifyIdentity = !publishDirect && (chatIdentity || !!(c.strictIdentity && c.photo && !duoBoth && !peopleIn && !edited));
     const studioDiagnostic = {};
     const renderOpt = {together, asked, miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont,
