@@ -2779,7 +2779,7 @@ const sheetOn = c => S.idSheet !== 'off' && S.imgProv === 'worker' && (!!S.wkBas
 const referenceImportOn = c => S.idSheet !== 'off' && !!c?.photo && (c.stil || 'photo') === 'photo';
 const manualFaceSheetOn = c => sheetOn(c) || !!(c?.photo && (c.stil || 'photo') === 'photo' && S.idSheet !== 'off' && S.imgProv === 'worker' && S.rw === 'on' && rwDirect());
 const sheetOf = c => c && c.sheet && c.sheet.k === c.photo ? (c.sheet.v || []).filter(x => SHEET_VIEWS[x.ang]) : [];   // 12.2: doar unghiurile de acum
-const FACE_SHEET_MIN_SCORE = 90;
+const FACE_SHEET_MIN_SCORE = 83;
 function faceSheetScorePass(distance){
   return Number.isFinite(distance) && idPct(distance) >= FACE_SHEET_MIN_SCORE;
 }
@@ -3353,7 +3353,7 @@ async function refSet(c){
       else if(ds.length >= 3 && med > CONS_MED) x.out = 'diferit de celelalte repere';
     }
     if(c.refsAuto) for(const x of e){
-      if(x.kind === 'ref' && !faceSheetScorePass(x.dp)) x.out = 'asemănare sub 90% sau nemăsurabilă';
+      if(x.kind === 'ref' && !faceSheetScorePass(x.dp)) x.out = `asemănare sub ${FACE_SHEET_MIN_SCORE}% sau nemăsurabilă`;
     }
     // 11.0 (A3): fața medie a reperelor din față, cu scara calibrată pe portret (distanța de la ea + diferența medie față de portret)
     let cen = null, off = 0;
@@ -4208,7 +4208,7 @@ function kitState(c){
     add('intreaga', '🧍 Poza întreagă (modelul de corp)', !!c.photoFull, c.photoFull ? (c.fullOwn ? 'poza ta (exactă)' : 'generată din portret') : 'lipsește: corpul ar fi aproximativ');
     const gaps = referenceGaps(c), kf = c.photoFull || '';
     const nDrop = sheetDropOf(c).size, nV = Object.keys(SHEET_VIEWS).length - nDrop, sv = nV - gaps.face.length;
-    add('fisa', '🧩 Fișa feței', !gaps.face.length, `${sv} din ${nV} unghiuri active (scor ≥90/100)` + (nDrop ? ` · ${nDrop} ${nDrop === 1 ? 'scos' : 'scoase'}` : ''),sheetOn(c));
+    add('fisa', '🧩 Fișa feței', !gaps.face.length, `${sv} din ${nV} unghiuri active (scor ≥${FACE_SHEET_MIN_SCORE}/100)` + (nDrop ? ` · ${nDrop} ${nDrop === 1 ? 'scos' : 'scoase'}` : ''),sheetOn(c));
     if(sheetOn(c)){ const cr = c.closeRef && c.closeRef.k === c.photo ? c.closeRef : null;   // 10.5 (R2)
       add('aproape', '🔍 Portretul de aproape', (!!cr && (!!cr.img || !!cr.skip || !!cr.fail)) || !!(c.closeTry && c.closeTry.k === c.photo && Date.now() - c.closeTry.at < 7 * 864e5), cr ? (cr.img ? (cr.off ? 'oprit de tine' : 'fața ' + idPct(cr.d) + '% · reperul de față la poze') : cr.skip ? 'nu e nevoie (fața e mare în portret)' : cr.fail ? 'n-a ieșit destul de fidel: rămâne decupajul din portret' : '') : 'se face după fișă', sv > 0, !!cr && !!cr.fail && !cr.img); }
     { const o = checkedRefs ? checkedRefs.e.filter(x => x.out).length : 0;   // 10.5 (R3)
@@ -9825,7 +9825,7 @@ function drawSheet(c, box){
       { const K2 = kitState(c), left = K2.items.filter(x => !x.ok && !x.warn), warn = K2.items.filter(x => x.warn);
         toast(left.length ? '⏳ N-au ieșit încă: ' + left.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + '. Vezi pozițiile lipsă în fișă.' : warn.length ? '✅ Gata. ⚠️ ' + warn.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + ': vezi motivul în listă.' : '✅ Pachetul de identitate e complet.', 5000); }
       const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } }; }
-  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, generate din portret și verificate pe dispozitiv. Scorul facial estimează asemănarea pe o scară de 100. Pragul este 90 de puncte. Unghiurile care contrazic clar cererea rămân inactive. La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a reface doar acel unghi. Reperul actual rămâne dacă alternativa nu trece verificarea. Refacerea verifică asemănarea și unghiul.' : 'Fișa se poate pregăti după salvarea personajului. Folosește opțiunile de mai jos pentru pozițiile lipsă.'}</small>
+  box.insertAdjacentHTML('beforeend', `<div class="refbox" id="pfSheet"><b>🧩 Fișa de identitate</b><small>${Object.keys(SHEET_VIEWS).length} unghiuri ale aceleiași fețe, generate din portret și verificate pe dispozitiv. Scorul facial estimează asemănarea pe o scară de 100. Pragul este ${FACE_SHEET_MIN_SCORE} de puncte. Unghiurile care contrazic clar cererea rămân inactive. La fiecare poză se folosesc cele potrivite scenei: trei-sferturi, profil, zâmbet, selfie de sus, lumina caldă de seară, ziua afară; și în pozele cu mai multe persoane. ${S.idSheet === 'off' ? 'Oprită din Setări → Poze.' : v.length ? 'Atinge ✕ pentru a reface doar acel unghi. Reperul actual rămâne dacă alternativa nu trece verificarea. Refacerea verifică asemănarea și unghiul.' : 'Fișa se poate pregăti după salvarea personajului. Folosește opțiunile de mai jos pentru pozițiile lipsă.'}</small>
     ${v.length ? `<div class="shgrid">${v.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${manualFaceSheetOn(c) ? `<button type="button" class="shx" data-shx="${esc(x.ang)}" aria-label="Nu seamănă: refă unghiul">✕</button>` : ''}${x.weak && !x.wrongAngle && faceSheetScorePass(x.d) && sheetOn(c) ? `<button type="button" class="shok" data-sok="${esc(x.ang)}" aria-label="E bună: folosește-l">✓</button>` : ''}<figcaption>${esc(SHEET_RO[x.ang] || x.ang)}<br>${!faceSheetActive(x) ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${Number.isFinite(x.d) && x.d !== 9 ? '👤 ' + idPct(x.d) + '/100' : 'Nemăsurat'}${x.wrongAngle ? ' · Unghi diferit' : ''}</figcaption></figure>`).join('')}</div>` : ''}
     ${bv.length ? `<small style="margin-top:6px">🧍 Fișa de corp · poziția și măsurarea siluetei se verifică separat.</small><div class="shgrid">${bv.map(x => `<figure><img data-k="${esc(x.k)}" data-sk="${esc(x.k)}" data-t="g" alt="">${sheetOn(c) ? `<button type="button" class="shx" data-bsx="${esc(x.pose)}" aria-label="Nu seamănă: refă poziția">✕</button>` : ''}${x.weak && !x.wrongPose && sheetOn(c) ? `<button type="button" class="shok" data-bok="${esc(x.pose)}" aria-label="E bună: folosește-o">✓</button>` : ''}<figcaption>${esc(BSHEET_RO[x.pose] || x.pose)}<br>${x.weak ? '⚠️ ' : x.okU ? '✓ ' : ''}${(x.bv || 0) !== bodyVer(c) ? '🔄 ' : ''}${x.bd != null && !BSHEET_NOBODY.has(x.pose) ? 'Siluetă ' + bodyPct(x.bd) + '/100' : BSHEET_NOBODY.has(x.pose) ? 'Unghi fără scor de siluetă' : 'Siluetă nemăsurată'}${x.wrongPose ? ' · Poziție diferită' : ''}</figcaption></figure>`).join('')}</div>` : c.photoFull && S.idSheet !== 'off' ? '<small style="margin-top:6px">🧍 Fișa de corp folosește poza întreagă ca reper principal.</small>' : ''}
     ${v.some(x => !faceSheetActive(x)) || bv.some(x => x.weak) ? `<small style="margin-top:6px">⚠️ = reper de verificat. Când unghiul sau poziția diferă, cardul indică motivul. ✓ = folosește-l, ✕ = refă-l.</small>` : ''}
