@@ -75,7 +75,7 @@ const DEF = {
   userName:'', userAbout:'', len:'mediu', font:16,
   imgProv:'none',
   wkBase:'', wkTok:'', wkModel:'eco', wkSize:'768x1024',
-  sugg:'off', pro:'on', feed:'text', cross:'on', socLife:'on', news:'on', socPics:'on', plans:'on', smart:'echilibrat', idSheet:'on', drafts:'on', localFix:'on', callFill:'on', voiceReal:'on', vid:'on', vidQ:'rapid', vidS:'5', vidFid:'max', arc:'on', vidRep:'on', callGest:'on', callPre:'on', callLib:'on', callMoves:'1', callOutfit:'1', callHand:'on', callClips:'on', callTalk:'hybrid', callReal:'on', lenAuto:'on', cacheTtl:'1h', ctxCompact:'on', callLife:'on', callCam:'on', callGlitch:'on', callBg:'on', callSprites:'on', callMirror:'on', fx:'on', regen3:'on', pov:'on', shotPrev:'on', sceneRef:'on', poseCheck:'on', voice:'tap', tts:'tel', cfPlan:'free', cfCap:'free', theme:'dark', palette:'classic', vmsg:'rar', jrn:'on', aux:'on', ctxN:'30',
+  sugg:'off', pro:'on', feed:'text', cross:'on', socLife:'on', news:'on', socPics:'on', plans:'on', smart:'echilibrat', idSheet:'on', drafts:'on', localFix:'on', callFill:'on', voiceReal:'on', vid:'on', vidQ:'rapid', vidS:'auto', vidFid:'max', arc:'on', vidRep:'on', callGest:'on', callPre:'on', callLib:'on', callMoves:'1', callOutfit:'1', callHand:'on', callClips:'on', callTalk:'hybrid', callReal:'on', lenAuto:'on', cacheTtl:'1h', ctxCompact:'on', callLife:'on', callCam:'on', callGlitch:'on', callBg:'on', callSprites:'on', callMirror:'on', fx:'on', regen3:'on', pov:'on', shotPrev:'on', sceneRef:'on', poseCheck:'on', voice:'tap', tts:'tel', cfPlan:'free', cfCap:'free', theme:'dark', palette:'classic', vmsg:'rar', jrn:'on', aux:'on', ctxN:'30',
   vault:'off', vaultHas:null, faceFix:'on', bodyFix:'on', bestOf:'3', autoModel:'chat', callFace:'on', handCheck:'off', crHands:'on', crAngles:'off', callAmb:'on', callBack:'on', callDepth:'on', callLight:'on', callPres:'on', autoRefs:'on', autoFull:'on', imgRoute:'mix', cfFallback:'off', photoEngine:'creator', photoFlow:'bounded', photoModel:'klein', people:'on', typeReal:'on', chatMode:'rp', rpStyle:'open', imgCheck:'on', story:'on', sky:'on', social:'on', userBday:'', lock:'off', pushOn:false, bkEvery:'week', bkLast:0, userPhoto:'', userPhys:'', userBox:null, wkChat:'ancorat', wkRef:'auto', rw:'off', rwKey:'', rwCap:'0.5', rwAvg:0, idBoost:'on', spont:'rar', sv:34, imgCost:'', pIn:'', pOut:''
 };
 let S = {...DEF};
@@ -10296,8 +10296,24 @@ const VID_Q = {clar:{draft:false, usd:.02}, rapid:{draft:true, usd:.005}};
 const VID_P2 = 'prunaai:p-video@2', VID_P2Q = {clar:{draft:false, usd:.025}, rapid:{draft:true, usd:.015}};
 const vidFid = () => S.vidFid !== 'eco';
 const vidQ = (fid = vidFid()) => (fid ? VID_P2Q : VID_Q)[S.vidQ === 'clar' ? 'clar' : 'rapid'];
-const vidSec = (fid = vidFid()) => Math.min(fid ? 8 : 6, Math.max(4, +S.vidS || 5));
-const vidCost = () => vidQ().usd * vidSec();
+const vidMaxSec = fid => fid ? 8 : 6;
+function vidRequestedSec(text){
+  const words = {patru:4,cinci:5,șase:6,sase:6,șapte:7,sapte:7,opt:8,nouă:9,noua:9,zece:10};
+  const match = String(text || '').toLowerCase().match(/(?:^|[^\p{L}\p{N}.,-])(\d{1,3}|patru|cinci|[șs]ase|[șs]apte|opt|nou[ăa]|zece)\s*(?:secunde?|seconds?|sec\.?|s)(?![\p{L}\p{N}])/u);
+  return match ? words[match[1]] ?? Number(match[1]) : null;
+}
+function vidSec(fid = vidFid(), {requested, motion, spont, previous} = {}){
+  const clamp = sec => Math.min(vidMaxSec(fid), Math.max(4, sec));
+  if(Number.isFinite(requested) && !spont) return clamp(requested);
+  if(Number.isFinite(previous) && previous > 0) return clamp(previous);
+  if(S.vidS !== 'auto') return clamp(+S.vidS || 5);
+  const scene = String(motion || '').trim().toLowerCase();
+  const beats = scene ? scene.split(/(?:[,;]|\b(?:and then|then|after that|apoi|după care)\b)/u).filter(part => part.trim()).length : 0;
+  const auto = beats >= 3 ? 8 : beats === 2 ? 6 : 4;
+  return clamp(spont ? Math.min(6, auto) : auto);
+}
+const vidCost = (fid = vidFid(), sec = vidSec(fid)) => vidQ(fid).usd * sec;
+const vidDurationHint = (fid = vidFid()) => S.vidS === 'auto' ? `Auto · 4–${vidMaxSec(fid)} s` : `${vidSec(fid)} s`;
 // sarcina video: o imagine = primul cadru; două = primul și ultimul (doar P-Video-2)
 async function vidTask(model, prompt, sec, frames, q){
   const img = async b => 'data:image/jpeg;base64,' + await b64C(await toJpeg(b, 1024, .9));
@@ -10412,7 +10428,7 @@ const VID_GENERIC = ['she looks into the camera, smiles warmly, tilts her head a
   'she sways gently as if to music she hears, smiling and moving her head to the rhythm'];
 function vidRule(c, u){
   if(!vidReady() || !canRequestPhoto(c) || duoOn(c)) return '';
-  return `- Poți trimite și un VIDEO scurt (${vidSec()} secunde, fără sunet, filmat cu telefonul) ${S.vid === 'on' ? `când ${u} îți cere unul sau când vrei tu să-i arăți ceva în mișcare (cum dansezi, cum îți bei cafeaua, cum te aranjezi, un salut)` : `doar când ${u} îți cere unul`}. Atunci încheie mesajul cu acțiunea *îți trimite un video* și, pe rândul următor, scrie în engleză: [video: cadrul de început descris ca o poză (framing, where you are, your position, what you wear, light) | ce faci în cele ${vidSec()} secunde, mișcări firești și continue, 2–3 acțiuni legate]. Nu trimite în același mesaj și poză, și video.\n`;
+  return `- Poți trimite și un VIDEO scurt (${S.vidS === 'auto' ? `4–${vidMaxSec(vidFid())} secunde, în funcție de acțiune` : vidSec() + ' secunde'}, fără sunet, filmat cu telefonul) ${S.vid === 'on' ? `când ${u} îți cere unul sau când vrei tu să-i arăți ceva în mișcare (cum dansezi, cum îți bei cafeaua, cum te aranjezi, un salut)` : `doar când ${u} îți cere unul`}. Atunci încheie mesajul cu acțiunea *îți trimite un video* și, pe rândul următor, scrie în engleză: [video: cadrul de început descris ca o poză (framing, where you are, your position, what you wear, light) | ce faci, mișcări firești și continue, 1–3 acțiuni legate după complexitatea cererii]. Nu trimite în același mesaj și poză, și video.\n`;
 }
 const videoChats = new Map();
 async function runChatVideo(c, ch, m, fn){
@@ -10460,7 +10476,7 @@ async function storeChatVideo(c, ch, m, result, check, motion, cost){
   if(ch.dead || !ch.msgs.includes(m)) return false;
   m.vid = result.v ? await saveImg(result.v) : 'u:' + result.u;
   if(result.v) delete m.vidUrl; else m.vidUrl = result.u;
-  m.vidMv = motion; m.vidChk = check; m.vidCost = Math.round(cost * 1e5) / 1e5;
+  m.vidMv = motion; m.vidSec = m.vidJob?.sec ?? m.vidSec; m.vidChk = check; m.vidCost = Math.round(cost * 1e5) / 1e5;
   delete m.vidJob;
   await saveChat(c, ch);
   if(old && old !== m.vid && !old.startsWith('u:')) delImg(old).catch(() => {});
@@ -10495,25 +10511,36 @@ async function askVideo(spont, o = {}){
   const c = cur, ch = chat; if(!c || !ch) return;
   if(!vidReady()){ toast('🎬 Video-urile se fac pe Runware, cu cheia în telefon (Setări → Claude și chei).', 4500); return askPhoto(spont); }
   const nv = ch.nextVid || {}; delete ch.nextVid;
+  const fid = vidFid(), q = vidQ(fid);
+  const requested = vidRequestedSec(o.request);
+  const sec = vidSec(fid, {requested, motion:nv.motion || o.request, spont});
+  if(rwCapLeft() < q.usd * sec) return toast('Plafonul Runware nu acoperă clipul ales.', 5000);
+  if(!spont) vidQuote(sec, q, requested);
   const n0 = ch.msgs.length;
   await askPhoto(spont, undefined, undefined, o.useShot ? {useShot:true} : {});   // 13.8: scenariul ales
   const m = ch.msgs.slice(n0).reverse().find(x => x.role === 'ai' && x.img && !x.err && !x.pendingImg);
-  if(m) await vidMake(c, ch, m, nv.motion || '');
+  if(m) await vidMake(c, ch, m, nv.motion || '', {fid, q, sec, quoted:true});
 }
-async function vidMake(c, ch, m, motion){
+function vidQuote(sec, q, requested){
+  const limit = requested != null && requested !== sec ? `Ai cerut ${requested} s. Modul ales permite ${sec} s pentru cererea asta. ` : '';
+  toast(limit + `🎬 ${sec} s · estimare pentru randarea video ~${usd(q.usd * sec)}`, 5000);
+}
+async function vidMake(c, ch, m, motion, options = {}){
   if(!vidReady()){ toast('🎬 Video-urile se fac pe Runware, cu cheia în telefon (Setări → Claude și chei).', 4500); return; }
   if(m.vidPending) return;
   if(m.vidJob) return recoverChatVideo(c, ch, m);
-  if(rwCapLeft() < vidCost()){ toast('Plafonul Runware de azi e atins: video-ul, mâine (sau mărește plafonul în Setări → Poze).', 5000); return; }
-  if(vidFid()) return vidMake2(c, ch, m, motion);   // 13.8: Fidelitate 1:1
+  const fid = options.fid ?? vidFid(), q = options.q || vidQ(fid);
+  const sec = options.sec ?? vidSec(fid, {motion, previous:m.vidSec});
+  if(rwCapLeft() < q.usd * sec){ toast('Plafonul Runware de azi e atins: video-ul, mâine (sau mărește plafonul în Setări → Poze).', 5000); return; }
+  if(!options.quoted) vidQuote(sec, q);
+  if(fid) return vidMake2(c, ch, m, motion, q, sec);   // 13.8: Fidelitate 1:1
   return runChatVideo(c, ch, m, async () => {
     const b = await DB.get(m.img).catch(() => null); if(!b) throw new Error('Poza nu mai există.');
-      const q = vidQ(false), sec = vidSec(false);
       const mv = String(motion || '').trim().replace(/[.\s]+$/, '') || VID_GENERIC[Math.floor(Math.random() * VID_GENERIC.length)];
       const prompt = `A real, candid phone video of the same person as in the image, ${sec} seconds of continuous natural motion from the first frame to the last: ${mv}. All the time she is alive and natural: she breathes, blinks, her expression changes softly, her hair and clothes move with her, small weight shifts and relaxed hand gestures; a slight handheld camera sway. Keep exactly the same face, body, clothes, place and light as the image; realistic skin and motion, one continuous shot, no cuts, no text, no other people.`;
       const task = {taskType:'videoInference', taskUUID:crypto.randomUUID(), model:AV_CLIP_MDL, positivePrompt:prompt, duration:sec, fps:24, numberResults:1, outputType:'URL', outputFormat:'MP4', outputQuality:85,
         includeCost:true, deliveryMethod:'async', inputs:{frameImages:['data:image/jpeg;base64,' + await b64C(await toJpeg(b, 1024, .9))]}, settings:{audio:false, draft:q.draft, promptUpsampling:false}};
-      const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:0});
+      const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:0, sec});
       const u = x.videoURL || x.videoUrl || x.mediaURL || x.outputURL; if(!u) throw new Error('Runware n-a întors video-ul.');
       const cost = await recordChatVideoCost(c, ch, m, x, q.usd * sec);
       const v = await vidFetch(u);
@@ -10523,12 +10550,11 @@ async function vidMake(c, ch, m, motion){
   });
 }
 // 13.8 (1)(2): Fidelitate 1:1 — cadrul de final, P-Video-2 cu primul și ultimul cadru, verificarea pe 8 cadre, o refacere
-async function vidMake2(c, ch, m, motion){
+async function vidMake2(c, ch, m, motion, q, sec){
   return runChatVideo(c, ch, m, async () => {
     let b = await DB.get(m.img).catch(() => null); if(!b) throw new Error('Poza nu mai există.');
     m.vidStage = 'cadrul de final'; if(chat === ch) renderMsgs();
     const ac = new AbortController(); let spent = 0;
-      const q = vidQ(true), sec = vidSec(true);
       const mv = String(motion || '').trim().replace(/[.\s]+$/, '') || VID_GENERIC[Math.floor(Math.random() * VID_GENERIC.length)];
       const d0 = rwDay().usd;
       // Retușul de start e doar pentru clip și trebuie să păstreze silueta măsurabilă.
@@ -10555,7 +10581,7 @@ async function vidMake2(c, ch, m, motion){
       const one = async () => {
         m.vidStage = 'clipul'; if(chat === ch) renderMsgs();
         const task = await vidTask(VID_P2, prompt, sec, two ? [b, end.blob] : [b], q);
-        const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:1, end:two, spent, start:m.vidStart ? b : undefined});
+        const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:1, end:two, spent, sec, start:m.vidStart ? b : undefined});
         const u = x.videoURL || x.videoUrl || x.mediaURL || x.outputURL; if(!u) throw new Error('Runware n-a întors video-ul.');
         spent += await recordChatVideoCost(c, ch, m, x, q.usd * sec);
         const v = await vidFetch(u);
@@ -10614,6 +10640,7 @@ function vidInfo(m){
   if(k.rep === 2) L.push('🧬 Fața corectată pe tot clipul (P-Video-Replace).'); else if(k.rep === 1) L.push('🧬 Corectura feței (P-Video-Replace) n-a ieșit mai aproape: a rămas clipul de dinainte.');
   if(k.repErr) L.push('🧬 Corectura n-a mers: ' + k.repErr);
   if(k.j === 'a') L.push('🆔 Judecător: ArcFace (100% = asemănare 0,65 sau peste).');
+  if(m.vidSec) L.push(`⏱️ ${m.vidSec} s cerute`);
   if(m.vidCost) L.push(`💲 ${usd4(m.vidCost)}`);
   return L.join('\n');
 }
@@ -10633,7 +10660,7 @@ const VID_SCN = [
   ['🚗', 'Mașină', "sitting in the driver's seat of a parked car, daytime, seatbelt on", 'adjusting the mirror, putting on sunglasses, looking at the camera and laughing']];
 function vidSheet(){
   const c = cur; if(!c || !chat) return;
-  const est = `${vidFid() ? '🎯 Fidelitate verificată' : '💰 Economic'} · ${vidSec()} s · ~${usd(vidCost())}${vidFid() ? ' + cadrul de final' : ''}`;
+  const est = `${vidFid() ? '🎯 Fidelitate verificată' : '💰 Economic'} · ${vidDurationHint()}${S.vidS === 'auto' ? '' : ' · ~' + usd(vidCost())}${vidFid() ? ' + cadrul de final' : ''}`;
   openSheet(`<h4>🎬 Video de la ${esc(c.name)}<small style="display:block;font-weight:400;opacity:.75">${esc(est)}</small></h4>
     <div class="vscn">${VID_SCN.map((x, i) => `<button class="opt" data-i="${i}"><i>${x[0]}</i>${esc(x[1])}</button>`).join('')}</div>
     <button class="opt" id="vsOwn"><i>✍️</i>Scrie tu scenariul</button><button class="opt" id="vsFree"><i>✨</i>Las-o pe ea să aleagă</button>`);
@@ -10641,11 +10668,11 @@ function vidSheet(){
   $('#vsFree').onclick = () => { closeSheet(); chat.nextVid = {mid:'', motion:''}; askVideo(false); };
   $('#vsOwn').onclick = () => { closeSheet(); vidOwn(); };
 }
-function vidGo(frame, motion){ if(!chat) return; chat.nextShot = {t:frame, mid:''}; chat.nextVid = {mid:'', motion}; askVideo(false, {useShot:true}); }
+function vidGo(frame, motion, request){ if(!chat) return; chat.nextShot = {t:frame, mid:''}; chat.nextVid = {mid:'', motion}; askVideo(false, {useShot:true, request}); }
 function vidOwn(){
   openSheet(`<h4>✍️ Scenariul tău</h4><div class="pad"><textarea id="vsTxt" rows="3" maxlength="400" placeholder="Unde e, ce face în cele câteva secunde: ex. în bucătărie, face o cafea, se întoarce spre tine și râde"></textarea>
     <div class="btns"><button class="btn" data-close>Renunță</button><button class="btn pri" id="vsOk">🎬 Filmează</button></div></div>`);
-  $('#vsOk').onclick = async () => { const ro = $('#vsTxt').value.trim(); if(ro.length < 4){ toast('Scrie pe scurt ce face.'); return; } closeSheet(); toast('🎬 Pregătesc scenariul…'); const p = await vidPlan(cur, ro); vidGo(p.frame, p.motion); };
+  $('#vsOk').onclick = async () => { const ro = $('#vsTxt').value.trim(); if(ro.length < 4){ toast('Scrie pe scurt ce face.'); return; } closeSheet(); toast('🎬 Pregătesc scenariul…'); const active = chat; const p = await vidPlan(cur, ro); if(chat === active) vidGo(p.frame, p.motion, ro); };
 }
 // scenariul scris de tine → cadrul de start și mișcarea, în engleză, mișcări de zi cu zi
 async function vidPlan(c, ro){
@@ -12943,7 +12970,7 @@ async function reply(target, opts = {}){
     const vidReq = vidReady() && canRequestPhoto(c) && !duoOn(c) && !!um && vidAsked(um.text);   // 13.5: „trimite-mi un video”
     if(vidReq || (ch.nextVid && ch.nextVid.mid === m.id && (S.vid === 'on' || vidReq))){
       ch.sinceImg = 0; if(!(ch.nextVid && ch.nextVid.mid === m.id)) ch.nextVid = {mid:m.id, motion:''};
-      setTimeout(() => { if(chat === ch && !busy) askVideo(!vidReq, {useShot:ch.nextShot?.mid === m.id}); }, 900);
+      setTimeout(() => { if(chat === ch && !busy) askVideo(!vidReq, {useShot:ch.nextShot?.mid === m.id, request:vidReq ? um.text : ''}); }, 900);
     }
     else if(directPhotoRequest){
       // Cererea explicită are prioritate și nu este clasificată ca fotografie spontană.
@@ -16990,7 +17017,8 @@ function ccSwap(c, kind, r){
 function vidHintDraw(){
   libHintDraw();   // 14.7
   const h = $('#stVidHint'); if(h){ const f = vidFid(), q = vidQ(), s0 = vidSec();
-    h.textContent = f ? `🎯 1:1, ${S.vidQ === 'clar' ? 'Standard' : 'Ciornă'}, ${s0} s: clipul ${usd4(q.usd * s0)} + cadrul de final (o poză${imgPrice() > 0 ? ', ~' + usd4(imgPrice()) : ''}); dacă fața alunecă, refăcut automat o dată (încă ${usd4(q.usd * s0)}).`
+    if(S.vidS === 'auto') h.textContent = `${vidDurationHint(f)} · randare ${usd4(q.usd * 4)}–${usd4(q.usd * vidMaxSec(f))}${f ? ' · cadrul de final și eventualele refaceri se adaugă' : ''}. Durata cerută în mesaj are prioritate.`;
+    else h.textContent = f ? `🎯 1:1, ${S.vidQ === 'clar' ? 'Standard' : 'Ciornă'}, ${s0} s: clipul ${usd4(q.usd * s0)} + cadrul de final (o poză${imgPrice() > 0 ? ', ~' + usd4(imgPrice()) : ''}); dacă fața alunecă, refăcut automat o dată (încă ${usd4(q.usd * s0)}).`
       : `💰 Economic, ${S.vidQ === 'clar' ? 'Clar' : 'Ciornă'}, ${s0} s: ${usd4(q.usd * s0)}; doar primul cadru, fără refacere (fața se măsoară și se arată pe video).${+S.vidS > 6 ? ' Economic merge până la 6 s.' : ''}`; }
   const g = $('#stCcHint'); if(g){ const all = ccCost(CC_KINDS);
     g.textContent = vidFid() ? `🎯 1:1: 8 clipuri × ${AV_CLIP_S} s pe P-Video-2, fiecare începe și se termină pe imaginea de apel: ~${usd(all)} pe loc, o singură dată; un clip refăcut costă încă o dată cât el.`
