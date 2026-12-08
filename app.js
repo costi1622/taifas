@@ -10397,11 +10397,18 @@ async function vidReplace(c, u, start, sec, signal, submit = null){
 /* 13.8 (1): cadrul de final. Din poza de start + fața ei (portretul de aproape, dacă există): aceeași scenă câteva secunde mai
    târziu, la capătul mișcării. Fața se măsoară; peste prag trece prin retușul obișnuit. Dacă tot e mai departe de portret decât
    startul (cu peste 0,05), nu se folosește: clipul pornește doar din primul cadru. */
+function chatVideoPrompt(motion, sec, anchoredEnd){
+  return `A realistic candid phone video, ${sec} seconds. ${anchoredEnd ? 'Match the supplied first and last frames through continuous physical movement in one shot.' : 'Begin exactly at the supplied first frame and continue in one shot.'}
+Action: ${motion}.
+Start the action through gradual physical movement from the first pose. Every frame shows one coherent image, with one person, one face and one instance of each object. No dissolve, crossfade, ghost image, double exposure or sudden jump.
+Keep each object and garment consistent in shape, material, color and size. Follow the requested handling. If an object leaves view, show the movement that takes it out of frame or a natural occlusion. No disappearance, substitution or unrequested gestures.
+Preserve the same face, hair, body proportions and visible torso silhouette through the motion. Keep the same clothes, scene, lighting and framing unless the requested action requires a change. Natural blinking, breathing and realistic physics. No cuts, text or other people.`;
+}
 async function vidEndFrame(c, start, mv, signal){
   const prof = await DB.get(c.photo).catch(() => null); if(!prof) return null;
   const crs = closeOf(c), crb = crs && !refOut(c, crs.img) ? await DB.get(crs.img).catch(() => null) : null;
   const pf = crb || await cropFace(prof, await profFaceBox(c, prof).catch(() => null));
-  const prompt = `Image 1 is a candid phone photo of a person. Create the photo of the same moment a few seconds later, at the end of this movement: ${mv}. Keep the same place, background, clothes, light, colors, camera position, framing and distance as image 1; only the pose, hands, head and expression change naturally as that movement ends. Image 2 is the same person's face: keep exactly this face (face shape, eyes, nose, lips, skin), the same hair and the same body. Realistic photo, no text, no other people.`;
+  const prompt = `Image 1 is a candid phone photo of a person. Create the photo of the same moment a few seconds later, at the end of this movement: ${mv}. Keep the same place, background, clothes, light, colors, camera position, framing and distance as image 1; only the pose, hands, head and expression change naturally as that movement ends. Preserve the same visible body proportions and garment fit. Keep each object and garment the same item, with the same shape, materials and colors. Place it where the requested action would leave it; nothing disappears unless it would be out of frame or naturally occluded. Image 2 is the same person's face: keep exactly this face (face shape, eyes, nose, lips, skin), the same hair and the same body. Realistic photo, no text, no other people.`;
   const blob = await genImage(prompt, start, signal, pf, {model:'ancorat', force:{two:true}, size:await imgSize(start), quiet:true, why:'video'});
   addUsage(c.id, imgPrice(), 'img', null, 'video');
   const s0 = (await localFace(start, c)).d; let r = {blob, fd:(await localFace(blob, c)).d};
@@ -10537,7 +10544,7 @@ async function vidMake(c, ch, m, motion, options = {}){
   return runChatVideo(c, ch, m, async () => {
     const b = await DB.get(m.img).catch(() => null); if(!b) throw new Error('Poza nu mai există.');
       const mv = String(motion || '').trim().replace(/[.\s]+$/, '') || VID_GENERIC[Math.floor(Math.random() * VID_GENERIC.length)];
-      const prompt = `A real, candid phone video of the same person as in the image, ${sec} seconds of continuous natural motion from the first frame to the last: ${mv}. All the time she is alive and natural: she breathes, blinks, her expression changes softly, her hair and clothes move with her, small weight shifts and relaxed hand gestures; a slight handheld camera sway. Keep exactly the same face, body, clothes, place and light as the image; realistic skin and motion, one continuous shot, no cuts, no text, no other people.`;
+      const prompt = chatVideoPrompt(mv, sec, false);
       const task = {taskType:'videoInference', taskUUID:crypto.randomUUID(), model:AV_CLIP_MDL, positivePrompt:prompt, duration:sec, fps:24, numberResults:1, outputType:'URL', outputFormat:'MP4', outputQuality:85,
         includeCost:true, deliveryMethod:'async', inputs:{frameImages:['data:image/jpeg;base64,' + await b64C(await toJpeg(b, 1024, .9))]}, settings:{audio:false, draft:q.draft, promptUpsampling:false}};
       const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:0, sec});
@@ -10577,7 +10584,7 @@ async function vidMake2(c, ch, m, motion, q, sec){
       let end = null; try{ end = await vidEndFrame(c, b, mv, ac.signal); }catch(e){ if(e.name === 'AbortError') throw e; end = {blob:null, why:String(e.message || e).slice(0, 120)}; }
       spent += Math.max(0, rwDay().usd - d0);
       const two = !!(end && end.blob);
-      const prompt = `A real, candid phone video of the same person as in the ${two ? 'first frame' : 'image'}, ${sec} seconds of continuous natural motion ${two ? 'from the given first frame to the given last frame' : 'from the first frame to the last'}: ${mv}. All the time the person is alive and natural: breathes, blinks, the expression changes softly, hair and clothes move with the body, small weight shifts and relaxed hand gestures; a slight handheld camera sway. The face stays exactly the same person's face in every frame, also when the head turns; keep the same body, clothes, place and light; realistic skin and motion, one continuous shot, no cuts, no text, no other people.`;
+      const prompt = chatVideoPrompt(mv, sec, two);
       const one = async () => {
         m.vidStage = 'clipul'; if(chat === ch) renderMsgs();
         const task = await vidTask(VID_P2, prompt, sec, two ? [b, end.blob] : [b], q);
