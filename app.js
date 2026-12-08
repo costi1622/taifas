@@ -2547,6 +2547,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   }else if(!standard && !opt.faceOnly && !bodyRef && st === 'photo'){ const wantS = !!(opt.sref && sceneRefOn(c, opt)), room = clothedBody ? 2 + (clothedBody.full2 ? 1 : 0) + (wantS ? 1 : 0) < 4 : true;
     try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){} }
   let ratioTxt = ''; if(clothedBody && !opt.chatIdentity){ try{ ratioTxt = bodyRatioText(await refBodySig(c)); }catch(e){} }   // 9.89 (a)
+  const wardrobe = chatReferenceWardrobe(c, shot, opt);
   const faceInstruction = clothedBody
     ? `Image 1 is a close-up of ${c.name}'s face: keep exactly this face and identity (${HEAD_KEEP}). Image 2 shows ${c.name}'s whole body (its head is blurred on purpose: take ONLY the body from it, never the face or the hair): reproduce exactly the same body, with the same build, weight, height impression and proportions of shoulders, chest, waist, hips, arms and legs; ${wardrobe ? 'Follow the wardrobe priority above; do not copy pose, framing, background or light.' : 'Do not copy its clothing, pose, framing, background or light.'}${clothedBody.full2 ? ` Image ${angRef ? 4 : 3} is the same person's whole body standing, front view (head blurred on purpose): the same body, for its exact proportions.` : ''}${ratioTxt ? ' ' + ratioTxt : ''}${angRef ? ` Image 3 is ${angTxt}` : ''}`
     : angRef
@@ -2561,7 +2562,6 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     else { sref = opt.sref; srefN = angRef ? (ang2 ? 4 : 3) : 2; }
   }
   const fiS = !sref ? faceInstruction : (srefN === 2 ? 'Image 1 is a close-up of this person’s head: keep exactly this face and identity (' + HEAD_KEEP + ').' : faceInstruction) + srefText(srefN);
-  const wardrobe = chatReferenceWardrobe(c, shot, opt);
   const continuity = opt.sceneWardrobe ? CHAT_PHOTO_CONTINUITY + ' ' + wardrobe + (opt.usePortraitBody ? ' The selected portrait body reference takes precedence over any conflicting written body traits. ' : ' ') : '';
   const bustLock = !bustChange && fr.k !== 'close' && (clothedBody || bodyRef || c.photoFull) ? BUST_FIDELITY + ' ' : '';
   const dress = standard && asked.some(x=>/\b(?:dress|gown)\b(?!\s+(?:shirt|shoes|pants|trousers|code)\b)/i.test(x) && !/\b(?:no|without|avoid|instead of)\b/i.test(x));
