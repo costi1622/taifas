@@ -8855,7 +8855,8 @@ function characterMedia(chats, posts, cid){
       if(m.role !== 'ai' || !m.img || m.err || m.pending || m.pendingImg) continue;
       const common = {poster:m.img, ts:m.ts || 0, tid:thread.tid || 'main', mid:m.id, m};
       items.push({...common, kind:'photo', key:m.img});
-      if(m.vid) items.push({...common, kind:'video', key:m.vid});
+      for(const key of m.imgAlts || []) if(key && key !== m.img) items.push({...common, poster:key, kind:'photo', key, m:null});
+      if(m.vid) items.push({...common, poster:m.vidPoster || m.img, kind:'video', key:m.vid});
     }
   }
   const chatPhotos = new Set(items.filter(it => it.kind === 'photo').map(it => it.key));
@@ -8871,9 +8872,20 @@ function characterMedia(chats, posts, cid){
     return true;
   });
 }
+async function characterAlbumChats(c){
+  const known = threadsOf(c).map(t => chatKey(c.id, t.id)), base = chatKey(c.id, 'main');
+  const stored = await DB.keys().catch(() => []);
+  const keys = new Set([...known, ...stored.filter(k => typeof k === 'string' && (k === base || k.startsWith(base + ':')))]);
+  const rows = await Promise.all([...keys].map(async k => {
+    const tid = k === base ? 'main' : k.slice(base.length + 1);
+    const value = chat && cur?.id === c.id && (chat.tid || 'main') === tid ? chat : await DB.get(k).catch(() => null);
+    return value ? {...value, tid} : null;
+  }));
+  return rows.filter(Boolean);
+}
 async function openCharacterAlbum(c){
   if(!c) return;
-  showCharacterAlbum(c, characterMedia(await allChats(c), feedCache, c.id));
+  showCharacterAlbum(c, characterMedia(await characterAlbumChats(c), feedCache, c.id));
 }
 function openMessageMedia(c, ch, m, kind){
   if(!c || !ch || !m?.img) return;
@@ -8890,11 +8902,18 @@ function showCharacterAlbum(c, items, initial){
     <nav aria-label="Tip de conținut"><button data-filter="all">Toate</button><button data-filter="photo">Fotografii</button><button data-filter="video">Clipuri</button></nav>
     <div class="mediaAlbumScroll"></div><section class="mediaPreview" hidden aria-label="Vizualizare media"></section>`;
   const grid = root.querySelector('.mediaAlbumScroll'), preview = root.querySelector('.mediaPreview');
-  let selected = null;
-  const render = filter => {
+  let selected = null, activeFilter = 'all';
+  const render = (filter, append = false) => {
+    activeFilter = filter;
+    if(!append) grid.replaceChildren();
+    grid.querySelector('[data-media-more]')?.remove();
+    const matching = items.map((item, index) => ({item,index})).filter(({item}) => filter === 'all' || filter === item.kind);
+    const offset = grid.querySelectorAll('[data-media]').length;
+    const page = matching.slice(offset, offset + 48);
     root.querySelectorAll('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.filter === filter)));
-    grid.innerHTML = items.map((it,i) => filter !== 'all' && filter !== it.kind ? '' : `<button class="mediaTile" data-media="${i}" aria-label="${it.kind === 'video' ? 'Redă clipul' : 'Deschide fotografia'}">
-      <img data-k="${esc(it.poster)}" data-t="g" alt="" loading="lazy">${it.kind === 'video' ? '<span aria-hidden="true">▶</span>' : ''}</button>`).join('') || '<p class="mediaEmpty">Aici vor apărea fotografiile și clipurile personajului.</p>';
+    grid.insertAdjacentHTML('beforeend', page.map(({item:it,index:i}) => `<button class="mediaTile" data-media="${i}" aria-label="${it.kind === 'video' ? 'Redă clipul' : 'Deschide fotografia'}">
+      <img data-k="${esc(it.poster)}" data-t="g" alt="" loading="lazy">${it.kind === 'video' ? '<span aria-hidden="true">▶</span>' : ''}</button>`).join('') || (!offset ? '<p class="mediaEmpty">Aici vor apărea fotografiile și clipurile personajului.</p>' : ''));
+    if(offset + page.length < matching.length) grid.insertAdjacentHTML('beforeend', '<button class="btn" data-media-more>Încarcă mai multe</button>');
     hydrate(grid);
   };
   const closePreview = () => { preview.hidden = true; preview.replaceChildren(); selected = null; };
@@ -8920,6 +8939,7 @@ function showCharacterAlbum(c, items, initial){
     if(button.hasAttribute('data-alx')) closeAlbum();
     else if(button.hasAttribute('data-moments')) openAlbum(c);
     else if(button.dataset.filter) render(button.dataset.filter);
+    else if(button.hasAttribute('data-media-more')) render(activeFilter, true);
     else if(button.hasAttribute('data-media')) showMedia(items[Number(button.dataset.media)]);
     else if(button.hasAttribute('data-prevback')) closePreview();
     else if(button.hasAttribute('data-media-save') && selected){
@@ -10483,6 +10503,7 @@ async function storeChatVideo(c, ch, m, result, check, motion, cost){
   if(ch.dead || !ch.msgs.includes(m)) return false;
   m.vid = result.v ? await saveImg(result.v) : 'u:' + result.u;
   if(result.v) delete m.vidUrl; else m.vidUrl = result.u;
+  m.vidPoster = m.vidPoster || m.img;
   m.vidMv = motion; m.vidSec = m.vidJob?.sec ?? m.vidSec; m.vidChk = check; m.vidCost = Math.round(cost * 1e5) / 1e5;
   delete m.vidJob;
   await saveChat(c, ch);
@@ -10501,7 +10522,7 @@ async function recoverChatVideo(c, ch, m){
     const cost = await recordChatVideoCost(c, ch, m, x, j.estimate);
     const v = await vidFetch(u);
     if(!v) throw new Error('Clipul există în Runware, dar descărcarea nu a reușit. Poți încerca din nou.');
-    const start = j.start || await DB.get(m.img).catch(() => null);
+    const start = j.start || await DB.get(m.vidPoster || m.img).catch(() => null);
     const k = await vidCheck(c, v, start).catch(() => null);
     return storeChatVideo(c, ch, m, {u,v}, {...k, fid:j.fid, end:j.end, none:k ? 0 : 1}, j.motion, (j.spent || 0) + cost);
   });
@@ -10532,6 +10553,24 @@ function vidQuote(sec, q, requested){
   const limit = requested != null && requested !== sec ? `Ai cerut ${requested} s. Modul ales permite ${sec} s pentru cererea asta. ` : '';
   toast(limit + `🎬 ${sec} s · estimare pentru randarea video ~${usd(q.usd * sec)}`, 5000);
 }
+function editVideoSheet(c, ch, m){
+  if(!m?.vid || !m.img || busy || m.vidPending) return;
+  if(m.vidJob) return recoverChatVideo(c, ch, m);
+  if(!vidReady()) return toast('Pentru modificarea video-ului, activează Runware în Setări.');
+  openSheet(`<h4>Modifică video-ul</h4><div class="pad">
+    <label for="veMotion">Ce mișcare vrei în clip?</label>
+    <textarea id="veMotion" rows="3" maxlength="400">${esc(m.vidMv || '')}</textarea>
+    <p class="hint">Taifas generează o variantă din fotografia de start. Clipul actual rămâne dacă varianta nu trece verificarea.</p>
+    <div class="btns"><button class="btn" data-close>Renunță</button><button class="btn pri" id="veGenerate">Generează varianta</button></div>
+  </div>`);
+  $('#veGenerate').onclick = () => {
+    const motion = $('#veMotion').value.trim();
+    if(!motion) return toast('Descrie mișcarea dorită.');
+    if(chat !== ch || busy || !ch.msgs.includes(m)) return closeSheet();
+    closeSheet();
+    vidMake(c, ch, m, motion);
+  };
+}
 async function vidMake(c, ch, m, motion, options = {}){
   if(!vidReady()){ toast('🎬 Video-urile se fac pe Runware, cu cheia în telefon (Setări → Claude și chei).', 4500); return; }
   if(m.vidPending) return;
@@ -10542,7 +10581,7 @@ async function vidMake(c, ch, m, motion, options = {}){
   if(!options.quoted) vidQuote(sec, q);
   if(fid) return vidMake2(c, ch, m, motion, q, sec);   // 13.8: Fidelitate 1:1
   return runChatVideo(c, ch, m, async () => {
-    const b = await DB.get(m.img).catch(() => null); if(!b) throw new Error('Poza nu mai există.');
+    const b = await DB.get(m.vidPoster || m.img).catch(() => null); if(!b) throw new Error('Poza de start nu mai există.');
       const mv = String(motion || '').trim().replace(/[.\s]+$/, '') || VID_GENERIC[Math.floor(Math.random() * VID_GENERIC.length)];
       const prompt = chatVideoPrompt(mv, sec, false);
       const task = {taskType:'videoInference', taskUUID:crypto.randomUUID(), model:AV_CLIP_MDL, positivePrompt:prompt, duration:sec, fps:24, numberResults:1, outputType:'URL', outputFormat:'MP4', outputQuality:85,
@@ -10559,7 +10598,7 @@ async function vidMake(c, ch, m, motion, options = {}){
 // 13.8 (1)(2): Fidelitate 1:1 — cadrul de final, P-Video-2 cu primul și ultimul cadru, verificarea pe 8 cadre, o refacere
 async function vidMake2(c, ch, m, motion, q, sec){
   return runChatVideo(c, ch, m, async () => {
-    let b = await DB.get(m.img).catch(() => null); if(!b) throw new Error('Poza nu mai există.');
+    let b = await DB.get(m.vidPoster || m.img).catch(() => null); if(!b) throw new Error('Poza de start nu mai există.');
     m.vidStage = 'cadrul de final'; if(chat === ch) renderMsgs();
     const ac = new AbortController(); let spent = 0;
       const mv = String(motion || '').trim().replace(/[.\s]+$/, '') || VID_GENERIC[Math.floor(Math.random() * VID_GENERIC.length)];
@@ -11278,7 +11317,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
     under = `<div class="under last">
       ${n > 1 ? `<button data-alt="-1" ${m.alt <= 0 ? 'disabled' : ''}>‹</button><span>${(m.alt || 0) + 1}/${n}</span><button data-alt="1" ${m.alt >= n - 1 ? 'disabled' : ''}>›</button>` : ''}
       ${m.img && m.imgAlts && m.imgAlts.length > 1 ? `<button data-ia="-1" ${m.ia <= 0 ? 'disabled' : ''}>‹</button><span>${m.ia + 1}/${m.imgAlts.length}</span><button data-ia="1" ${m.ia >= m.imgAlts.length - 1 ? 'disabled' : ''}>›</button>` : ''}
-      ${m.img && !m.err ? `<button data-pedit>✏️ Modifică</button><button data-rephoto>🎲 Altă poză</button>` : ''}
+      ${m.img && !m.err ? m.vid ? '<button data-vedit>✏️ Modifică video-ul</button>' : '<button data-pedit>✏️ Modifică</button><button data-rephoto>🎲 Altă poză</button>' : ''}
       ${m.img || !m.alts ? '' : `<button data-regen${m.eco ? ' title="Răspunsul ăsta a fost scris de modelul economic; ↻ îl reface cu modelul principal"' : ''}>${m.eco ? '↻ ⚡→🧠' : '↻ Altul'}</button>${S.regen3 === 'on' && n > 1 && !m.err ? '<button data-more3>🎰 +2</button>' : ''}`}
       ${m.cut ? `<span class="cutn">${m.cut === 'refusal' ? '⚠️ întrerupt de furnizor' : m.cut === 'len' ? '✂️ prea lung, tăiat' : '📶 conexiune întreruptă'}</span>` : ''}
       ${m.err ? '' : `<button data-cont>▶ Continuă</button>`}
@@ -13670,7 +13709,7 @@ async function charProfile(id, push = true){
   const c = charById(id); if(!c) return;
   if(profId !== id){ duoPfK = 0; profTab = 'profil'; }
   profId = id; profAlt = new Set();
-  const chats = await allChats(c);
+  const chats = await characterAlbumChats(c);
   if(profId !== id) return;
   const media = characterMedia(chats, feedCache, id), featured = media[0];
   if(push) profTab = 'profil';
@@ -13694,8 +13733,8 @@ async function charProfile(id, push = true){
     ${featured ? `<button class="profileLatest" data-profile-panel="profil" id="pfLatest"><img data-k="${esc(featured.poster)}" data-t="m" alt=""><span><b>${featured.kind === 'video' ? 'Cel mai recent clip' : 'Cea mai recentă fotografie'}</b><small>${esc(when(featured.ts))}</small></span><span aria-hidden="true">›</span></button>` : ''}
     ${c.persona && !duoOn(c) ? `<details class="profileFold" data-profile-panel="profil"><summary>Povestea personajului</summary><div class="pfSec"><p>${esc(c.persona)}</p></div></details>` : ''}
     <section class="pfSec profileAlbumPanel" data-profile-panel="album">
-      <div class="profileSectionHead"><h3>Fotografii și clipuri</h3><button class="btn sm" id="pfAlbum">Deschide albumul</button></div>
-      ${media.length ? `<div class="profileAlbumTiles">${media.slice(0,6).map((item,i) => `<button data-pf-media="${i}" aria-label="${item.kind === 'video' ? 'Redă clipul' : 'Vezi fotografia'}"><img data-lk="${esc(item.poster)}" data-t="g" alt="">${item.kind === 'video' ? '<span aria-hidden="true">▶</span>' : ''}</button>`).join('')}</div>` : '<p>Fotografiile și clipurile apar aici după prima conversație cu imagini.</p>'}
+      <div class="profileSectionHead"><h3>Fotografii și clipuri</h3><button class="btn sm" id="pfAlbum">Vezi tot albumul (${media.length})</button></div>
+      ${media.length ? `<div class="profileAlbumTiles">${media.slice(0,48).map((item,i) => `<button data-pf-media="${i}" aria-label="${item.kind === 'video' ? 'Redă clipul' : 'Vezi fotografia'}"><img data-lk="${esc(item.poster)}" data-t="g" alt="">${item.kind === 'video' ? '<span aria-hidden="true">▶</span>' : ''}</button>`).join('')}</div>` : '<p>Fotografiile și clipurile apar aici după prima conversație cu imagini.</p>'}
       <button class="btn sm" id="pfMoments">Amintiri</button>
     </section>
     <section class="pfSec profileStudioPanel" data-profile-panel="studio">
@@ -13750,7 +13789,7 @@ async function charProfile(id, push = true){
     await openChat(id, !fromChat);
     if(cur?.id === id && !$('#vChat').hidden) callChoice();
   };
-  $('#pfAlbum').onclick = () => showCharacterAlbum(c, media);
+  $('#pfAlbum').onclick = () => openCharacterAlbum(c);
   if(featured) $('#pfLatest').onclick = () => showCharacterAlbum(c, media, featured);
   body.onclick = e => {
     const tile = e.target.closest('[data-pf-media]');
@@ -13827,6 +13866,7 @@ async function charProfile(id, push = true){
 // target = mesajul-poză de refăcut; mode: 'same' (aceeași scenă, altă variantă) sau 'new' (altă scenă)
 async function askPhoto(spont, target, mode, opt = {}){ return jobRun(`poza de la ${(cur && (duoOn(cur) ? duoNm(cur, opt.who || 0) : cur.name)) || 'ea'}`, async () => (await askPhoto0(spont,target,mode,opt)) === true); }
 async function askPhoto0(spont, target, mode, opt = {}){
+  if(target?.vid){ editVideoSheet(cur, chat, target); return false; }
   if(busy){ if(!spont) toast('Așteaptă să termine ' + (live ? live.c.name : '') + '.'); return; }
   if(spont && !rwFor(S.wkChat || S.wkModel) && capLeft() < (neurPerPhoto(S.imgProv === 'worker' ? (S.wkChat || S.wkModel) : undefined) || 5000)) return;   // limita zilnică atinsă: fără poze spontane
   if(S.imgProv === 'none'){ toast('Pornește pozele din Setări.'); return; }
@@ -13988,7 +14028,6 @@ async function askPhoto0(spont, target, mode, opt = {}){
       // variantele rămân pe mesaj: le poți compara cu ‹ › și păstra pe cea mai bună (cel mult 5)
       m.imgAlts = m.imgAlts || (m.img ? [m.img] : []);
       m.imgAlts.push(k);
-      while(m.imgAlts.length > 5){ const old = m.imgAlts.shift(); if(old !== c.photo) delImg(old).catch(() => {}); }
       m.ia = m.imgAlts.length - 1;
     }
     if(peopleIn) m.people = peopleIn; else if(!editLog) delete m.people;
@@ -14090,11 +14129,12 @@ function msgSheet(i){
   if(m.text && !me) opts.push(['🔊', 'Citește cu voce', () => say(m.text, m)]);
   if(m.text && !me && learnOn(cur)) opts.push(['🔤', m.tr ? (m.trOn ? 'Ascunde traducerea' : 'Arată traducerea') : 'Tradu în română', () => translateMsg(m)]);
   if(m.text && !busy) opts.push(['✏️', me ? 'Editează și retrimite' : 'Editează', () => editMsg(i)]);
-  if(m.img && !me && !busy && S.imgProv !== 'none') opts.push(['✏️', 'Modifică poza', () => setTimeout(() => editPhotoSheet(i), 50)]);   // 9.40
-  if(m.img && !me && !busy && S.imgProv !== 'none'){ opts.push(['🎲', 'Altă variantă (aceeași scenă)…', () => setTimeout(() => rejectSheet(m), 60)]); opts.push(['🔄', 'Altă poză (altă scenă)', () => askPhoto(false, m, 'new')]); }
+  if(m.img && !m.vid && !me && !busy && S.imgProv !== 'none') opts.push(['✏️', 'Modifică poza', () => setTimeout(() => editPhotoSheet(i), 50)]);   // 9.40
+  if(m.img && !m.vid && !me && !busy && S.imgProv !== 'none'){ opts.push(['🎲', 'Altă variantă (aceeași scenă)…', () => setTimeout(() => rejectSheet(m), 60)]); opts.push(['🔄', 'Altă poză (altă scenă)', () => askPhoto(false, m, 'new')]); }
   if(m.img && m.scene && !me) opts.push(['📝', 'Ce scenă a ales', () => openSheet(`<h4>Scena pozei</h4><div class="pad">${m.where ? `<p class="wline">📍 ${esc([m.where.room && m.where.room !== 'other' ? (ROOM_RO[m.where.room] || m.where.room) : m.where.place, m.where.position].filter(Boolean).join(' · '))}${m.where.outfit ? '<br>👗 ' + esc(m.where.outfit) : ''}</p>` : ''}${m.asked && m.asked.length ? `<p class="wline">🙋 Ai cerut: ${esc(m.asked.join(' · '))}</p>` : ''}${m.people ? `<p class="wline">👥 În poză: ${esc(m.people.names.join(', '))}${m.people.self ? ' și ' + esc(cur.name) : ' (fără ' + esc(cur.name) + ')'}</p>` : ''}${(m.edits || []).length ? `<p class="wline">✏️ Modificări: ${esc(m.edits.map(x => x.t).join(' → '))}</p>` : ''}<p style="color:var(--tx2);line-height:1.5">${esc(m.scene)}</p>${m.check ? `<p class="hint">Verificare: ${m.check.d !== undefined ? '🧬 ' + (m.check.d != null ? idPct(m.check.d) + '% · ' + idLabel(m.check.d) : 'fața nu se vede') : 'seamănă ' + m.check.face + '/10'} · scena ${m.check.scene ?? '?'}/10 · încadrarea ${m.check.framing ?? '?'}/10${m.check.hair != null ? ' · părul ' + m.check.hair + '/10' : ''}${m.check.marks != null ? ' · semnele ' + m.check.marks + '/10' : ''}${m.check.body != null ? ' · corpul ' + m.check.body + '/10' : ''}${m.check.asked != null ? ' · ce ai cerut ' + m.check.asked + '/10' + (m.check.missing ? ' (lipsea: ' + esc(m.check.missing.join(', ')) + ')' : '') : ''}${m.check.expr != null ? ' · expresia ' + m.check.expr + '/10' : ''}${m.rwCost ? '<br>💵 Runware: ' + usd4(m.rwCost) + ' (' + m.rwGens + ' ' + (m.rwGens === 1 ? 'generare' : 'generări') + ')' : ''}${m.bd != null ? '<br>🧍 silueta (telefon): ' + Math.max(0, Math.round(100 - m.bd * 250)) + '% față de poza întreagă' : ''}${m.cands && m.cands.length > 1 ? '<br>🎯 aleasă din ' + m.cands.length + ': ' + m.cands.map(d => d == null ? '?' : idPct(d) + '%').join(' · ') : ''}</p>` : ''}${m.gen ? genDiagHTML(m) : ''}</div>`)]);
   if(m.vidJob && !me && !m.vidPending) opts.push(['🎬', 'Recuperează video-ul din Runware', () => recoverChatVideo(cur, chat, m)]);
   else if(m.img && !me && !busy && vidReady() && !m.vidPending) opts.push(['🎬', m.vid ? 'Refă video-ul' : 'Animează (video scurt)', () => vidMake(cur, chat, m, m.vidMv || '')]);   // 13.5
+  if(m.vid && !busy && !m.vidPending && !m.vidJob) opts.push(['✏️', 'Modifică video-ul', () => setTimeout(() => editVideoSheet(cur, chat, m), 50)]);
   if(m.vid && m.vidChk) opts.push(['🔎', 'Cât de fidel e video-ul', () => openSheet(`<h4>🔎 Video-ul</h4><div class="pad"><p style="white-space:pre-line;margin:0">${esc(vidInfo(m))}</p></div>`)]);   // 13.8 (2)
   if(m.vid) opts.push(['💾', 'Salvează video-ul în telefon', () => vidSave(m.vid)]);
   if(m.img) opts.push(['💾', 'Salvează poza în telefon', () => saveImage(m.img)]);
@@ -14124,6 +14164,7 @@ const bodyOf = c => { const z = c && c.appZones && c.appZones.body ? c.appZones.
 const bodySame = (a, b) => Object.keys({...a, ...b}).every(k => String(a[k] || '') === String(b[k] || ''));
 async function editPhotoSheet(i){
   const m = chat.msgs[i]; if(!m || !m.img || m.role !== 'ai' || busy) return;
+  if(m.vid) return editVideoSheet(cur, chat, m);
   if(S.imgProv === 'none'){ toast('Pornește pozele din Setări.'); return; }
   const c = cur, b0 = await DB.get(m.img).catch(() => null), url = b0 ? URL.createObjectURL(b0) : '';
   const B0 = bodyOf(c), Z = {zones:{}, body:{...B0}};
@@ -14319,6 +14360,7 @@ function drawPeople(c, box){
 }
 function rephotoMenu(i){
   const m = chat.msgs[i]; if(!m || busy) return;
+  if(m.vid) return editVideoSheet(cur, chat, m);
   if(S.imgProv === 'none'){ toast('Pornește pozele din Setări.'); return; }
   sheet([['✏️', 'Modifică poza (scrii ce schimbi)', () => setTimeout(() => editPhotoSheet(i), 50)], ['🎲', 'Altă variantă, aceeași scenă…', () => setTimeout(() => rejectSheet(m), 60)], ['🔄', 'Altă poză, altă scenă', () => askPhoto(false, m, 'new')]]);
 }
@@ -20162,6 +20204,7 @@ function bind(){
     const ia = e.target.closest('[data-ia]');
     if(ia){ m.ia = Math.max(0, Math.min(m.imgAlts.length - 1, m.ia + +ia.dataset.ia)); m.img = m.imgAlts[m.ia]; saveChat(); renderMsgs(); return; }
     if(e.target.closest('[data-rephoto]')){ rephotoMenu(i); return; }
+    if(e.target.closest('[data-vedit]')){ editVideoSheet(cur, chat, m); return; }
     if(e.target.closest('[data-pedit]')){ editPhotoSheet(i); return; }   // 9.40
     const a = e.target.closest('[data-alt]');
     if(a){ setAlt(m, (m.alt || 0) + +a.dataset.alt); saveChat(); renderMsgs(); return; }
