@@ -1460,7 +1460,7 @@ const ECO_RESERVE = 600;
 const nineFits = () => rwFor('ancorat') || !Number.isFinite(capLeft()) || capLeft() >= (neurPerPhoto('ancorat') || 1455) + ECO_RESERVE;
 const sceneModel = (opt = {}) => { const m = isAuto(opt) && S.autoModel === 'eco' ? 'eco' : (S.wkChat || 'eco'); return m === 'ancorat' && S.imgProv === 'worker' && !nineFits() ? 'eco' : m; };
 const BUST_FIDELITY = 'Preserve the established bust volume, projection and width relative to this character’s ribcage, shoulders and waist, including under the requested clothes. A prominent bust stays equally prominent. Let the garment fit the same body naturally. Do not shrink, average out, flatten or exaggerate the reference proportions.';
-const CHAT_PHOTO_CONTINUITY = 'The reference portrait fixes facial identity, apparent age, hair and distinguishing marks. The body reference fixes the same build, proportions and silhouette with or without clothing. Take clothing and coverage only from the current scene. Preserve the requested framing. Do not transfer the reference outfit or change anatomy when clothing changes.';
+const CHAT_PHOTO_CONTINUITY = 'The reference portrait fixes facial identity, apparent age, hair and distinguishing marks. The body reference fixes the same build, proportions and silhouette with or without clothing. Follow the stated wardrobe priority. Preserve the requested framing and preserve anatomy when clothing changes.';
 // 16.0.6.4: explicit canonical age, never inferred from unrelated numbers.
 function photoAgeSource(c){
   const fields=[['vârstă explicită în profil',c?.photoAgeManual?`Age: ${c.photoAgeManual}`:null],['descriere manuală',c?.physAuto===false?c.physUser:null],['aspect',c?.aspect],['persona',c?.persona],['look',c?.look],['physEn',c?.physEn]];
@@ -2548,11 +2548,11 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){} }
   let ratioTxt = ''; if(clothedBody && !opt.chatIdentity){ try{ ratioTxt = bodyRatioText(await refBodySig(c)); }catch(e){} }   // 9.89 (a)
   const faceInstruction = clothedBody
-    ? `Image 1 is a close-up of ${c.name}'s face: keep exactly this face and identity (${HEAD_KEEP}). Image 2 shows ${c.name}'s whole body (its head is blurred on purpose: take ONLY the body from it, never the face or the hair): reproduce exactly the same body, with the same build, weight, height impression and proportions of shoulders, chest, waist, hips, arms and legs; do NOT copy its clothing, pose, framing, background or light, which come only from this text.${clothedBody.full2 ? ` Image ${angRef ? 4 : 3} is the same person's whole body standing, front view (head blurred on purpose): the same body, for its exact proportions.` : ''}${ratioTxt ? ' ' + ratioTxt : ''}${angRef ? ` Image 3 is ${angTxt}` : ''}`
+    ? `Image 1 is a close-up of ${c.name}'s face: keep exactly this face and identity (${HEAD_KEEP}). Image 2 shows ${c.name}'s whole body (its head is blurred on purpose: take ONLY the body from it, never the face or the hair): reproduce exactly the same body, with the same build, weight, height impression and proportions of shoulders, chest, waist, hips, arms and legs; ${wardrobe ? 'Follow the wardrobe priority above; do not copy pose, framing, background or light.' : 'Do not copy its clothing, pose, framing, background or light.'}${clothedBody.full2 ? ` Image ${angRef ? 4 : 3} is the same person's whole body standing, front view (head blurred on purpose): the same body, for its exact proportions.` : ''}${ratioTxt ? ' ' + ratioTxt : ''}${angRef ? ` Image 3 is ${angTxt}` : ''}`
     : angRef
     ? `Image 1 is a close-up of this person's face only: keep exactly this face and identity (${HEAD_KEEP}). Image 2 is ${angTxt}${ang2 ? ' Image 3 is ' + ang2.txt : ''} Everything else comes from this text, not from the references.`
     : bodyRef
-    ? `Image 1 is the exact head reference for ${c.name}; preserve the same facial identity and the hair and glasses exactly as shown. Image 2 is the body/proportion reference for ${c.name}; preserve the same build and silhouette, especially bust size and shape, but do not copy its clothing, pose, framing or background.`
+    ? `Image 1 is the exact head reference for ${c.name}; preserve the same facial identity and the hair and glasses exactly as shown. Image 2 is the body/proportion reference for ${c.name}; preserve the same build and silhouette, especially bust size and shape, ${wardrobe ? 'and follow the wardrobe priority above; do not copy its pose, framing or background.' : 'but do not copy its clothing, pose, framing or background.'}`
     : 'The reference image is a close-up of this person’s head: keep exactly this face and identity (' + HEAD_KEEP + '); everything else comes from this text, not from the reference.';
   // 10.1 (S5): camera din poza dinainte (cu persoana acoperită) intră într-un loc de reper rămas liber; corpul și fața au prioritate
   let sref = null, srefN = 0;
@@ -2561,19 +2561,20 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     else { sref = opt.sref; srefN = angRef ? (ang2 ? 4 : 3) : 2; }
   }
   const fiS = !sref ? faceInstruction : (srefN === 2 ? 'Image 1 is a close-up of this person’s head: keep exactly this face and identity (' + HEAD_KEEP + ').' : faceInstruction) + srefText(srefN);
-  const continuity = opt.sceneWardrobe ? CHAT_PHOTO_CONTINUITY + (opt.usePortraitBody ? ' The selected portrait body reference takes precedence over any conflicting written body traits. ' : ' ') : '';
+  const wardrobe = chatReferenceWardrobe(c, shot, opt);
+  const continuity = opt.sceneWardrobe ? CHAT_PHOTO_CONTINUITY + ' ' + wardrobe + (opt.usePortraitBody ? ' The selected portrait body reference takes precedence over any conflicting written body traits. ' : ' ') : '';
   const bustLock = !bustChange && fr.k !== 'close' && (clothedBody || bodyRef || c.photoFull) ? BUST_FIDELITY + ' ' : '';
   const dress = standard && asked.some(x=>/\b(?:dress|gown)\b(?!\s+(?:shirt|shoes|pants|trousers|code)\b)/i.test(x) && !/\b(?:no|without|avoid|instead of)\b/i.test(x));
   const required = asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ${dress ? 'Show the requested dress as a single one-piece garment, with a continuous bodice and skirt. ' : ''}` : '';
   let prompt = `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude}${faceInstruction}${bodyLock} The person, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in the reference'}. ${NO_BEAUTY} ${STIL_TAG[st]}`;
   if(fr.k==='close' && exposure==='clothed' && !angRef && !sref) prompt=closeScenePrompt(c,shot,fr,asked,fix,st,opt);
-  const permanent = opt.chatIdentity ? chatIdentityText(c) : '';
+  const permanent = (opt.chatIdentity ? chatIdentityText(c) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '');
   prompt += permanent;
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = !standard && c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
     const body = fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
     const face2 = face;   // 10.3
-    const p3 = opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st,opt) : `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. Do not copy the reference clothes, pose or background.` : ''} ${c.name}, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in image 1'}. Everything else (place, outfit, pose, framing, light) comes from this text. ${STIL_TAG[st]}`;
+    const p3 = opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st,opt) : `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. ${wardrobe ? 'Follow the wardrobe priority above; do not copy reference pose or background.' : 'Do not copy the reference clothes, pose or background.'}` : ''} ${c.name}, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in image 1'}. Place, pose, framing and light follow the scene text. Outfit follows the wardrobe priority. ${STIL_TAG[st]}`;
     const s3 = !standard && !opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
     const angles = standard ? (angRef ? [{img:angRef,txt:angTxt}] : []) : !opt.faceOnly && st === 'photo' && exposure === 'clothed' ? await angleRefsFor(c, shot, true, fr.k === 'close' ? 1 : 2).catch(()=>[]) : [];
     const refs3 = [face2, body].filter(Boolean);
@@ -2644,6 +2645,23 @@ function ordinarySceneGeometry(shot, opt = {}){
   const camera = selfie && !mirror ? 'Direct front-camera viewpoint; the capturing phone is outside the frame. One arm holds the camera outside the frame; only the other hand may hold a cup or other object. Exactly one visible free hand may hold the requested object; the camera arm ends outside the image. No visible phone, no spare phone, no extra hand or arm. No mirror or second camera viewpoint.' : selfie && mirror ? 'Mirror selfie: one consistent reflection and one phone held naturally; no duplicated reflected limbs.' : 'One coherent camera viewpoint.';
   return text + ' CAMERA GEOMETRY 16067: ' + camera + ' Natural human anatomy: two arms and two hands per person, five fingers per hand when fully visible; respect occlusion and cropping. Keep each requested object in a physically consistent position; do not duplicate it accidentally.';
 }
+function chatMediaRules(scene, requested){
+  const text = (Array.isArray(requested) ? requested.join('. ') : String(requested || '')).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const camera = (scene + ' ' + text).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  const mode = /\bselfie\b/.test(camera) && /\b(?:mirror|oglind\w*)\b/.test(camera) ? 'mirror' : photoCameraMode(scene) === 'direct' ? 'direct' : 'normal';
+  const clauses = text.split(/[.!?;]+/).filter(part => !/\b(?:fără|fara|without|no|niciun|nicio)\b/u.test(part));
+  const allowPhone = mode === 'mirror' || (mode !== 'direct' && clauses.some(part => /\b(?:telefon\w*|smartphone|(?:mobile|cell) phone|phone)\b/u.test(part) && /\b(?:ține|tine|ţine|folosește|foloseste|verifică|verifica|ridică|ridica|hold\w*|check\w*|us(?:e|es|ing)|in hand|în mână|in mana)\b/u.test(part)));
+  const allowProp = clauses.some(part => /\b(?:ține|tine|ţine|holding|holds?|ridică|ridica|pune|bea|citește|citeste|gătește|gateste|sip\w*|drink\w*|read\w*|pick\w*|carry\w*|stir\w*)\b/u.test(part) && /\b(?:can[ăa]\w*|căni|cafea\w*|cea[șşs]c[ăa]\w*|pahar\w*|sticl[ăa]\w*|cart(?:e|ea)|umbrel[ăa]\w*|lingur[ăa]\w*|geant[ăa]\w*|obiect\w*|cup\w*|mug\w*|coffee|glass|bottle|book\w*|umbrella|spoon|bag|object)\b/u.test(part));
+  const hands = allowProp ? 'Only handle objects required by the explicit requested action. Add no incidental props to hands.' : 'Keep visible hands empty, with no handheld props except a phone when allowed below.';
+  const phone = mode === 'mirror' ? 'Show exactly one phone held naturally in the mirror reflection.' : allowPhone ? 'Show one phone only as required by the explicit action.' : 'No visible phone in a hand or elsewhere in frame; the recording device stays off camera.';
+  return {allowPhone, allowProp, mirror:mode === 'mirror', text:hands + ' ' + phone};
+}
+function chatReferenceWardrobe(c, scene, opt){
+  if(!opt.sceneWardrobe || (opt.requestedExposure || exposureMode(scene)) !== 'clothed') return '';
+  const text = [...(opt.asked || []), opt.mediaRequest || ''].join(' ').normalize('NFD').replace(/\p{M}/gu,'');
+  if(/\b(?:rochie|rochia|bluz[ăa]|bluza|tricou|căma[șs][ăa]|camasa|fust[ăa]|fusta|pantaloni|geac[ăa]|pulover|costum|haine|ținut[ăa]|tinuta|dress|gown|blouse|shirt|skirt|trousers|pants|jacket|sweater|outfit|clothes)\b/iu.test(text)) return 'Use the explicitly requested outfit; preserve the same anatomy under it.';
+  return c.outfitLock ? 'Wear this fixed wardrobe: ' + c.outfitLock + '. Preserve its cut, colors, layers and fit.' : 'Keep the clothing visible on the selected body reference, or the main portrait if there is no body reference. Preserve garment cut, color, layers and fit. Incidental styling invented in the scene description is lower priority.';
+}
 function photoCameraMode(shot){
   const t=cleanPhotoScene(shot);
   return /\b(?:tripod|self-timer|propped|timer)\b|trepied/i.test(t)?'timer':/\bmirror\b|oglind/i.test(t)?'mirror':/\bselfie\b/i.test(t)?'direct':'normal';
@@ -2661,8 +2679,14 @@ function anatomyIssue(check, shot){
   return '';
 }
 function requestedDetailsIssue(check){ return 'detalii solicitate lipsă'+(check.missing?.length?' — '+check.missing.join('; '):' — evaluatorul nu a precizat detaliile'); }
-function ordinaryQualityReview(check, shot){
+function ordinaryQualityReview(check, shot, mediaRules){
   if(!check) return '';
+  const a = check.anatomy;
+  if(mediaRules && a){
+    if(!mediaRules.allowPhone && a.visiblePhones > 0) return 'telefon vizibil în afara cererii';
+    if(mediaRules.mirror && a.visiblePhones > 1) return 'mai multe telefoane în reflexie';
+    if(!mediaRules.allowProp && a.objectHands > 0) return 'obiect ținut în mână în afara cererii';
+  }
   const unmet = !!check.missing?.length || (Number.isFinite(check.asked) && check.asked < 8);
   if(unmet && check.anatomy?.extraLimbs===false && check.anatomy?.arms<=2 && check.anatomy?.hands<=2 && check.anatomy?.visiblePhones===0 && check.anatomy?.objectHands<=1 && check.limbIntegrity==='ok') return requestedDetailsIssue(check);
   const issue=anatomyIssue(check,shot); if(issue)return issue;
@@ -2673,7 +2697,12 @@ function ordinaryQualityReview(check, shot){
   return '';
 }
 async function scenePhoto(c, shot, signal, fix, opt = {}){
-  shot = ordinarySceneGeometry(identityOutfit(c, cleanPhotoScene(shot,opt), opt), opt);
+  const mediaScene = cleanPhotoScene(shot,opt);
+  shot = ordinarySceneGeometry(identityOutfit(c, mediaScene, opt), opt);
+  if(opt.sceneWardrobe){
+    const rules = chatMediaRules(mediaScene,[...(opt.asked || []),opt.mediaRequest || '']);
+    shot += '. ' + rules.text + ' ' + chatReferenceWardrobe(c,mediaScene,opt);
+  }
   if(c.strictIdentity && c.photoFull && framingOf(shot).k !== 'close'){
     fix = [fix, 'Keep the same visible body proportions from the character references, including chest volume relative to shoulders and ribcage, waist, hips, build and limb proportions. Preserve the requested framing while adapting the pose and perspective.'].filter(Boolean).join('. ');
   }
@@ -3075,7 +3104,7 @@ function viProtected(c,key){ return !!key && !!c.visualIdentity?.locked && (key 
 function viLock(c,on){ const p=viProfile(c); if(on && !c.photo) return false; p.locked=!!on; if(on){p.portrait=c.photo;p.body=c.photoFull || null;} return true; }
 function viAdd(c,key,role){ const p=viProfile(c); if(!key || !Object.hasOwn(VI_ROLES,role) || p.refs.length>=12 || p.refs.some(r=>r.key===key)) return false; p.refs.push({key,role,approved:false}); return true; }
 function viNote(c){ return c.visualIdentity?.permanent ? ' Permanent identity traits: '+c.visualIdentity.permanent+'.' : ''; }
-const CHAT_IDENTITY_SOURCES = 'The primary portrait defines the face, apparent age, skin and hair. The body reference defines visible build and proportions. Apply written permanent traits where supported by those references. The current request controls clothing, setting, pose and expression.';
+const CHAT_IDENTITY_SOURCES = 'The primary portrait defines the face, apparent age, skin and hair. The body reference defines visible build and proportions. Apply written permanent traits where supported by those references. The current request controls setting, pose and expression, including any outfit it explicitly requests.';
 function chatIdentitySpec(c){
   return {permanent:String(c.visualIdentity?.permanent || '').trim(),must:mustOf(c).filter(trait=>trait.src !== 'auto')};
 }
@@ -5824,7 +5853,11 @@ async function measureBodyContour(blob, nn){
     const sit = knY != null && knY - hpY < len * .55;   // genunchii aproape de nivelul șoldurilor: stă jos
     const leg = !sit && anY != null && anY > hpY ? r3((anY - hpY) / len) : null;
     const yaw = ok(0) ? r3((kp[0][0] - (kp[5][0] + kp[6][0]) / 2) / S2) : 0;
-    return {s:sig.map(r3), len:r3(len / S2), hd, w, leg, sit, yaw, sw:r3(S2 / len)};
+    const clearChest = [7,8,9,10].every(ok) && [7,8,9,10].every(i => {
+      const y = (kp[i][1] - shY) / len;
+      return y < .06 || y > .58 || Math.abs(kp[i][0] - cxAt(y)) > S2 * .7;
+    });
+    return {s:sig.map(r3), len:r3(len / S2), hd, w, leg, sit, yaw, sw:r3(S2 / len), clearChest};
   }catch(e){ bodySigWhy = 'eroare la măsurare: ' + String(e && e.message || e).slice(0, 80); return null; } finally { URL.revokeObjectURL(u); }
 }
 async function refBodySig(c, force = false){
@@ -10366,18 +10399,31 @@ async function vidFrames(blob, n = VCHK.frames){
     return out;
   } finally { URL.revokeObjectURL(u); try{ v.removeAttribute('src'); v.load(); }catch(e){} }
 }
-async function vidCheck(c, blob, start){
+function videoChestContour(start, frames){
+  const widths = sig => sig && [sig.w?.[1],sig.w?.[3],sig.sw].every(v => Number.isFinite(v) && v > 0);
+  if(!start?.clearChest || !widths(start) || Math.abs(start.yaw) > .12) return {seen:0};
+  const comparable = frames.filter(f => f?.clearChest && widths(f) && Math.abs(f.yaw - start.yaw) <= .08 && f.sit === start.sit && Math.abs(f.sw / start.sw - 1) <= .12);
+  const ratio = sig => sig.w[1] / sig.w[3];
+  const changes = comparable.map(f => (ratio(f) / ratio(start)-1)*100).sort((a,b)=>a-b);
+  return {seen:changes.length, change:changes.length >= 3 ? Math.round(changes[Math.floor(changes.length/2)]) : null};
+}
+async function vidCheck(c, blob, start, chestReview = false){
   const fr = await vidFrames(blob).catch(() => []); if(fr.length < 4) return null;
   const rbs = c.photoFull ? await refBodySigs(c).catch(() => []) : [];
-  const F = [], B = [];
+  const F = [], B = [], torso = [];
+  let chestStart = null;
   for(const f of fr){ const d = (await localFace(f.blob, c)).d; if(d != null) F.push(idPct(d));
-    if(rbs.length){ const b = await bodyMatch(c, await measuredBody(f.blob).catch(() => null), rbs).catch(() => null); if(b != null) B.push(bodyPct(b)); } }
+    const sig = rbs.length || chestReview ? await measuredBody(f.blob).catch(() => null) : null;
+    if(chestReview) torso.push(sig);
+    if(rbs.length){ const b = await bodyMatch(c, sig, rbs).catch(() => null); if(b != null) B.push(bodyPct(b)); } }
   let s0 = null, b0 = null;
   if(start){ const sj = await toJpeg(start, 1280, .92); const d0 = (await localFace(sj, c)).d; s0 = d0 != null ? idPct(d0) : null;
-    if(rbs.length){ const x = await bodyMatch(c, await bodySig(sj).catch(() => null), rbs).catch(() => null); b0 = x != null ? bodyPct(x) : null; } }
+    if(chestReview || rbs.length) chestStart = await bodySig(sj).catch(() => null);
+    if(rbs.length){ const x = await bodyMatch(c, chestStart, rbs).catch(() => null); b0 = x != null ? bodyPct(x) : null; } }
   const av = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null, so = [...F].sort((a, b) => a - b);
   const r = {n:fr.length, seen:F.length, seenBody:B.length, face:av(F), min:so.length ? so[0] : null, min2:so.length > 1 ? so[1] : so[0] ?? null, body:av(B), s0, b0};
 
+  if(chestReview) r.chestContour = videoChestContour(chestStart, torso);
   const why = [];
   if(F.length >= 3 && s0 != null && r.face < s0 - VCHK.mean) why.push(`fața ${r.face}% în medie (startul ${s0}%)`);
   if(F.length >= 3 && s0 != null && r.min2 < s0 - VCHK.min2) why.push(`un moment cu fața la ${r.min2}%`);
@@ -10417,18 +10463,19 @@ async function vidReplace(c, u, start, sec, signal, submit = null){
 /* 13.8 (1): cadrul de final. Din poza de start + fața ei (portretul de aproape, dacă există): aceeași scenă câteva secunde mai
    târziu, la capătul mișcării. Fața se măsoară; peste prag trece prin retușul obișnuit. Dacă tot e mai departe de portret decât
    startul (cu peste 0,05), nu se folosește: clipul pornește doar din primul cadru. */
-function chatVideoPrompt(motion, sec, anchoredEnd){
+function chatVideoPrompt(motion, sec, anchoredEnd, rules){
+  const hands = rules || chatMediaRules('', '').text;
   return `A realistic candid phone video, ${sec} seconds. ${anchoredEnd ? 'Match the supplied first and last frames through continuous physical movement in one shot.' : 'Begin exactly at the supplied first frame and continue in one shot.'}
-Action: ${motion}.
+Action: ${motion}. ${hands} If a supplied first frame already contains an unrequested handheld object, set it down naturally at the start without making it vanish.
 Start the action through gradual physical movement from the first pose. Every frame shows one coherent image, with one person, one face and one instance of each object. No dissolve, crossfade, ghost image, double exposure or sudden jump.
 Keep each object and garment consistent in shape, material, color and size. Follow the requested handling. If an object leaves view, show the movement that takes it out of frame or a natural occlusion. No disappearance, substitution or unrequested gestures.
-Preserve the same face, hair, body proportions and visible torso silhouette through the motion. Keep the same clothes, scene, lighting and framing unless the requested action requires a change. Natural blinking, breathing and realistic physics. No cuts, text or other people.`;
+Preserve the same face, hair, body proportions and visible torso silhouette through the motion. ${BUST_FIDELITY} Keep the same clothes, scene, lighting and framing unless the requested action requires a change. Natural blinking, breathing and realistic physics. No cuts, text or other people.`;
 }
-async function vidEndFrame(c, start, mv, signal){
+async function vidEndFrame(c, start, mv, signal, rules = ''){
   const prof = await DB.get(c.photo).catch(() => null); if(!prof) return null;
   const crs = closeOf(c), crb = crs && !refOut(c, crs.img) ? await DB.get(crs.img).catch(() => null) : null;
   const pf = crb || await cropFace(prof, await profFaceBox(c, prof).catch(() => null));
-  const prompt = `Image 1 is a candid phone photo of a person. Create the photo of the same moment a few seconds later, at the end of this movement: ${mv}. Keep the same place, background, clothes, light, colors, camera position, framing and distance as image 1; only the pose, hands, head and expression change naturally as that movement ends. Preserve the same visible body proportions and garment fit. Keep each object and garment the same item, with the same shape, materials and colors. Place it where the requested action would leave it; nothing disappears unless it would be out of frame or naturally occluded. Image 2 is the same person's face: keep exactly this face (face shape, eyes, nose, lips, skin), the same hair and the same body. Realistic photo, no text, no other people.`;
+  const prompt = `Image 1 is a candid phone photo of a person. Create the photo of the same moment a few seconds later, at the end of this movement: ${mv}. Keep the same place, background, clothes, light, colors, camera position, framing and distance as image 1; only the pose, hands, head and expression change naturally as that movement ends. Preserve the same visible body proportions and garment fit. ${BUST_FIDELITY} ${rules} Keep each object and garment the same item, with the same shape, materials and colors. Place it where the requested action would leave it; nothing disappears unless it would be out of frame or naturally occluded. Image 2 is the same person's face: keep exactly this face (face shape, eyes, nose, lips, skin), the same hair and the same body. Realistic photo, no text, no other people.`;
   const blob = await genImage(prompt, start, signal, pf, {model:'ancorat', force:{two:true}, size:await imgSize(start), quiet:true, why:'video'});
   addUsage(c.id, imgPrice(), 'img', null, 'video');
   const s0 = (await localFace(start, c)).d; let r = {blob, fd:(await localFace(blob, c)).d};
@@ -10504,6 +10551,7 @@ async function storeChatVideo(c, ch, m, result, check, motion, cost){
   m.vid = result.v ? await saveImg(result.v) : 'u:' + result.u;
   if(result.v) delete m.vidUrl; else m.vidUrl = result.u;
   m.vidPoster = m.vidPoster || m.img;
+  if(m.vidJob?.request != null) m.vidRequest = m.vidJob.request;
   m.vidMv = motion; m.vidSec = m.vidJob?.sec ?? m.vidSec; m.vidChk = check; m.vidCost = Math.round(cost * 1e5) / 1e5;
   delete m.vidJob;
   await saveChat(c, ch);
@@ -10523,7 +10571,7 @@ async function recoverChatVideo(c, ch, m){
     const v = await vidFetch(u);
     if(!v) throw new Error('Clipul există în Runware, dar descărcarea nu a reușit. Poți încerca din nou.');
     const start = j.start || await DB.get(m.vidPoster || m.img).catch(() => null);
-    const k = await vidCheck(c, v, start).catch(() => null);
+    const k = await vidCheck(c, v, start, true).catch(() => null);
     return storeChatVideo(c, ch, m, {u,v}, {...k, fid:j.fid, end:j.end, none:k ? 0 : 1}, j.motion, (j.spent || 0) + cost);
   });
 }
@@ -10545,9 +10593,9 @@ async function askVideo(spont, o = {}){
   if(rwCapLeft() < q.usd * sec) return toast('Plafonul Runware nu acoperă clipul ales.', 5000);
   if(!spont) vidQuote(sec, q, requested);
   const n0 = ch.msgs.length;
-  await askPhoto(spont, undefined, undefined, o.useShot ? {useShot:true} : {});   // 13.8: scenariul ales
+  await askPhoto(spont, undefined, undefined, {useShot:!!o.useShot, mediaRequest:o.request || ''});   // 13.8: scenariul ales
   const m = ch.msgs.slice(n0).reverse().find(x => x.role === 'ai' && x.img && !x.err && !x.pendingImg);
-  if(m) await vidMake(c, ch, m, nv.motion || '', {fid, q, sec, quoted:true});
+  if(m) await vidMake(c, ch, m, nv.motion || '', {fid, q, sec, quoted:true, request:o.request || ''});
 }
 function vidQuote(sec, q, requested){
   const limit = requested != null && requested !== sec ? `Ai cerut ${requested} s. Modul ales permite ${sec} s pentru cererea asta. ` : '';
@@ -10568,7 +10616,7 @@ function editVideoSheet(c, ch, m){
     if(!motion) return toast('Descrie mișcarea dorită.');
     if(chat !== ch || busy || !ch.msgs.includes(m)) return closeSheet();
     closeSheet();
-    vidMake(c, ch, m, motion);
+    vidMake(c, ch, m, motion, {request:motion});
   };
 }
 async function vidMake(c, ch, m, motion, options = {}){
@@ -10579,24 +10627,25 @@ async function vidMake(c, ch, m, motion, options = {}){
   const sec = options.sec ?? vidSec(fid, {motion, previous:m.vidSec});
   if(rwCapLeft() < q.usd * sec){ toast('Plafonul Runware de azi e atins: video-ul, mâine (sau mărește plafonul în Setări → Poze).', 5000); return; }
   if(!options.quoted) vidQuote(sec, q);
-  if(fid) return vidMake2(c, ch, m, motion, q, sec);   // 13.8: Fidelitate 1:1
+  const rules = chatMediaRules(m.scene || motion, options.request ?? m.vidRequest ?? (m.vid ? '' : motion)).text;
+  if(fid) return vidMake2(c, ch, m, motion, q, sec, rules, options.request);   // 13.8: Fidelitate 1:1
   return runChatVideo(c, ch, m, async () => {
     const b = await DB.get(m.vidPoster || m.img).catch(() => null); if(!b) throw new Error('Poza de start nu mai există.');
       const mv = String(motion || '').trim().replace(/[.\s]+$/, '') || VID_GENERIC[Math.floor(Math.random() * VID_GENERIC.length)];
-      const prompt = chatVideoPrompt(mv, sec, false);
+      const prompt = chatVideoPrompt(mv, sec, false, rules);
       const task = {taskType:'videoInference', taskUUID:crypto.randomUUID(), model:AV_CLIP_MDL, positivePrompt:prompt, duration:sec, fps:24, numberResults:1, outputType:'URL', outputFormat:'MP4', outputQuality:85,
         includeCost:true, deliveryMethod:'async', inputs:{frameImages:['data:image/jpeg;base64,' + await b64C(await toJpeg(b, 1024, .9))]}, settings:{audio:false, draft:q.draft, promptUpsampling:false}};
-      const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:0, sec});
+      const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:0, sec, request:options.request});
       const u = x.videoURL || x.videoUrl || x.mediaURL || x.outputURL; if(!u) throw new Error('Runware n-a întors video-ul.');
       const cost = await recordChatVideoCost(c, ch, m, x, q.usd * sec);
       const v = await vidFetch(u);
       if(!v) throw new Error('Descărcarea clipului a eșuat. Folosește Recuperează video-ul.');
-      const k = await vidCheck(c, v, b).catch(() => null);
+      const k = await vidCheck(c, v, b, true).catch(() => null);
       return storeChatVideo(c, ch, m, {u,v}, {...k, fid:0, none:k ? 0 : 1}, mv, cost);
   });
 }
 // 13.8 (1)(2): Fidelitate 1:1 — cadrul de final, P-Video-2 cu primul și ultimul cadru, verificarea pe 8 cadre, o refacere
-async function vidMake2(c, ch, m, motion, q, sec){
+async function vidMake2(c, ch, m, motion, q, sec, rules, request){
   return runChatVideo(c, ch, m, async () => {
     let b = await DB.get(m.vidPoster || m.img).catch(() => null); if(!b) throw new Error('Poza de start nu mai există.');
     m.vidStage = 'cadrul de final'; if(chat === ch) renderMsgs();
@@ -10620,19 +10669,19 @@ async function vidMake2(c, ch, m, motion, q, sec){
           }
         }
       }catch(e){ if(e.name === 'AbortError') throw e; }
-      let end = null; try{ end = await vidEndFrame(c, b, mv, ac.signal); }catch(e){ if(e.name === 'AbortError') throw e; end = {blob:null, why:String(e.message || e).slice(0, 120)}; }
+      let end = null; try{ end = await vidEndFrame(c, b, mv, ac.signal, rules); }catch(e){ if(e.name === 'AbortError') throw e; end = {blob:null, why:String(e.message || e).slice(0, 120)}; }
       spent += Math.max(0, rwDay().usd - d0);
       const two = !!(end && end.blob);
-      const prompt = chatVideoPrompt(mv, sec, two);
+      const prompt = chatVideoPrompt(mv, sec, two, rules);
       const one = async () => {
         m.vidStage = 'clipul'; if(chat === ch) renderMsgs();
         const task = await vidTask(VID_P2, prompt, sec, two ? [b, end.blob] : [b], q);
-        const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:1, end:two, spent, sec, start:m.vidStart ? b : undefined});
+        const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:1, end:two, spent, sec, request, start:m.vidStart ? b : undefined});
         const u = x.videoURL || x.videoUrl || x.mediaURL || x.outputURL; if(!u) throw new Error('Runware n-a întors video-ul.');
         spent += await recordChatVideoCost(c, ch, m, x, q.usd * sec);
         const v = await vidFetch(u);
         m.vidStage = 'verificarea'; if(chat === ch) renderMsgs();
-        const k = v ? await vidCheck(c, v, b).catch(() => null) : null;
+        const k = v ? await vidCheck(c, v, b, true).catch(() => null) : null;
         return {u, v, k};
       };
       let r = await one(), redo = 0;
@@ -10652,7 +10701,7 @@ async function vidMake2(c, ch, m, motion, q, sec){
             spent += await recordChatVideoCost(c, ch, m, result, VID_REP_USD * sec);
             return result;
           });
-          const v2 = await vidFetch(x.u), k2 = v2 ? await vidCheck(c, v2, b).catch(() => null) : null;
+          const v2 = await vidFetch(x.u), k2 = v2 ? await vidCheck(c, v2, b, true).catch(() => null) : null;
           rep = 1; if(v2 && vidImproved(k2, r.k)){ r = {u:x.u, v:v2, k:k2}; rep = 2; }
         }catch(e){
           if(e.name === 'AbortError' || (!e.videoTerminal && m.vidJob !== before)) throw e;
@@ -10679,6 +10728,10 @@ function vidInfo(m){
   if(k.face != null) L.push(`👤 Fața: ${k.face}% în medie, cel mai slab moment ${k.min}%${k.s0 != null ? `; poza de start ${k.s0}%` : ''} (${k.seen} din ${k.n} cadre cu fața văzută)`);
   if(k.body != null && (k.seenBody == null || k.seenBody >= 3)) L.push(`🧍 Corpul: ${k.body}%${k.b0 != null ? `; poza de start ${k.b0}%` : ''}`);
   else L.push('🧍 Corpul: neverificat pe suficiente cadre.');
+  if(k.chestContour){
+    const {seen,change} = k.chestContour;
+    L.push(change == null ? 'Bust: contur imposibil de comparat în suficiente cadre.' : `Bust: schimbare de contur 2D față de start ${change > 0 ? '+' : ''}${change}% (${seen} cadre comparabile). Volumul și proiecția nu se măsoară din acest scor.`);
+  }
   if(k.none) L.push('Verificarea nu a produs un rezultat pentru acest clip.');
   else if(k.why) L.push((k.ok === false ? '⚠️ ' : 'ℹ️ ') + k.why[0].toUpperCase() + k.why.slice(1));
   if(k.st) L.push(`✨ Poza de start retușată întâi: ArcFace ${k.st.from} → ${k.st.to}.`);
@@ -10693,7 +10746,7 @@ function vidInfo(m){
 /* 13.8 (3): 🎬 scenarii de zi cu zi. Cadrul (poza de start) + mișcarea; hainele și restul le pune motorul de identitate. */
 const VID_SCN = [
   ['💃', 'Dans', 'full-body shot in her living room, standing, casual clothes, warm daylight', 'dancing casually to music she hears, moving her shoulders and arms to the rhythm, turning around once and smiling at the camera'],
-  ['☕', 'Cafea', 'waist-up shot, sitting at a cafe table by the window, holding a cup of coffee', 'taking a sip of coffee, putting the cup down, smiling and saying something to the camera'],
+  ['☕', 'Cafea', 'waist-up shot, sitting at a cafe table by the window, with a cup of coffee on the table', 'looking up, smiling and nodding to the camera with empty hands'],
   ['🍳', 'Gătit', 'medium shot in her kitchen, standing at the counter while cooking', 'stirring a pot, tasting from a wooden spoon, nodding happily and looking at the camera'],
   ['🪞', 'Oglindă', 'mirror selfie in her bedroom, full body, phone in hand, casual outfit', 'fixing her hair in the mirror, turning slightly to check her outfit, smiling at the phone'],
   ['🌳', 'Parc', 'medium shot walking on a path in a green park on a sunny day', 'walking along the path, looking around at the trees, turning to the camera and waving'],
@@ -10702,7 +10755,7 @@ const VID_SCN = [
   ['🌃', 'Ieșire în oraș', 'medium shot on a city street in the evening, dressed up, warm street lights', 'walking towards the camera under the city lights, turning around once and laughing'],
   ['💼', 'Birou', 'waist-up at her desk in a bright office, laptop open', 'typing on the laptop, stretching her arms, looking at the camera and smiling tiredly'],
   ['📖', 'Carte', 'curled up on the couch at home with a book, cozy sweater, soft lamp light', 'turning a page, looking up from the book at the camera and smiling'],
-  ['🌧️', 'Fereastră, ploaie', 'by the window on a rainy day, holding a mug, cozy sweater', 'watching the rain, drawing on the foggy glass with a finger, turning to the camera and smiling'],
+  ['🌧️', 'Fereastră, ploaie', 'by the window on a rainy day, hands relaxed and empty', 'watching the rain, drawing on the foggy glass with a finger, turning to the camera and smiling'],
   ['🚗', 'Mașină', "sitting in the driver's seat of a parked car, daytime, seatbelt on", 'adjusting the mirror, putting on sunglasses, looking at the camera and laughing']];
 function vidSheet(){
   const c = cur; if(!c || !chat) return;
@@ -13980,7 +14033,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
       && (adultSolo || exposure === 'clothed' && plannedExposure === 'clothed');
     const verifyIdentity = !publishDirect && (chatIdentity || !!(c.strictIdentity && c.photo && !duoBoth && !peopleIn && !edited));
     const studioDiagnostic = {};
-    const renderOpt = {together, asked, miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont,
+    const renderOpt = {together, asked, mediaRequest:opt.mediaRequest || (!spont ? photoAsk(ch,m) : ''), miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont,
       verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,usePortraitBody:chatBodyKey(c) === c.photo};
     const R = edited ? await finishPerson(c, edited, shot, busy.signal, {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))})
       : await renderPerson(c,shot,busy.signal,renderOpt);
@@ -14009,7 +14062,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     }
     if(!publishDirect && R.lk?.ageInfo?.reliable===false){ ageDiag.status='acceptată automat — estimare vârstă nesigură (avertisment)'; R.lookWarn=[...(R.lookWarn||[]),'estimare vârstă nesigură']; }
     if(verifyIdentity && studioDiagnostic.visualStatus !== 'evaluat') R.lookWarn=[...(R.lookWarn||[]),'verificare vizuală neconfirmată'];
-    const qualityIssue = !publishDirect && !together && !duoBoth && !peopleIn && (sceneOpt.requestedExposure || exposureMode(shot)) === 'clothed' ? ordinaryQualityReview(R.check,shot) : '';
+    const qualityIssue = !publishDirect && !together && !duoBoth && !peopleIn && (sceneOpt.requestedExposure || exposureMode(shot)) === 'clothed' ? ordinaryQualityReview(R.check,shot,chatMediaRules(shot,[...asked,renderOpt.mediaRequest])) : '';
     if(qualityIssue){
       ageDiag.status='nepublicată — '+qualityIssue;
       throw Object.assign(new Error('Poza a rămas nepublicată: '+qualityIssue+'. Verifică manual fotografia.'),{photoKind:'local',photoDiagnostic:ageDiag,reviewBlob:R.blob});
