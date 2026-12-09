@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.8.0';
+const APP_VER = '16.0.8.2';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -10862,7 +10862,7 @@ function avSoft(c){
 setInterval(avTick, 60e3);
 
 /* ───────── 🗂️ carduri de personaj ───────── */
-const CARD_FIELDS = ['age', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang', 'elVoice'];
+const CARD_FIELDS = ['age', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang', 'elVoice', 'elSpeed', 'elStability', 'elSimilarity', 'elModel', 'elAdaptive'];
 async function exportCard(c){
   toast('Pregătesc cardul…');
   const out = {app:'taifas-card', v:1, date:new Date().toISOString(), char:{}};
@@ -10876,7 +10876,7 @@ async function exportCard(c){
   download(file, file.name);
 }
 // 8.20: un card venit de la altcineva e tratat ca date străine: doar tipurile așteptate, cu lungimi limitate
-const CARD_TXT = {elVoice:80,outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:100000, speech:12000, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
+const CARD_TXT = {elModel:40,elAdaptive:8,elSpeed:8,elStability:8,elSimilarity:8,elVoice:80,outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:100000, speech:12000, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
 function cleanCardField(k, v){
   if(k === 'age') return Number.isInteger(v) && v >= 0 && v <= 130 ? v : undefined;
   const txt = (x, n) => String(x).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u202A-\u202E\u2066-\u2069]/g, '').slice(0, n).trim();
@@ -15193,21 +15193,43 @@ function callELChunk(rest, final, first){
 }
 let elActive = null;
 function elStop(){ if(elActive){const job=elActive; job.ac.abort(); if(job.audio) job.audio.pause();} }
-async function elSpeak(id,text,lang,onStart){
+function elSettings(ch={}){
+  const val=(v,d,min,max)=>v==null||v===''||!Number.isFinite(Number(v))?d:Math.max(min,Math.min(max,Number(v)));
+  return {stability:val(ch.elStability,.4,0,1),similarity_boost:val(ch.elSimilarity,.85,0,1),speed:val(ch.elSpeed,.95,.7,1.2)};
+}
+function elModel(ch={}){return ['eleven_flash_v2_5','eleven_turbo_v2_5','eleven_multilingual_v2'].includes(ch.elModel)?ch.elModel:'eleven_flash_v2_5';}
+function elExpress(ch,text){const v=elSettings(ch); if(ch.elAdaptive!=='on')return v; if(/[?？]\s*$/.test(text))v.stability=Math.max(0,v.stability-.04); else if(/[!！]\s*$/.test(text))v.stability=Math.max(0,v.stability-.06); return v;}
+async function elSpeak(id,text,lang,onStart,ch={},stats){
   if(elActive) throw Error('redare deja activă');
   if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw Error('Voice ID invalid');
   const ac=new AbortController(), job={ac,audio:null}; elActive=job; let url;
+  const begin=performance.now(); let played=false;
   const timer=setTimeout(()=>ac.abort(),45000);
   try{
-    const response=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(id)+'/stream?output_format=mp3_22050_32',{method:'POST',signal:ac.signal,headers:{'xi-api-key':S.elKey.trim(),'Content-Type':'application/json'},body:JSON.stringify({text,model_id:'eleven_flash_v2_5',language_code:lang,voice_settings:{stability:.4,similarity_boost:.85,speed:.95}})});
+    const response=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(id)+'/stream?output_format=mp3_22050_32',{method:'POST',signal:ac.signal,headers:{'xi-api-key':S.elKey.trim(),'Content-Type':'application/json'},body:JSON.stringify({text,model_id:elModel(ch),...(elModel(ch)==='eleven_multilingual_v2'?{}:{language_code:lang}),voice_settings:elExpress(ch,text)})});
     if(!response.ok) throw Error('HTTP '+response.status);
+    if(stats){stats.requests++;stats.chars+=text.length;const n=response.headers.get('character-cost');if(n!==null && Number.isFinite(Number(n))){stats.credits+=Number(n);stats.costKnown++;}}
+    // Progressive MP3 via MSE where supported; otherwise retain the proven blob path.
+    if(response.body && typeof MediaSource!=='undefined' && MediaSource.isTypeSupported('audio/mpeg')){
+      const ms=new MediaSource(); url=URL.createObjectURL(ms); const audio=job.audio=new Audio(url);
+      const reader=response.body.getReader();
+      try{
+        await new Promise((resolve,reject)=>{const abort=()=>reject(new DOMException('Oprit','AbortError')); ac.signal.addEventListener('abort',abort,{once:true}); ms.addEventListener('sourceopen',()=>{ac.signal.removeEventListener('abort',abort);resolve();},{once:true}); audio.onerror=()=>reject(Error('redare audio'));});
+        const sb=ms.addSourceBuffer('audio/mpeg');
+        const append=value=>new Promise((resolve,reject)=>{const cleanup=()=>{sb.removeEventListener('updateend',done);sb.removeEventListener('error',fail);ac.signal.removeEventListener('abort',abort);};const done=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(Error('buffer audio'));};const abort=()=>{cleanup();reject(new DOMException('Oprit','AbortError'));};sb.addEventListener('updateend',done);sb.addEventListener('error',fail);ac.signal.addEventListener('abort',abort,{once:true});try{sb.appendBuffer(value);}catch(e){cleanup();reject(e);}});
+        const playback=new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(Error('redare audio'));ac.signal.addEventListener('abort',()=>reject(new DOMException('Oprit','AbortError')),{once:true});audio.onplaying=()=>{if(!played){played=true;if(stats){stats.starts++;stats.ms+=performance.now()-begin;}if(onStart)onStart();}};}); playback.catch(()=>{});
+        let requested=false;
+        while(true){if(ac.signal.aborted)throw new DOMException('Oprit','AbortError');const part=await reader.read();if(part.done)break;await append(part.value);if(!requested){requested=true;audio.play().catch(()=>ac.abort());}}
+        clearTimeout(timer);if(ms.readyState==='open')ms.endOfStream();if(!requested)throw Error('audio gol');await playback;return;
+      }finally{reader.cancel().catch(()=>{});}
+    }
     const blob=await response.blob(); clearTimeout(timer);
     if(ac.signal.aborted) throw new DOMException('Oprit','AbortError');
     url=URL.createObjectURL(blob); const audio=job.audio=new Audio(url);
     await new Promise((resolve,reject)=>{
       const stop=()=>reject(new DOMException('Oprit','AbortError'));
       ac.signal.addEventListener('abort',stop,{once:true});
-      audio.onended=resolve; audio.onerror=()=>reject(Error('redare audio')); audio.onplaying=()=>{if(onStart)onStart();};
+      audio.onended=resolve; audio.onerror=()=>reject(Error('redare audio')); audio.onplaying=()=>{if(!played){played=true;if(stats){stats.starts++;stats.ms+=performance.now()-begin;}if(onStart)onStart();}};
       audio.play().catch(reject);
     });
   }finally{clearTimeout(timer);if(job.audio){job.audio.pause();job.audio.src='';}if(url)URL.revokeObjectURL(url);if(elActive===job)elActive=null;}
@@ -15230,7 +15252,7 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
     if(fill) return;
     let started=false;
     try{
-      await elSpeak(c.c.elVoice,text,callSpeechLang(c).slice(0,2),()=>{if(!current())return;started=true;c.state='speak';c.speechVoice='ElevenLabs';callState('vorbește','speak');callBarge(c);});
+      await elSpeak(c.c.elVoice,text,callSpeechLang(c).slice(0,2),()=>{if(!current())return;started=true;c.state='speak';c.speechVoice='ElevenLabs';callState('vorbește','speak');callBarge(c);},c.c,c.elStats ||= {requests:0,chars:0,credits:0,costKnown:0,starts:0,ms:0});
       if(current()){ $('#clCap')?.querySelectorAll('.kw').forEach(w=>{const i=+w.dataset.i;if(i>=capOff && i<capOff+text.length)w.classList.add('lit');}); if(turn){turn.parts.set(capOff,text);callSaveCheckpoint(c,turn,true);} } return;
     }catch(e){if(!current() || e.name==='AbortError')return;c.elFailed=true;toast('ElevenLabs indisponibil: '+e.message+' · voce locală');if(started)return;}
   }
@@ -15341,7 +15363,7 @@ async function callReply(opts = {}){
     turn.rid = rid;
     c.spokenTurn = turn;
   }
-  const run = reply(null, {c:c.c, ch:c.ch, tag:'apel', ...opts, fix:(opts.pro ? (opts.fix || '') + callSpeechRules(c) : callFix(c) + pres + callSpeechRules(c)) + gN + (callEL(c) ? ' Speak as in a real phone call: short connected thoughts, natural punctuation, warm contextual intonation, no repeated ellipses or scripted pauses, no stage directions. Do not rush or over-explain.' : '') + (opts.resume || '')});
+  const run = reply(null, {c:c.c, ch:c.ch, tag:'apel', ...opts, fix:(opts.pro ? (opts.fix || '') + callSpeechRules(c) : callFix(c) + pres + callSpeechRules(c)) + gN + (callEL(c) ? ' Speak as in a real phone call: short connected thoughts, natural punctuation, warm contextual intonation, no repeated ellipses or scripted pauses, no stage directions. Do not rush or over-explain. Let emotion follow the immediate context; use gentle questions, short reactions and varied sentence lengths, without forced fillers or theatrical punctuation.' : '') + (opts.resume || '')});
   const m = c.ch.msgs[n0];
   // vorbește de la prima propoziție gata, cât restul încă se scrie
   let said = 0; const q = [];
@@ -15510,7 +15532,8 @@ function callBarge(c){
     const heard = callTranscript(e);
     const said = new Set(words($('#clCap').textContent));
     const tokens = words(heard);
-    if(tokens.length < 2 || tokens.filter(w => said.has(w)).length * 2 >= tokens.length) return;
+    const shortStop = callEL(c) && tokens.length===1 && /^(stai|stop|asteapta|wait|opreste)$/.test(tokens[0]) && !said.has(tokens[0]) && Array.from(e.results).some(x=>x.isFinal);
+    if(!shortStop && (tokens.length < 2 || tokens.filter(w => said.has(w)).length * 2 >= tokens.length)) return;
     callInterrupt(c, r, e);
   };
   r.onerror = e => {
@@ -16942,7 +16965,7 @@ function callMicFallback(c, reason){
   }
 }
 function callTurnPause(text, turn, video, customAudio = false){
-  if(customAudio && callHold(text)) return 2300;
+  if(customAudio){if(callHold(text)) return 2300; if(!turn.final || !turn.speechEnded) return 1600; return /[.!?]\s*$/.test(text)?1050:1200;}
   if(callHold(text)) return 1950;
   return video && turn.final && turn.speechEnded ? 650 : 1200;
 }
@@ -17839,6 +17862,7 @@ function callDiag(c){
   if(c.ccOpening) out.push(['🎤 Inițiativa apelului', c.ccOpening]);
   out.push(['🌐 Limba apelului', callLanguage(c.c)?.[0] || 'limba personajului']);
   if(c.speechVoice) out.push(['🎙️ Voce folosită', c.speechVoice]);
+  if(c.elStats){const s=c.elStats;out.push(['ElevenLabs · apel',`${s.requests} cereri acceptate · ${s.chars} caractere · ${s.costKnown===s.requests?s.credits+' credite raportate':'credite indisponibile integral'} · ${s.starts?Math.round(s.ms/s.starts)+' ms până la redare (medie)':'fără redare'}`]);}
   out.push(['🎙️ Vocea', (w ? 'a telefonului: ' + w : 'reală · ' + rvLabel(cc) + (RV.cur ? ' · vorbește' : RV.q.length ? ` · ${RV.q.length} în coadă` : '')) + (RV.lastErr ? ` · ultima eroare: ${RV.lastErr}` : '')]);
   const busyMin = S.rwBusyAt ? Math.round((Date.now() - S.rwBusyAt) / 60e3) : null;
   if(S.rwLastErr && Date.now() - S.rwLastErr.at < 864e5) out.push(['⚠️ Ultima eroare Runware', `${S.rwLastErr.why} (${new Date(S.rwLastErr.at).toTimeString().slice(0, 5)}): ${S.rwLastErr.msg}`]);   // 14.0
@@ -19226,7 +19250,7 @@ function drawStudioReview(){
 }
 async function studioVoice(){
   const id=$('#edElVoice').value.trim();
-  if(id){ if(elActive) return; if(!S.elKey){toast('Configurează cheia ElevenLabs în Setări.');return;} try{await elSpeak(id,'Bună, iubi. Cum a fost ziua ta? Mi-a fost dor de tine.', 'ro');}catch(e){if(e.name!=='AbortError')toast('ElevenLabs: '+e.message);} return; }
+  if(id){ if(elActive) return; if(!S.elKey){toast('Configurează cheia ElevenLabs în Setări.');return;} try{await elSpeak(id,'Bună, iubi. Cum a fost ziua ta? Mi-a fost dor de tine.', 'ro',undefined,{elSpeed:$('#edElSpeed').value,elStability:$('#edElStability').value,elSimilarity:$('#edElSimilarity').value,elModel:$('#edElModel').value,elAdaptive:$('#edElAdaptive').value});}catch(e){if(e.name!=='AbortError')toast('ElevenLabs: '+e.message);} return; }
   const character = {...(charById(ed.id) || {}), callLang:$('#edCallLang').value, aspect:$('#edAspect').value, look:$('#edLook').value};
   if(!window.SpeechSynthesisUtterance || !window.speechSynthesis){ toast('Vocea nu este disponibilă pe acest dispozitiv.'); return; }
   const lang = callSpeechLang({c:character}), voice = callPhoneVoice(lang,character);
@@ -19270,6 +19294,7 @@ async function openEditor(id){
   duoFill(c);   // 9.63
   $('#edCallLang').value = callLanguage(c) ? c.callLang : '';
   $('#edElVoice').value = c.elVoice || '';
+  const el=elSettings(c); $('#edElSpeed').value=el.speed; $('#edElStability').value=el.stability; $('#edElSimilarity').value=el.similarity_boost; $('#edElModel').value=elModel(c); $('#edElAdaptive').value=c.elAdaptive==='on'?'on':'off';
   $('#edSpeech').value = c?.speech || ''; $('#edGreet').value = c?.greet || '';
   $('#edLook').value = c?.look || ''; $('#edStil').value = c?.stil || 'photo';
   ed.accent = c?.accent || ''; ed.bg = c?.bg || 'clar'; drawLook();
@@ -19556,7 +19581,7 @@ async function saveEditorNow(){
     const editedAspect=$('#edAspect').value.trim();
     if(editedAspect!==String(c.aspect||'')){const a=photoAgeSource({aspect:editedAspect}); if(a.age!=null)c.photoAgeManual=a.age; else delete c.photoAgeManual;}
     Object.assign(c, {name, tag:$('#edTag').value.trim(), aspect:$('#edAspect').value.trim(), persona:$('#edPersona').value.trim(),
-      outfitLock:$('#edOutfit').value.trim(), strictIdentity:$('#edStrict').checked, callLang:$('#edCallLang').value, elVoice:$('#edElVoice').value.trim(), speech:$('#edSpeech').value.trim(), greet:$('#edGreet').value.trim(), look:$('#edLook').value.trim(), stil:$('#edStil').value,
+      outfitLock:$('#edOutfit').value.trim(), strictIdentity:$('#edStrict').checked, callLang:$('#edCallLang').value, elVoice:$('#edElVoice').value.trim(), elSpeed:$('#edElSpeed').value, elStability:$('#edElStability').value, elSimilarity:$('#edElSimilarity').value, elModel:$('#edElModel').value, elAdaptive:$('#edElAdaptive').value, speech:$('#edSpeech').value.trim(), greet:$('#edGreet').value.trim(), look:$('#edLook').value.trim(), stil:$('#edStil').value,
       accent:ed.accent || '', bg:ed.bg || 'clar'});
     if(duo){ const o = c.duo || {}; c.duo = {...o, ...duo, a:{...(o.a || {}), ...duo.a}, b:{...(o.b || {}), ...duo.b}}; duoFix(c); c.name = duo.a.name + ' & ' + duo.b.name; }
     else if(c.duo){ c.duo.on = false; }
