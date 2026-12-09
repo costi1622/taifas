@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.9.3';
+const APP_VER = '16.0.9.4';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -19325,8 +19325,8 @@ async function openEditor(id){
   $('#edAspect').value = c?.aspect || ''; $('#edPersona').value = c?.persona || '';
   duoFill(c);   // 9.63
   $('#edCallLang').value = callLanguage(c) ? c.callLang : '';
-  $('#edElVoice').value = c.elVoice || '';
-  const el=elSettings(c); $('#edElSpeed').value=el.speed; $('#edElStability').value=el.stability; $('#edElSimilarity').value=el.similarity_boost; $('#edElModel').value=elModel(c); $('#edElAdaptive').value=c.elAdaptive==='on'?'on':'off';
+  $('#edElVoice').value = c?.elVoice || '';
+  const el=elSettings(c ?? {}); $('#edElSpeed').value=el.speed; $('#edElStability').value=el.stability; $('#edElSimilarity').value=el.similarity_boost; $('#edElModel').value=elModel(c ?? {}); $('#edElAdaptive').value=c?.elAdaptive==='on'?'on':'off';
   $('#edSpeech').value = c?.speech || ''; $('#edGreet').value = c?.greet || '';
   $('#edLook').value = c?.look || ''; $('#edStil').value = c?.stil || 'photo';
   ed.accent = c?.accent || ''; ed.bg = c?.bg || 'clar'; drawLook();
