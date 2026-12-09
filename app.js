@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.9.0';
+const APP_VER = '16.0.9.1';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -15197,8 +15197,13 @@ function elSettings(ch={}){
   const val=(v,d,min,max)=>v==null||v===''||!Number.isFinite(Number(v))?d:Math.max(min,Math.min(max,Number(v)));
   return {stability:val(ch.elStability,.4,0,1),similarity_boost:val(ch.elSimilarity,.85,0,1),speed:val(ch.elSpeed,.95,.7,1.2)};
 }
-function elModel(ch={}){return ['eleven_flash_v2_5','eleven_turbo_v2_5','eleven_multilingual_v2'].includes(ch.elModel)?ch.elModel:'eleven_flash_v2_5';}
+function elModel(ch={}){return ['eleven_flash_v2_5','eleven_turbo_v2_5','eleven_multilingual_v2','eleven_v4'].includes(ch.elModel)?ch.elModel:'eleven_flash_v2_5';}
 function elExpress(ch,text){const v=elSettings(ch); if(ch.elAdaptive!=='on')return v; if(/[?？]\s*$/.test(text))v.stability=Math.max(0,v.stability-.04); else if(/[!！]\s*$/.test(text))v.stability=Math.max(0,v.stability-.06); return v;}
+function elOriginal(ch){return elModel(ch)==='eleven_v4';}
+function elRequest(id,text,lang,ch){
+  const original=elOriginal(ch), model=elModel(ch), v=elSettings(ch);
+  return {url:'https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(id)+'/stream?output_format='+(original?'mp3_44100_128':'mp3_22050_32'),body:{text,model_id:model,...(original||model==='eleven_multilingual_v2'?{}:{language_code:lang}),voice_settings:original?{stability:v.stability,similarity_boost:v.similarity_boost}:elExpress(ch,text)}};
+}
 async function elSpeak(id,text,lang,onStart,ch={},stats){
   if(elActive) throw Error('redare deja activă');
   if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw Error('Voice ID invalid');
@@ -15206,7 +15211,8 @@ async function elSpeak(id,text,lang,onStart,ch={},stats){
   const begin=performance.now(); let played=false;
   const timer=setTimeout(()=>ac.abort(),45000);
   try{
-    const response=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(id)+'/stream?output_format=mp3_22050_32',{method:'POST',signal:ac.signal,headers:{'xi-api-key':S.elKey.trim(),'Content-Type':'application/json'},body:JSON.stringify({text,model_id:elModel(ch),...(elModel(ch)==='eleven_multilingual_v2'?{}:{language_code:lang}),voice_settings:elExpress(ch,text)})});
+    const req=elRequest(id,text,lang,ch);
+    const response=await fetch(req.url,{method:'POST',signal:ac.signal,headers:{'xi-api-key':S.elKey.trim(),'Content-Type':'application/json'},body:JSON.stringify(req.body)});
     if(!response.ok) throw Error('HTTP '+response.status);
     if(stats){stats.requests++;stats.chars+=text.length;const n=response.headers.get('character-cost');if(n!==null && Number.isFinite(Number(n))){stats.credits+=Number(n);stats.costKnown++;}}
     // Progressive MP3 via MSE where supported; otherwise retain the proven blob path.
@@ -15371,7 +15377,7 @@ async function callReply(opts = {}){
   const speakNew = final => {
     if(!m || !current()) return;
     const t = callClean(m.text); if(callEL(c) && t.trim() && c.audioTiming && !c.audioTiming.token)c.audioTiming.token=performance.now(); let rest = t.slice(said);
-    if(callEL(c)){ rest = callELChunk(rest, final, !said); if(!rest) return; }
+    if(callEL(c)){ if(elOriginal(c.c)){if(!final)return;}else{rest = callELChunk(rest, final, !said);} if(!rest) return; }
     else if(!final){ let mm = rest.match(/^[\s\S]*?[.!?…]+["”»)]?(?=\s)/);
       if(!mm && !said){ const cm = rest.match(/^[\s\S]*?,(?=\s)/); if(cm && cm[0].trim().split(/\s+/).length >= 5) mm = cm; }   // 9.62: prima bucată pornește și la o virgulă (vorbește mai repede)
       if(!mm || mm[0].trim().length < 2) return; rest = mm[0]; }
