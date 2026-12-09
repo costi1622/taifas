@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.9.4';
+const APP_VER = '16.0.9.5';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1494,6 +1494,7 @@ function photoRequestDetails(asked=[]){
 }
 function cleanPhotoScene(shot,opt={}){
   let t=String(shot||'').replace(/^CAMERA PRIORITY: .*? Scene: /s,'').split(' CAMERA GEOMETRY 16067:')[0];
+  if(isDetailPhoto(t)) return t.trim();
   const explicit=(opt.asked||[]).join('; ')||t;
   const direct=/\bselfie\b/i.test(explicit)&&!/mirror|oglind|tripod|timer|trepied/i.test(explicit);
   const close=!t.includes('Exactly one person in the photo, visible from head to feet without cropping') && /close[- ]?up|close selfie|headshot|prim[- ]plan|de aproape|chest up|head and shoulders/i.test(explicit);
@@ -1682,7 +1683,7 @@ function prevSceneMsg(ch, m){
 }
 async function sceneOptOf(c, ch, m, pl, together, standard = false){
   const o = {posture:pl.posture || null, pov:!!pl.pov, faceOnly:!!pl.faceOnly};
-  if(standard || pl.faceOnly) return o;
+  if(standard || pl.faceOnly || isDetailPhoto(pl.shot)) return o;
   try{
     if(sceneRefOn(c, {together}) && pl.samePlace && !(pl.people && pl.people.length)){
       const pm = prevSceneMsg(ch, m), b = pm ? await DB.get(pm.img).catch(() => null) : null;
@@ -1697,7 +1698,7 @@ async function sceneOptSame(c, target, opt = {}){
   if(target.photoComposition) o.composition = target.photoComposition;
   if(['clothed', 'topless', 'full', 'explicit'].includes(target.requestedExposure)) o.requestedExposure = target.requestedExposure;
   try{
-    if(sceneRefOn(c, {together:!!target.together}) && opt.miss !== 'scene' && target.img && !target.people && framingOf(target.scene || '').k !== 'close'){
+    if(!isDetailPhoto(target.scene) && sceneRefOn(c, {together:!!target.together}) && opt.miss !== 'scene' && target.img && !target.people && framingOf(target.scene || '').k !== 'close'){
       const b = await DB.get(target.img).catch(() => null), bd = b ? await sceneBackdrop(b) : null; if(bd) o.sref = bd; }
   }catch(e){}
   return o;
@@ -1773,7 +1774,10 @@ function poseLineRo(ps){
   if(ps.hw) a.push(HAND_RO[ps.hw] + (ps.hbad ? ': nu se vede ⚠️' : ' ✓'));
   return a.join(' · ');
 }
+const DETAIL_PHOTO_PREFIX = 'Detail close-up: ';
+const isDetailPhoto = shot => String(shot || '').trimStart().startsWith(DETAIL_PHOTO_PREFIX);
 function framingOf(shot){
+  if(isDetailPhoto(shot)) return {k:'close',p:'Tight close-up centered on the requested detail, filling the frame, sharp and unobstructed. Show surrounding features only when requested or needed to identify the detail.'};
   const t = cleanPhotoScene(shot).toLowerCase();
   if(t.includes('exactly one person in the photo, visible from head to feet without cropping')) return {k:'full',p:'Full-body photo of exactly one person, visible from head to feet without cropping'};
   if(/face only portrait/.test(t)) return {k:'close',p:'Tight facial portrait from hairline to just below chin, no torso, no extended camera arm; stationary camera'};
@@ -1918,6 +1922,8 @@ function isolatedFacePlan(ch, intent){
 }
 async function planShot(c, ch, {promised = '', exclude = null, signal, together = false, fix = '', cam:camForce = '', requestedExposure = '', solo = false} = {}){
   const request = solo && !together ? photoAsk(ch,exclude) : '';
+  const exposure = photoExposureRequest(fix) || requestedExposure;
+  const detailEligible = !!request && (!exposure || exposure === 'clothed') && exposureMode(request) === 'clothed';
   const composition = soloPhotoComposition(request);
   if(composition) return planSoloPhoto(c,request,composition,signal,fix,camForce,photoExposureRequest(fix) || requestedExposure);
   const portrait = !together && !camForce && (fix ? portraitIntent(fix) : latestFaceIntent(ch,exclude));
@@ -1930,7 +1936,6 @@ async function planShot(c, ch, {promised = '', exclude = null, signal, together 
   const prevShots = ch.msgs.filter(x => x.img && x.scene && x !== exclude).slice(-3).map(x => '- ' + x.scene).join('\n');
   const home = c.home && Object.keys(c.home).length ? Object.entries(c.home).map(([k, v]) => `- ${k}: ${v}`).join('\n') : '';
   const lf = lifeNow(c), meta = {}, ask = photoAsk(ch, exclude);
-  const exposure = photoExposureRequest(fix) || requestedExposure;
   const clothingRule = exposure && (exposure === 'clothed' || clearlyAdultCharacter(c)) ? 'Latest clothing instruction for a solo photo: ' + exposure + '. Apply exactly and disregard older or quoted clothing instructions.\n' : '';
   const wx = aiReady() ? await photoWeather(c) : null;
   const out = !aiReady() ? '': await stream(`You are the photo planner of a chat app where ${c.name}, a fictional adult character when explicitly established as 18+, sends ${u} photos from their phone. You read the conversation and decide exactly where the character is and how, then describe the photo. The conversation is the only truth. Answer with JSON only.`, [{role:'user', text:
@@ -1945,8 +1950,9 @@ ${clothingRule}1. If ${u} asked for a specific photo (place, pose, outfit, activ
 2. Otherwise: where ${c.name} is RIGHT NOW according to the most recent messages (room, what she/he sits/lies/stands on, what the hands do, what is worn). The latest statement wins over older ones; if the latest messages say nothing, keep the last known state.
 3. Clothing continuity: keep the last known outfit unless the conversation changes it. Use the latest scene or explicit outfit request as the source of wardrobe; keep the last established outfit only when the scene leaves it unchanged. Preserve permanent facial and body proportions when the wardrobe changes. For a clearly adult (18+) fictional character, follow a direct request for toplessness or nudity precisely. If explicit anatomical nudity is requested, describe visible external adult anatomy plainly and non-graphically only when the selected image provider permits it; do not substitute underwear, towels, strategically placed objects, or clothing. Never depict nudity for minors or characters whose age is ambiguous. Do not bypass provider moderation or retry a blocked sexual request through another provider.
 4. The character is alone unless the conversation says someone is with them, so the camera is: "selfie", "mirror selfie", or "phone propped up with timer" (for full-body shots without a mirror). Never "photo taken by someone" when alone, unless ${u} asks for it.
-4b. ONLY for details not specified by the current photo request, use the current moment of the latest messages: the same place and room, the same piece of furniture the character is on (e.g. on the sofa, in bed, at the kitchen table), the same body position, the same activity and the objects in the hands. The camera must fit that position: sitting or lying (sofa, bed, armchair, chair, floor) = "selfie" taken from arm's length (or "phone propped up with timer" for the whole body), never "mirror selfie"; "mirror selfie" only when the character is standing and a mirror fits the place.${povRule(c, u, together)}
-5. Default to showing the body (selfie down to the thighs, timer shot, or a mirror selfie when standing); "close-up selfie" only if the face is asked for.
+4b. ONLY for details not specified by the current photo request, use the current moment of the latest messages: the same place and room, the same piece of furniture the character is on (e.g. on the sofa, in bed, at the kitchen table), the same body position, the same activity and the objects in the hands only when relevant to the requested image. The camera must fit that position: sitting or lying (sofa, bed, armchair, chair, floor) = "selfie" taken from arm's length (or "phone propped up with timer" for the whole body), never "mirror selfie"; "mirror selfie" only when the character is standing and a mirror fits the place.${povRule(c, u, together)}
+5. Use the requested subject to determine the crop. When the request centers on inspecting a small visible detail (a body part, garment feature or object), use a tight close-up of that detail even if the request does not say "close-up". Keep it sharp and unobstructed. Do not frame the face or whole body by default. For other photos without specified framing, use the usual selfie, timer or mirror framing.
+${detailEligible ? '5b. For an ordinary solo detail photo, put the entire generator-ready close-up description in "detail_shot": begin with the exact visible target and its requested condition, then add only relevant hands, objects, background or lighting. Omit earlier actions and props unless linked to this request. Keep a setting, object or wider view explicitly requested by the user. Leave "detail_shot" empty for portraits, wider shots and shared photos. The "asked" list must contain only requirements from the current request and correction.\n' : ''}
 6. Light must match the time of day and the place (at night indoors: lamps, warm and a bit dim).
 7. Make it look like a real, ordinary moment: real furniture and objects, a bit of everyday mess, nothing staged.
 8. Never describe the face, hair, skin or body shape (they come from the reference photo). Describe only place, pose, clothes, expression, light.
@@ -1956,7 +1962,7 @@ ${clothingRule}1. If ${u} asked for a specific photo (place, pose, outfit, activ
 JSON, keys in exactly this order, nothing else:
 {"self":true,"people":[],
  ${ask ? '"asked":["each concrete detail of the photo request as a short English phrase, e.g. \"red dress\", \"on the balcony\", \"from behind\""],\n ' : ''}"camera":"${camEnum(u, together)}",${S.userPhoto ? '\n "together":false,' : ''}
- "shot":"ONE English description for the image generator, 50-80 words: camera and framing, the place with concrete details (reuse the room description), body position and hands, outfit, expression, light",
+ ${detailEligible ? '"detail_shot":"English description of an ordinary solo detail photo, or empty",\n ' : ''}"shot":"ONE English description for the image generator, 50-80 words: camera and framing, the place with concrete details (reuse the room description), body position and hands, outfit, expression, light",
  "where":{"place":"home / office / café / street …","room":"bedroom | living room | kitchen | bathroom | hallway | balcony | office | other","position":"exact body position and what it rests on","outfit":"what is worn now","activity":"what is being done","light":"light now"${PLAN_WHERE_X}},${planKeysX(ch)}
  "home":{"<room>":"English description, max 45 words; only rooms that are new or changed"}}`}], {max:1500, signal, cid:c.id, aux:true, meta, tag:'pozeai'});
   // 7.1: refuzul filtrului lui Claude se spune ca atare (nu se ocolește); un răspuns tăiat sau fără JSON nu mai oprește poza
@@ -1965,9 +1971,16 @@ JSON, keys in exactly this order, nothing else:
   if(typeof j.shot !== 'string') j.shot = '';
   if(!j.shot){ const mm = String(out).match(/"shot"\s*:\s*"((?:[^"\\]|\\.)*)/); if(mm) j.shot = mm[1].replace(/\\"/g, '"'); }
   if(!j.camera){ const mm = String(out).match(/"camera"\s*:\s*"([^"]*)"/); if(mm) j.camera = mm[1]; }
-  let shot = String(j.shot || promised || '').trim().replace(/^["„]|["”]$/g, '').replace(/[.\s]+$/, '');
+  const detail = typeof j.detail_shot === 'string' ? j.detail_shot.trim().slice(0, 900) : '';
+  const detailShot = detailEligible && detail && j.self !== false && j.together !== true
+    && !j.people?.length && exposureMode(detail) === 'clothed' && exposureMode(j.shot) === 'clothed';
+  let shot = String(j.shot || (detailEligible ? 'Current photo request: ' + request : promised) || '').trim().replace(/^["„]|["”]$/g, '').replace(/[.\s]+$/, '');
   const asked = ask && Array.isArray(j.asked) ? j.asked.map(x => String(x || '').replace(/["\n]/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 10) : [];   // 9.33
   { const miss = askMissing(asked, shot); if(miss.length && shot) shot = `As requested: ${miss.join(', ')}. ${shot}`; }
+  if(detailShot){
+    const scene = DETAIL_PHOTO_PREFIX + detail;
+    return {requestedExposure:exposure,shot:scene,planned:scene,asked,people:[],self:true,together:false,samePlace:false,sameOutfit:false,where:null,ro:j.ro};
+  }
   const planned = shot;   // 9.43: descrierea planificatorului (pozele cu alte persoane o folosesc pe aceasta)
   // 9.23: cererea explicită a utilizatorului pentru nuditate trebuie să ajungă în promptul imaginii;
   // un refuz în dialog sau ținuta anterioară nu trebuie să transforme automat scena într-o poză îmbrăcată.
@@ -2638,7 +2651,7 @@ function identityOutfit(c, shot, opt = {}){
 // 16.0.6.7: ordinary photo camera geometry, independent of identity.
 function ordinarySceneGeometry(shot, opt = {}){
   let text = cleanPhotoScene(shot,opt);
-  if(opt.together || opt.partner || (opt.requestedExposure || exposureMode(text)) !== 'clothed') return text;
+  if(isDetailPhoto(text) || opt.together || opt.partner || (opt.requestedExposure || exposureMode(text)) !== 'clothed') return text;
   if(/\b(?:tripod|self-timer|propped|timer)\b/i.test(text)) return text;
   const selfie = /\bselfie\b/i.test(text), mirror = /\bmirror\b|oglind[ăa]/i.test(text); 
   if(selfie && !mirror) text=text.replace(/\bin both hands\b|\bwith both hands\b/gi,'in one hand');
@@ -2699,7 +2712,7 @@ function ordinaryQualityReview(check, shot, mediaRules){
 async function scenePhoto(c, shot, signal, fix, opt = {}){
   const mediaScene = cleanPhotoScene(shot,opt);
   shot = ordinarySceneGeometry(identityOutfit(c, mediaScene, opt), opt);
-  if(opt.sceneWardrobe){
+  if(opt.sceneWardrobe && !isDetailPhoto(mediaScene)){
     const rules = chatMediaRules(mediaScene,[...(opt.asked || []),opt.mediaRequest || '']);
     shot += '. ' + rules.text + ' ' + chatReferenceWardrobe(c,mediaScene,opt);
   }
@@ -2709,6 +2722,16 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
   const stil = STIL_TAG[c.stil || 'photo'], fr = framingOf(shot);
   const full = c.photo ? await DB.get(c.photo) : null;
   let id = null; if(full && aiReady()) try{ id = await identityOf(c); }catch(e){}
+  if(isDetailPhoto(mediaScene) && !opt.together && !opt.partner && (opt.requestedExposure || exposureMode(mediaScene)) === 'clothed'){
+    const ref = full ? await canonicalSceneHead(c, full, id, fr, 0, true) : null;
+    const asked = photoRequestDetails(opt.asked || []);
+    const prompt = [mediaScene, fr.p, asked.length ? 'Required: ' + asked.join('; ') : '',
+      'Keep the requested detail clearly visible. Include only objects integral to the requested subject or action. Keep the requested setting where visible.',
+      ref ? 'The reference identifies the character. Preserve matching skin tone and visible distinguishing traits where relevant. Keep the requested crop and do not copy the reference composition, clothing or background.' : '', stil].filter(Boolean).join('. ');
+    const model = S.imgProv === 'worker' ? S.wkChat || (S.wkModel === 'eco' ? 'ancorat' : S.wkModel) : undefined;
+    const blob = useF3() ? await f3Image(prompt, ref ? [ref] : [], S.wkSize, signal) : await genImage(prompt, ref, signal, null, {model, size:opt.size});
+    return {prompt,blob,engine:'creator'};
+  }
   const P = opt.partner || null;   // 9.43: altă persoană din viața personajului, în aceeași poză
   const me = P ? P.blob : opt.together && S.userPhoto ? await DB.get(S.userPhoto) : null;
   if(full && me){
@@ -13989,12 +14012,12 @@ async function askPhoto0(spont, target, mode, opt = {}){
       if(!standard){ const tC = performance.now(); pl = await framePreview(c, ch, m, pl, {spont, target, mode, promised, together, signal:busy.signal}); const dC = performance.now() - tC; if(dC > 300) tm.s.cadru = dC; }
       sceneOpt = await sceneOptOf(c, ch, m, pl, pl.together, standard);
       if(pl.composition) sceneOpt.composition = pl.composition;
-      shot = pl.shot; where = pl.where; together = pl.together; asked = pl.asked || []; if(!pl.faceOnly) shot = giftDetail(c, shot, where);
+      shot = pl.shot; where = pl.where; together = pl.together; asked = pl.asked || []; if(!pl.faceOnly && !isDetailPhoto(shot)) shot = giftDetail(c, shot, where);
       // 9.56: leagă cererea explicită de expunere din ultimele mesaje de fotografia generată, chiar dacă planificatorul a omis-o.
       const requestedExposure = pl.requestedExposure || 'clothed';
       if(pl.requestedExposure) sceneOpt.requestedExposure = requestedExposure;
       if(pl.requestedExposure === 'clothed') {
-        shot = 'PRIORITY OUTFIT: fully clothed. Keep or restore clothing appropriate to the scene. Scene: ' + shot;
+        if(!isDetailPhoto(shot)) shot = 'PRIORITY OUTFIT: fully clothed. Keep or restore clothing appropriate to the scene. Scene: ' + shot;
       } else if(requestedExposure === 'topless') {
         shot = `PRIORITY OUTFIT: clearly adult fictional character is topless, bare breasts uncovered, no shirt, bra or chest covering; lower-body clothing stays as described. Preserve body-reference bust size and natural proportions. Do not substitute a clothed image. Scene: ${shot}`;
         asked.push('topless, bare breasts visibly uncovered, no shirt or bra');
