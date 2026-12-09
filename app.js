@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.10.0';
+const APP_VER = '16.0.9.4';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -2508,29 +2508,10 @@ function closeScenePrompt(c, shot, fr, asked, fix, st, opt = {}){
 function standardChatPhoto(c,shot,opt){
   return opt.chatIdentity && (c.stil || 'photo') === 'photo' && (opt.requestedExposure || exposureMode(shot)) === 'clothed';
 }
-// Restrict this prompt treatment to ordinary, solo photographic chat images.
-function clothedPhotoIdentity(c, shot, opt, fix = '') {
-  if(!c.photo || !standardChatPhoto(c,shot,opt) || opt.together || opt.partner) return false;
-  return [shot, opt.mediaRequest, ...(opt.asked || []), fix].every(part => {
-    const text = String(part || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-    return exposureMode(text) === 'clothed' &&
-      !/\b(?:sex(?:ual\w*|y|i)?|erotic\w*|erotism|porn\w*|nsfw|fetis\w*|orgasm\w*|masturb\w*|seduct\w*|seducator\w*|sensual\w*|senzual\w*|provocativ\w*|provocator\w*|lingerie|lenjerie|underwear|bikini|swimsuit|bra|panties|thong|chiloti|sutien|costum de baie|tanga|see[- ]through|transparent\w*|strips? off|striptease|undress\w*|dezbrac\w*|dai jos hainele|bare[- ]breasted|goala)\b/.test(text);
-  });
-}
-const CLOTHED_FACE_IDENTITY = 'Keep the portrait’s observable facial geometry, apparent age, skin tone and natural texture, visible distinguishing marks, hairline, hair color and texture. Adapt expression and temporary styling to the scene.';
-const CLOTHED_BODY_IDENTITY = 'Preserve the visible build and relative proportions of the shoulders, torso, waist, hips and limbs where comparable. Account for fabric, posture and perspective. Keep covered or cropped features unassessed and avoid inferring concealed anatomy.';
-const CLOTHED_SCENE_IDENTITY = 'Use the current scene for pose, expression, framing, setting and lighting. Follow the wardrobe priority for garments and accessories. Keep the character fully clothed in an ordinary non-explicit photograph.';
-function clothedIdentityText(c){
-  const {permanent,must} = chatIdentitySpec(c);
-  const traits = [...new Set([permanent,...must.map(trait=>trait.en)].filter(Boolean))];
-  return ' ' + CLOTHED_FACE_IDENTITY + ' ' + CLOTHED_SCENE_IDENTITY +
-    (traits.length ? ' Apply these written traits only when they describe stable observable identity and agree with the reference: ' + JSON.stringify(traits) + '.' : '');
-}
 async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const st = c.stil || 'photo', model = S.wkChat || (S.wkModel === 'eco' ? 'ancorat' : S.wkModel);
   const asked = photoRequestDetails(opt.asked || []);
   const standard = standardChatPhoto(c,shot,opt);
-  const clothedIdentity = clothedPhotoIdentity(c,shot,opt,fix);
   if(standard && opt.composition === 'solo-full' && fr.k !== 'full') fr = framingOf('exactly one person in the photo, visible from head to feet without cropping');
   else if(standard && opt.faceOnly && fr.k !== 'close') fr = framingOf('face only portrait');
   const face = await canonicalSceneHead(c, full, id, fr, opt.faceRefVariant, standard);
@@ -2567,12 +2548,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){} }
   let ratioTxt = ''; if(clothedBody && !opt.chatIdentity){ try{ ratioTxt = bodyRatioText(await refBodySig(c)); }catch(e){} }   // 9.89 (a)
   const wardrobe = chatReferenceWardrobe(c, shot, opt);
-  const faceInstruction = clothedIdentity
-    ? 'Image 1 defines the face.' +
-      (clothedBody ? ' Image 2 defines observable build and proportions. ' + CLOTHED_BODY_IDENTITY : '') +
-      (angRef ? ' Image ' + (clothedBody ? 3 : 2) + ' supplies another view of facial geometry.' : '') +
-      (clothedBody?.full2 ? ' Image ' + (angRef ? 4 : 3) + ' shows the same person standing and supplies a second view of visible proportions.' : '')
-    : clothedBody
+  const faceInstruction = clothedBody
     ? `Image 1 is a close-up of ${c.name}'s face: keep exactly this face and identity (${HEAD_KEEP}). Image 2 shows ${c.name}'s whole body (its head is blurred on purpose: take ONLY the body from it, never the face or the hair): reproduce exactly the same body, with the same build, weight, height impression and proportions of shoulders, chest, waist, hips, arms and legs; ${wardrobe ? 'Follow the wardrobe priority above; do not copy pose, framing, background or light.' : 'Do not copy its clothing, pose, framing, background or light.'}${clothedBody.full2 ? ` Image ${angRef ? 4 : 3} is the same person's whole body standing, front view (head blurred on purpose): the same body, for its exact proportions.` : ''}${ratioTxt ? ' ' + ratioTxt : ''}${angRef ? ` Image 3 is ${angTxt}` : ''}`
     : angRef
     ? `Image 1 is a close-up of this person's face only: keep exactly this face and identity (${HEAD_KEEP}). Image 2 is ${angTxt}${ang2 ? ' Image 3 is ' + ang2.txt : ''} Everything else comes from this text, not from the references.`
@@ -2586,19 +2562,19 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     else { sref = opt.sref; srefN = angRef ? (ang2 ? 4 : 3) : 2; }
   }
   const fiS = !sref ? faceInstruction : (srefN === 2 ? 'Image 1 is a close-up of this person’s head: keep exactly this face and identity (' + HEAD_KEEP + ').' : faceInstruction) + srefText(srefN);
-  const continuity = opt.sceneWardrobe ? (clothedIdentity ? '' : CHAT_PHOTO_CONTINUITY + ' ') + wardrobe + (opt.usePortraitBody ? ' The selected portrait body reference takes precedence over any conflicting written body traits. ' : ' ') : '';
-  const bustLock = !clothedIdentity && !bustChange && fr.k !== 'close' && (clothedBody || bodyRef || c.photoFull) ? BUST_FIDELITY + ' ' : '';
+  const continuity = opt.sceneWardrobe ? CHAT_PHOTO_CONTINUITY + ' ' + wardrobe + (opt.usePortraitBody ? ' The selected portrait body reference takes precedence over any conflicting written body traits. ' : ' ') : '';
+  const bustLock = !bustChange && fr.k !== 'close' && (clothedBody || bodyRef || c.photoFull) ? BUST_FIDELITY + ' ' : '';
   const dress = standard && asked.some(x=>/\b(?:dress|gown)\b(?!\s+(?:shirt|shoes|pants|trousers|code)\b)/i.test(x) && !/\b(?:no|without|avoid|instead of)\b/i.test(x));
   const required = asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ${dress ? 'Show the requested dress as a single one-piece garment, with a continuous bodice and skirt. ' : ''}` : '';
   let prompt = `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude}${faceInstruction}${bodyLock} The person, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in the reference'}. ${NO_BEAUTY} ${STIL_TAG[st]}`;
   if(fr.k==='close' && exposure==='clothed' && !angRef && !sref) prompt=closeScenePrompt(c,shot,fr,asked,fix,st,opt);
-  const permanent = (clothedIdentity ? clothedIdentityText(c) : opt.chatIdentity ? chatIdentityText(c) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '');
+  const permanent = (opt.chatIdentity ? chatIdentityText(c) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '');
   prompt += permanent;
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = !standard && c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
     const body = fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
     const face2 = face;   // 10.3
-    const p3 = opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st,opt) : `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} ${clothedIdentity ? 'Image 1 defines the face.' + (body ? ' Image 2 defines observable build and proportions. ' + CLOTHED_BODY_IDENTITY : '') : `Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. ${wardrobe ? 'Follow the wardrobe priority above; do not copy reference pose or background.' : 'Do not copy the reference clothes, pose or background.'}` : ''}`} ${c.name}, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in image 1'}. Place, pose, framing and light follow the scene text. Outfit follows the wardrobe priority. ${STIL_TAG[st]}`;
+    const p3 = opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st,opt) : `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. ${wardrobe ? 'Follow the wardrobe priority above; do not copy reference pose or background.' : 'Do not copy the reference clothes, pose or background.'}` : ''} ${c.name}, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in image 1'}. Place, pose, framing and light follow the scene text. Outfit follows the wardrobe priority. ${STIL_TAG[st]}`;
     const s3 = !standard && !opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
     const angles = standard ? (angRef ? [{img:angRef,txt:angTxt}] : []) : !opt.faceOnly && st === 'photo' && exposure === 'clothed' ? await angleRefsFor(c, shot, true, fr.k === 'close' ? 1 : 2).catch(()=>[]) : [];
     const refs3 = [face2, body].filter(Boolean);
@@ -2613,7 +2589,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     }
     return {prompt:p3Final, blob:b3, engine:'flux3', refs:(body ? 'față + corp' : 'față') + (angles.length ? ' + '+angles.map(a=>a.lbl).join(' + ') : '') + (s3 ? ' + decorul pozei dinainte' : ''), retouched:ret, sref:!!s3};
   }
-  const singleInstruction = clothedIdentity ? 'The single reference defines the face and visible identity details. Preserve only any established proportions that can be observed.' : 'The single reference is the exact face and hair. Use the stated permanent body traits for proportions, with the requested pose and clothing.';
+  const singleInstruction = 'The single reference is the exact face and hair. Use the stated permanent body traits for proportions, with the requested pose and clothing.';
   const singlePrompt = prompt.replace(faceInstruction, singleInstruction).replace(/Image 2 defines[^.]*\./g, '');
   const genOpt = bodyRef
     ? {model, one:face, p1:singlePrompt, why:opt.why || 'chat', size:opt.size} // încearcă față + corp; la eroare revine automat la față, nu pierde identitatea
@@ -2727,8 +2703,7 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     const rules = chatMediaRules(mediaScene,[...(opt.asked || []),opt.mediaRequest || '']);
     shot += '. ' + rules.text + ' ' + chatReferenceWardrobe(c,mediaScene,opt);
   }
-  const clothedIdentity = clothedPhotoIdentity(c,mediaScene,opt,fix);
-  if(!clothedIdentity && c.strictIdentity && c.photoFull && framingOf(shot).k !== 'close'){
+  if(c.strictIdentity && c.photoFull && framingOf(shot).k !== 'close'){
     fix = [fix, 'Keep the same visible body proportions from the character references, including chest volume relative to shoulders and ribcage, waist, hips, build and limb proportions. Preserve the requested framing while adapting the pose and perspective.'].filter(Boolean).join('. ');
   }
   const stil = STIL_TAG[c.stil || 'photo'], fr = framingOf(shot);
@@ -2749,7 +2724,7 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     if(S.imgProv === 'worker') return {prompt:pTwo, blob: await genImage(pTwo, await cropFace(full, cb), signal, await cropFace(me, ub), {model, p1:pPair, one:ref})};
     return {prompt:pPair, blob: await genImage(pPair, ref, signal, null, {model})};
   }
-  const phys = clothedIdentity ? clothedIdentityText(c) : opt.chatIdentity ? chatIdentityText(c) : physFull(c, id) ? ` Her/his permanent physical traits (exactly as in the reference): ${physFull(c, id)}.` : '';
+  const phys = opt.chatIdentity ? chatIdentityText(c) : physFull(c, id) ? ` Her/his permanent physical traits (exactly as in the reference): ${physFull(c, id)}.` : '';
   const fixLine = fix ? ` Important corrections from the previous attempt: ${fix}.` : '';
   if(full && S.imgProv === 'worker' && (standardChatPhoto(c,shot,opt) || S.photoEngine !== 'id')) return await creatorScene(c, shot, signal, fix, opt, full, id, fr);
   const exposure = opt.requestedExposure || exposureMode(shot);
@@ -2765,7 +2740,7 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     const prompt = [ageIdentityLead(c,opt,shot), c.look || '', fr.p, shot + fixLine + nudeNote, stil].filter(Boolean).join('. ');
     return {prompt, blob: await genImage(prompt, null, signal)};
   }
-  const prompt = [opt.sceneWardrobe && !clothedIdentity && CHAT_PHOTO_CONTINUITY, full && photoHairInstruction(shot).trim(), fr.p, shot + fixLine + nudeNote, full ? 'Same person as in the reference image; take only the face, hair and body type from it, everything else (place, pose, clothing, light) from this description.' + phys : c.look || '', stil].filter(Boolean).join('. ');
+  const prompt = [opt.sceneWardrobe && CHAT_PHOTO_CONTINUITY, full && photoHairInstruction(shot).trim(), fr.p, shot + fixLine + nudeNote, full ? 'Same person as in the reference image; take only the face, hair and body type from it, everything else (place, pose, clothing, light) from this description.' + phys : c.look || '', stil].filter(Boolean).join('. ');
   return {prompt, blob: await genImage(prompt, full, signal)};
 }
 /* ═════════ 🧩 9.83 fidelitate: fișa de identitate, schițe, proporții, reparare țintită, respingere cu motiv ═════════
@@ -6101,10 +6076,7 @@ async function checkPhotoOnce(c, blob, shot, signal, together, asked, opt = {}){
   const identity = opt.chatIdentity ? chatIdentitySpec(c) : null;
   const must = together ? [] : identity ? identity.must : mustOf(c);
   const permanent = identity?.permanent || '';
-  const clothedAudit = !together && clothedPhotoIdentity(c,shot,{...opt,asked});
-  const identityAudit = identity ? ' ' + (clothedAudit
-    ? 'Compare observable face geometry, age, skin texture, marks, hair and visible build independently of clothing, pose, crop, lighting and expression. Evaluate written traits only when they describe stable, observable identity supported by the references. Treat garments and accessories as scene details and follow the requested wardrobe. Set body-related corrections only when comparable visible landmarks demonstrate a mismatch.'
-    : CHAT_IDENTITY_SOURCES) + (must.length ? ' Return must as an ordered array of true for a visible match, false for a visible mismatch supported by the references, or null for hidden traits or traits contradicted by a reference: ' + JSON.stringify(must.map(trait=>trait.en)) + '.' : '') : '';
+  const identityAudit = identity ? ' ' + CHAT_IDENTITY_SOURCES + (must.length ? ' Return must as an ordered array of true for a visible match, false for a visible mismatch supported by the references, or null for hidden traits or traits contradicted by a reference: ' + JSON.stringify(must.map(trait=>trait.en)) + '.' : '') : '';
   const dryHairAudit = opt.chatIdentity && !photoHairAllowsMoisture(shot);
   const hairAudit = dryHairAudit ? ' Return hairLooksWet as true only if the visible hair looks clearly wet, gelled or slick with clumped strands, false if naturally dry, or null if hair is hidden or cannot be judged. A braid, ordinary shine or backlight alone is insufficient evidence.' : '';
   const compositionAudit = opt.composition ? ' Count distinct visible people in image 2, including partly visible people, counting the same person and their reflection only once. Return personCount as a nonnegative integer or null if uncertain. For the main person, return fullBodyVisible as true only if the entire body from head through both feet is visible without cropping, false if not, or null if uncertain.' : '';
