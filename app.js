@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.9.2';
+const APP_VER = '16.0.9.3';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -15328,7 +15328,7 @@ function capAppend(c, text){
   return off;
 }
 async function callReply(opts = {}){
-  const c = call; if(!c) return;
+  const c = call; if(!c || (c.ending && !opts.farewell)) return;
   callStopListening(c);
   callStopBarge(c);
   const rid = c._rid = (c._rid || 0) + 1;
@@ -15416,6 +15416,7 @@ async function callReply(opts = {}){
   if(!m || m.err){ if(c.interrupted) return; callState(m && m.err ? '⚠️ ' + m.err : 'n-a mers', 'err'); c.state = 'idle'; setTimeout(() => call === c && callListen(), 1500); return; }
   m.call = true; if(c.video) m.video = true; exOf(); delete m._ex; delete m._sh;
   speakNew(true);
+  if(opts.farewell && !q.length) return;
   if(!q.length && !c.interrupted){ c.state = 'idle'; callListen(); return; }
   await Promise.all(q);
   if(!current()){ await saveCutReply(); return; }
@@ -15429,6 +15430,7 @@ async function callReply(opts = {}){
   $('#clCap').querySelectorAll('.kw').forEach(w => w.classList.add('lit'));
   callStopBarge(c);
   c.lastSpeakEnd = Date.now(); c.ref = null;
+  if(opts.farewell) return;
   if(m && /\[\s*[îi]nchid\s*\]/i.test(m.text || '')){ callSheHangs(c, m); return; }   // 12.4: își ia la revedere și închide ea
   if(m) callTags(c, m);   // 14.2: se mută / se schimbă
   if(c.showEl){ clearTimeout(c.showT); c.showT = setTimeout(() => showHide(c), 3500); }   // 9.23: poza arătată rămâne puțin după ce a terminat
@@ -17951,6 +17953,19 @@ function callDiagShow(c){
   draw();c.dgT=setInterval(draw,1000);
 }
 
+async function callAudioFarewell(c, previous){
+  const finish = () => { if(call === c){ endCall(); history.back(); } };
+  c.hangT = setTimeout(finish, 45000); // safety only, not the normal playback deadline
+  try{
+    // Wait for the cancelled player and previous reply to release their resources.
+    if(previous) await Promise.race([previous.catch(()=>{}), sleep(1500)]);
+    const until = Date.now()+2500;
+    while(call===c && (elActive || busy) && Date.now()<until) await sleep(50);
+    if(call!==c) return;
+    if(elActive || busy) return;
+    await callReply({pro:true, farewell:true, note:'(Notă de regie: interlocutorul tocmai a apăsat butonul de încheiere a apelului. Spune-i acum o singură replică scurtă și firească de rămas-bun, în limba conversației, potrivită personalității, relației și ultimului subiect. Nu pune întrebări, nu începe un subiect nou, nu folosi indicații scenice sau etichete. Încheie propoziția complet.)'});
+  }finally{ finish(); }
+}
 function callHangup(c){
   if(call !== c) return;
   if(c.ending || !c.t0 || c.state === 'ring'){ endCall(); history.back(); return; }   // a doua atingere (sau încă sună): imediat
@@ -17961,6 +17976,13 @@ function callHangup(c){
   if(c.scriptStop) c.scriptStop();
   c._rid = (c._rid || 0) + 1; try{ ttsCancel(); }catch(e){}
   if(busy && live && live.ch === c.ch) busy.abort();
+  if(!c.video){
+    clearInterval(c.pollT); clearTimeout(c.fillT); clearTimeout(c.lifeT);
+    callState('își ia la revedere…', 'speak');
+    toast('Atinge încă o dată ca să închizi imediat.', 1800);
+    callAudioFarewell(c, c.speechQueue?.done).catch(()=>{});
+    return;
+  }
   const clip = c.video && ccPlay(c, 'bye', true);
   callState('își ia la revedere…', 'speak');
   const set = CALL_BYE[callSpeechLang(c).slice(0, 2)] || CALL_BYE.en, w = set[Math.floor(Math.random() * set.length)];
