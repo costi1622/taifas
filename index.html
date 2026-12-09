@@ -9,7 +9,7 @@
   var x = []; try{ x = JSON.parse(localStorage.getItem('taifas-csp') || '[]'); }catch(e){}
   x = (Array.isArray(x) ? x : []).filter(function(o){ return /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o); });
   var c = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: https://vm.runware.ai https://im.runware.ai; font-src 'self'; "
-    + "connect-src 'self' data: blob: https://api.anthropic.com https://api.runware.ai https://vm.runware.ai https://im.runware.ai https://geocoding-api.open-meteo.com https://api.open-meteo.com " + x.join(' ') + "; "
+    + "connect-src 'self' data: blob: https://api.anthropic.com https://api.elevenlabs.io https://api.runware.ai https://vm.runware.ai https://im.runware.ai https://geocoding-api.open-meteo.com https://api.open-meteo.com " + x.join(' ') + "; "
     + "worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   document.write('<meta http-equiv="Content-Security-Policy" content="' + c + '">');
   /* 8.20.1: dacă app.js lipsește sau pornirea dă eroare, spunem ce s-a întâmplat (în loc de ecranul de pornire blocat) */
