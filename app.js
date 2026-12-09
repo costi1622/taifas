@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.8.2';
+const APP_VER = '16.0.9.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -15181,13 +15181,13 @@ function callELChunk(rest, final, first){
   const ends = [...rest.matchAll(/[.!?…]+["”»)]?(?=\s)/g)];
   if(!ends.length) return '';
   let end = ends[0].index + ends[0][0].length;
-  if(!first || end < 45){
+  if(!first || end < 12){
     for(const m of ends.slice(1)){
       const next = m.index + m[0].length;
       if(next > 260) break;
       end = next;
     }
-    if(first && end < 45) return '';
+    if(first && end < 12) return '';
   }
   return rest.slice(0,end);
 }
@@ -15252,7 +15252,7 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
     if(fill) return;
     let started=false;
     try{
-      await elSpeak(c.c.elVoice,text,callSpeechLang(c).slice(0,2),()=>{if(!current())return;started=true;c.state='speak';c.speechVoice='ElevenLabs';callState('vorbește','speak');callBarge(c);},c.c,c.elStats ||= {requests:0,chars:0,credits:0,costKnown:0,starts:0,ms:0});
+      await elSpeak(c.c.elVoice,text,callSpeechLang(c).slice(0,2),()=>{if(!current())return;started=true;if(c.audioTiming && !c.audioTiming.play){c.audioTiming.play=performance.now();(c.audioTimings ||= []).push({...c.audioTiming});if(c.audioTimings.length>30)c.audioTimings.shift();}c.state='speak';c.speechVoice='ElevenLabs';callState('vorbește','speak');callBarge(c);},c.c,c.elStats ||= {requests:0,chars:0,credits:0,costKnown:0,starts:0,ms:0});
       if(current()){ $('#clCap')?.querySelectorAll('.kw').forEach(w=>{const i=+w.dataset.i;if(i>=capOff && i<capOff+text.length)w.classList.add('lit');}); if(turn){turn.parts.set(capOff,text);callSaveCheckpoint(c,turn,true);} } return;
     }catch(e){if(!current() || e.name==='AbortError')return;c.elFailed=true;toast('ElevenLabs indisponibil: '+e.message+' · voce locală');if(started)return;}
   }
@@ -15363,19 +15363,21 @@ async function callReply(opts = {}){
     turn.rid = rid;
     c.spokenTurn = turn;
   }
-  const run = reply(null, {c:c.c, ch:c.ch, tag:'apel', ...opts, fix:(opts.pro ? (opts.fix || '') + callSpeechRules(c) : callFix(c) + pres + callSpeechRules(c)) + gN + (callEL(c) ? ' Speak as in a real phone call: short connected thoughts, natural punctuation, warm contextual intonation, no repeated ellipses or scripted pauses, no stage directions. Do not rush or over-explain. Let emotion follow the immediate context; use gentle questions, short reactions and varied sentence lengths, without forced fillers or theatrical punctuation.' : '') + (opts.resume || '')});
+  if(callEL(c) && c.audioTiming) c.audioTiming.request=performance.now();
+  const run = reply(null, {c:c.c, ch:c.ch, tag:'apel', ...opts, fix:(opts.pro ? (opts.fix || '') + callSpeechRules(c) : callFix(c) + pres + callSpeechRules(c)) + gN + (callEL(c) ? ' Real telephone conversation, not written chat. Respond directly to the last spoken thought, in the character’s own established speech style and relationship. Usually one or two short connected sentences; longer only when needed. Start with a meaningful natural reaction, not a generic acknowledgment. Do not routinely ask a question or repeat what the caller said. Preserve emotional continuity, affection, humor and reserve according to the character profile; for a shy, protective goth partner use relaxed, intimate warmth and understated playfulness, not a theatrical persona. Use ordinary spoken vocabulary, contractions where natural, and simple punctuation. No stage directions, scripted hesitations, repeated ellipses or forced fillers.' : '') + (opts.resume || '')});
   const m = c.ch.msgs[n0];
   // vorbește de la prima propoziție gata, cât restul încă se scrie
   let said = 0; const q = [];
   const speakNew = final => {
     if(!m || !current()) return;
-    const t = callClean(m.text); let rest = t.slice(said);
+    const t = callClean(m.text); if(callEL(c) && t.trim() && c.audioTiming && !c.audioTiming.token)c.audioTiming.token=performance.now(); let rest = t.slice(said);
     if(callEL(c)){ rest = callELChunk(rest, final, !said); if(!rest) return; }
     else if(!final){ let mm = rest.match(/^[\s\S]*?[.!?…]+["”»)]?(?=\s)/);
       if(!mm && !said){ const cm = rest.match(/^[\s\S]*?,(?=\s)/); if(cm && cm[0].trim().split(/\s+/).length >= 5) mm = cm; }   // 9.62: prima bucată pornește și la o virgulă (vorbește mai repede)
       if(!mm || mm[0].trim().length < 2) return; rest = mm[0]; }
     said += rest.length; rest = rest.trim(); if(!rest) return;
     const off = capAppend(c, rest);
+    if(callEL(c) && c.audioTiming && !c.audioTiming.queued)c.audioTiming.queued=performance.now();
     if(!callEL(c) && !q.length && rest.split(/\s+/).length >= 7 && Math.random() < .45) callBreath(c);   // 9.23: o respirație înainte de o replică mai lungă
     q.push(callSay(c, rest, off, undefined, undefined, turn));
   };
@@ -16942,6 +16944,7 @@ function callStopListening(c){
   try{ if(r) r.abort(); }catch(e){}
 }
 function callCommitTurn(c, text){
+  if(callEL(c)){const now=performance.now();c.audioTiming={commit:now, silence:Math.max(0,Date.now()-(c.turn?.last||Date.now()))};}
   callStopListening(c);
   if(call !== c || c.ending) return;
   c.state = 'think';
@@ -16965,7 +16968,7 @@ function callMicFallback(c, reason){
   }
 }
 function callTurnPause(text, turn, video, customAudio = false){
-  if(customAudio){if(callHold(text)) return 2300; if(!turn.final || !turn.speechEnded) return 1600; return /[.!?]\s*$/.test(text)?1050:1200;}
+  if(customAudio){if(callHold(text)) return 1900; if(!turn.final || !turn.speechEnded) return 1250; return /[.!?]\s*$/.test(text)?550:750;}
   if(callHold(text)) return 1950;
   return video && turn.final && turn.speechEnded ? 650 : 1200;
 }
@@ -17009,10 +17012,10 @@ function callListen(quiet, recognition){
     if(!listening() || turn.stopping || !text()) return;
     const remaining = (turn.speaking ? 12000 : pause()) - (Date.now() - turn.last);
     if(remaining > 0){ c.turnTimer = setTimeout(checkPause, remaining); return; }
-    if(!c.rec){ finish(); return; }
+    if(!c.rec || (callEL(c) && turn.final && turn.speechEnded)){ finish(); return; }
     turn.stopping = true;
     clearTimeout(c.recTimer);
-    c.recTimer = setTimeout(finish, 650);
+    c.recTimer = setTimeout(finish, callEL(c)?350:650);
     try{ c.rec.stop(); }catch(e){ finish(); }
   };
   const retry = error => {
@@ -17076,7 +17079,7 @@ function callListen(quiet, recognition){
     cap.classList.remove('old');
     cap.innerHTML = `<span class="cme">${esc(c.interim)}</span>`;
     if(!turn.stopping){ turn.last = Date.now(); backchannel(); checkPause(); }
-    else c.recTimer = setTimeout(finish, 300);
+    else c.recTimer = setTimeout(finish, callEL(c)?120:300);
   };
   r.onerror = e => {
     if(!current()) return;
@@ -17862,6 +17865,7 @@ function callDiag(c){
   if(c.ccOpening) out.push(['🎤 Inițiativa apelului', c.ccOpening]);
   out.push(['🌐 Limba apelului', callLanguage(c.c)?.[0] || 'limba personajului']);
   if(c.speechVoice) out.push(['🎙️ Voce folosită', c.speechVoice]);
+  if(c.audioTimings?.length){const a=c.audioTimings;const avg=(x,y)=>{const v=a.filter(t=>Number.isFinite(t[x])&&Number.isFinite(t[y]));return v.length?Math.round(v.reduce((n,t)=>n+t[y]-t[x],0)/v.length)+' ms':'—';};out.push(['Latență audio · '+a.length+' replici',`pauză detectată ${Math.round(a.reduce((n,t)=>n+t.silence,0)/a.length)} ms · pregătire ${avg('commit','request')} · Claude până la text ${avg('request','token')} · fragment ${avg('token','queued')} · coadă/TTS ${avg('queued','play')} · total după confirmare ${avg('commit','play')}`]);}
   if(c.elStats){const s=c.elStats;out.push(['ElevenLabs · apel',`${s.requests} cereri acceptate · ${s.chars} caractere · ${s.costKnown===s.requests?s.credits+' credite raportate':'credite indisponibile integral'} · ${s.starts?Math.round(s.ms/s.starts)+' ms până la redare (medie)':'fără redare'}`]);}
   out.push(['🎙️ Vocea', (w ? 'a telefonului: ' + w : 'reală · ' + rvLabel(cc) + (RV.cur ? ' · vorbește' : RV.q.length ? ` · ${RV.q.length} în coadă` : '')) + (RV.lastErr ? ` · ultima eroare: ${RV.lastErr}` : '')]);
   const busyMin = S.rwBusyAt ? Math.round((Date.now() - S.rwBusyAt) / 60e3) : null;
