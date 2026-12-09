@@ -2437,7 +2437,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
           <option value="es">Spaniolă</option><option value="fr">Franceză</option>
           <option value="it">Italiană</option><option value="de">Germană</option>
         </select>
-        <button type="button" class="btn sm" id="edVoiceSample">Ascultă vocea din apel</button><div class="edPrev" id="edPrev"></div>
+        <label for="edElVoice">ElevenLabs Voice ID (doar apel audio; gol = voce existentă)</label><input id="edElVoice" maxlength="80" autocomplete="off" placeholder="Voice ID"><button type="button" class="btn sm" id="edVoiceSample">Ascultă vocea din apel</button><div class="edPrev" id="edPrev"></div>
       </div>
       <div class="sec">
         <h3>Culori în conversație</h3>
@@ -2511,7 +2511,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
       <p class="hint pintro">Ce trebuie ca să meargă totul: cheia Claude, apoi (pentru poze) Worker-ul și, dacă vrei clipuri în apeluri, cheia Runware în telefon.</p>
       <div id="stAnt">
         <label for="stKey">Cheie Anthropic</label>
-        <input id="stKey" type="password" placeholder="sk-ant-…" autocomplete="off">
+        <input id="stKey" type="password" placeholder="sk-ant-…" autocomplete="off"><label for="stElKey">Cheie ElevenLabs (apeluri audio)</label><input id="stElKey" type="password" autocomplete="off" placeholder="Cheie API ElevenLabs">
       </div>
       <div class="btns"><button type="button" class="btn" id="stTest">Testează</button></div>
       <div class="status" id="stTestRes"></div>

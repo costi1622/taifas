@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.7.15';
+const APP_VER = '16.0.7.16';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -71,7 +71,7 @@ const DB = {
 
 /* ───────── stare ───────── */
 const DEF = {
-  prov:'anthropic', key:'', model:'claude-sonnet-5-5',
+  prov:'anthropic', key:'', elKey:'', model:'claude-sonnet-5-5',
   userName:'', userAbout:'', len:'mediu', font:16,
   imgProv:'none',
   wkBase:'', wkTok:'', wkModel:'eco', wkSize:'768x1024',
@@ -10862,7 +10862,7 @@ function avSoft(c){
 setInterval(avTick, 60e3);
 
 /* ───────── 🗂️ carduri de personaj ───────── */
-const CARD_FIELDS = ['age', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang'];
+const CARD_FIELDS = ['age', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang', 'elVoice'];
 async function exportCard(c){
   toast('Pregătesc cardul…');
   const out = {app:'taifas-card', v:1, date:new Date().toISOString(), char:{}};
@@ -10876,7 +10876,7 @@ async function exportCard(c){
   download(file, file.name);
 }
 // 8.20: un card venit de la altcineva e tratat ca date străine: doar tipurile așteptate, cu lungimi limitate
-const CARD_TXT = {outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:100000, speech:12000, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
+const CARD_TXT = {elVoice:80,outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:100000, speech:12000, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
 function cleanCardField(k, v){
   if(k === 'age') return Number.isInteger(v) && v >= 0 && v <= 130 ? v : undefined;
   const txt = (x, n) => String(x).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u202A-\u202E\u2066-\u2069]/g, '').slice(0, n).trim();
@@ -11766,6 +11766,7 @@ function ttsKeepAlive(u){
 }
 // oprește tot: replicile din coadă se încheie acum (ca în browser), apoi motorul de voce
 function ttsCancel(){
+  elStop();
   rvStop();   // 12.9: și vocea reală
   const all = [...TTS_KEEP]; TTS_KEEP.clear();
   all.forEach(u => ttsFinish(u, {type:'error', error:'interrupted', utterance:u}));
@@ -15173,6 +15174,27 @@ function callSay(c, text, capOff, who, fill, turn){
   c.speechQueue = {rid, done};
   return done;
 }
+let elActive = null;
+function elStop(){ if(elActive){const job=elActive; job.ac.abort(); if(job.audio) job.audio.pause();} }
+async function elSpeak(id,text,lang,onStart){
+  if(elActive) throw Error('redare deja activă');
+  if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw Error('Voice ID invalid');
+  const ac=new AbortController(), job={ac,audio:null}; elActive=job; let url;
+  const timer=setTimeout(()=>ac.abort(),45000);
+  try{
+    const response=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(id)+'/stream?output_format=mp3_22050_32',{method:'POST',signal:ac.signal,headers:{'xi-api-key':S.elKey.trim(),'Content-Type':'application/json'},body:JSON.stringify({text,model_id:'eleven_flash_v2_5',language_code:lang,voice_settings:{stability:.4,similarity_boost:.85,speed:.95}})});
+    if(!response.ok) throw Error('HTTP '+response.status);
+    const blob=await response.blob(); clearTimeout(timer);
+    if(ac.signal.aborted) throw new DOMException('Oprit','AbortError');
+    url=URL.createObjectURL(blob); const audio=job.audio=new Audio(url);
+    await new Promise((resolve,reject)=>{
+      const stop=()=>reject(new DOMException('Oprit','AbortError'));
+      ac.signal.addEventListener('abort',stop,{once:true});
+      audio.onended=resolve; audio.onerror=()=>reject(Error('redare audio')); audio.onplaying=()=>{if(onStart)onStart();};
+      audio.play().catch(reject);
+    });
+  }finally{clearTimeout(timer);if(job.audio){job.audio.pause();job.audio.src='';}if(url)URL.revokeObjectURL(url);if(elActive===job)elActive=null;}
+}
 async function callPlaySpeech(c, text, capOff, who, fill, turn){
   const rid = c._rid;
   const current = () => call === c && c._rid === rid && !c.interrupted;
@@ -15187,6 +15209,14 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
     }
   }
   if(!current()) return;
+  if(!c.video && !who && c.c.elVoice && S.elKey && !c.elFailed){
+    if(fill) return;
+    let started=false;
+    try{
+      await elSpeak(c.c.elVoice,text,callSpeechLang(c).slice(0,2),()=>{if(!current())return;started=true;c.state='speak';c.speechVoice='ElevenLabs';callState('vorbește','speak');callBarge(c);});
+      if(current() && turn){turn.parts.set(capOff,text);callSaveCheckpoint(c,turn,true);} return;
+    }catch(e){if(!current() || e.name==='AbortError')return;c.elFailed=true;toast('ElevenLabs indisponibil: '+e.message+' · voce locală');if(started)return;}
+  }
   if(!window.speechSynthesis || !window.SpeechSynthesisUtterance){ callVoiceFail(c, 'unavailable'); return; }
   const parts = callChunks(text).flatMap(([s, at]) => { let o = 0; return ttsSplitLong(s).map(x => { const r = [x.trim(), at + o]; o += x.length; return r; }); }).filter(([s]) => s);
   const vc = who || c.c, speechLang = callSpeechLang({c:vc}), american = callAmerican(vc);
@@ -15199,7 +15229,7 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
   if(!who) c.speechVoice = v ? v.name + ' · ' + v.lang : american ? 'en-US indisponibilă · subtitrări' : '';
   if(american && !v){ callVoiceFail(c, 'en-us-unavailable'); return; }
   return Promise.all(parts.map(([s, at], k) => new Promise(res => {
-    const u = new SpeechSynthesisUtterance(s); u.lang = speechLang; if(v) u.voice = v; if(american) u._strictVoice = true; else u._rc = vc; u._rtag = 'apel'; if(fill) u._fill = 1;   // 12.9
+    const u = new SpeechSynthesisUtterance(s); u.lang = speechLang; if(v) u.voice = v; if(american) u._strictVoice = true; else if(c.video || !vc.elVoice) u._rc = vc; u._rtag = 'apel'; if(fill) u._fill = 1;   // 12.9
     const P = callProso(c, s, text, v); u.pitch = who ? Math.min(2, P.pitch + .14) : P.pitch * (c.sleepy ? .96 : 1); u.rate = P.rate * (c.sleepy && !who ? .9 : 1); u.volume = P.vol;   // 9.98: alt ton pentru a doua voce
     u.onstart = () => { if(!current()) return; u._t0 = performance.now(); if(!who) ccTalk(c, true); if(c.state !== 'listen'){ c.state = 'speak'; if(!who && c.video){ c.faceSpeech = u; vfUtter(c, u); } callState(who ? who.name + ' vorbește' : 'vorbește', 'speak'); callBarge(c); } };
     u.onboundary = e => {
@@ -19109,7 +19139,7 @@ async function lookRevert(c){
 /* ───────── EDITOR ───────── */
 let ed = null; // {id|null, photoBlob|null, photoKey}
 function edModeSet(adv){ $('#vEdit').classList.toggle('ed-advanced', adv); $('#vEdit').classList.toggle('ed-simple', !adv); $('#edMode').textContent = adv ? '✨ Mod simplu' : '⚙️ Avansat'; $('#edMode').setAttribute('aria-pressed', String(adv)); }
-const STUDIO_FIELDS = ['edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
+const STUDIO_FIELDS = ['edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edElVoice','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
 let studioDraftWrites = Promise.resolve();
 function studioSource(source){
   ed.source = source;
@@ -19175,7 +19205,9 @@ function drawStudioReview(){
     <div class="sec"><h3>În chat</h3><p>${esc($('#edGreet').value || 'Prima replică nu este setată.')}</p><h3>În apel</h3><p>${esc(language)}</p></div>
     <div class="sec"><h3>Repere</h3><p>${E.photoBlob || E.photoKey ? 'Portret ales' : 'Portret lipsă'} · ${$('#edOutfit').value.trim() ? 'Ținută fixă setată' : 'Ținută liberă'}</p><p>${body ? bodyInputLabel(check) : 'Reper de corp lipsă.'}</p></div>`;
 }
-function studioVoice(){
+async function studioVoice(){
+  const id=$('#edElVoice').value.trim();
+  if(id){ if(elActive) return; if(!S.elKey){toast('Configurează cheia ElevenLabs în Setări.');return;} try{await elSpeak(id,'Bună, iubi. Cum a fost ziua ta? Mi-a fost dor de tine.', 'ro');}catch(e){if(e.name!=='AbortError')toast('ElevenLabs: '+e.message);} return; }
   const character = {...(charById(ed.id) || {}), callLang:$('#edCallLang').value, aspect:$('#edAspect').value, look:$('#edLook').value};
   if(!window.SpeechSynthesisUtterance || !window.speechSynthesis){ toast('Vocea nu este disponibilă pe acest dispozitiv.'); return; }
   const lang = callSpeechLang({c:character}), voice = callPhoneVoice(lang,character);
@@ -19218,6 +19250,7 @@ async function openEditor(id){
   $('#edAspect').value = c?.aspect || ''; $('#edPersona').value = c?.persona || '';
   duoFill(c);   // 9.63
   $('#edCallLang').value = callLanguage(c) ? c.callLang : '';
+  $('#edElVoice').value = c.elVoice || '';
   $('#edSpeech').value = c?.speech || ''; $('#edGreet').value = c?.greet || '';
   $('#edLook').value = c?.look || ''; $('#edStil').value = c?.stil || 'photo';
   ed.accent = c?.accent || ''; ed.bg = c?.bg || 'clar'; drawLook();
@@ -19504,7 +19537,7 @@ async function saveEditorNow(){
     const editedAspect=$('#edAspect').value.trim();
     if(editedAspect!==String(c.aspect||'')){const a=photoAgeSource({aspect:editedAspect}); if(a.age!=null)c.photoAgeManual=a.age; else delete c.photoAgeManual;}
     Object.assign(c, {name, tag:$('#edTag').value.trim(), aspect:$('#edAspect').value.trim(), persona:$('#edPersona').value.trim(),
-      outfitLock:$('#edOutfit').value.trim(), strictIdentity:$('#edStrict').checked, callLang:$('#edCallLang').value, speech:$('#edSpeech').value.trim(), greet:$('#edGreet').value.trim(), look:$('#edLook').value.trim(), stil:$('#edStil').value,
+      outfitLock:$('#edOutfit').value.trim(), strictIdentity:$('#edStrict').checked, callLang:$('#edCallLang').value, elVoice:$('#edElVoice').value.trim(), speech:$('#edSpeech').value.trim(), greet:$('#edGreet').value.trim(), look:$('#edLook').value.trim(), stil:$('#edStil').value,
       accent:ed.accent || '', bg:ed.bg || 'clar'});
     if(duo){ const o = c.duo || {}; c.duo = {...o, ...duo, a:{...(o.a || {}), ...duo.a}, b:{...(o.b || {}), ...duo.b}}; duoFix(c); c.name = duo.a.name + ' & ' + duo.b.name; }
     else if(c.duo){ c.duo.on = false; }
@@ -19571,7 +19604,7 @@ async function deleteChar(cc){
 
 /* ───────── SETĂRI ───────── */
 const aiReady = () => hasKey('anthropic');
-const FIELDS = {stKey:'key', stModel:'model', stUser:'userName', stAbout:'userAbout', stBday:'userBday',
+const FIELDS = {stElKey:'elKey', stKey:'key', stModel:'model', stUser:'userName', stAbout:'userAbout', stBday:'userBday',
   stWkBase:'wkBase', stWkTok:'wkTok', stWkModel:'wkModel', stWkSize:'wkSize',
   stPin:'pIn', stPout:'pOut', stVkBase:'wkBase', stVkTok:'wkTok', stRwKey:'rwKey'};
 const SEGS = {stCallFill:'callFill', stCallClips:'callClips', stCallTalk:'callTalk', stCallReal:'callReal', stRw:'rw', stRwCap:'rwCap', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stSocial:'social', stCross:'cross', stSocLife:'socLife', stNews:'news', stSocPics:'socPics', stPlans:'plans', stCfCap:'cfCap', stCfPlan:'cfPlan', stAux:'aux', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stVault:'vault', stCallFace:'callFace', stCallAmb:'callAmb', stCallBack:'callBack', stCallDepth:'callDepth', stCallLight:'callLight', stCallPres:'callPres', stTypeReal:'typeReal', stImgRoute:'imgRoute', stCfFallback:'cfFallback', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stCacheTtl:'cacheTtl', stCtxCompact:'ctxCompact', stCallLife:'callLife', stCallCam:'callCam', stCallBg:'callBg', stCallSprites:'callSprites', stCallMirror:'callMirror', stPov:'pov', stShotPrev:'shotPrev', stSceneRef:'sceneRef'};
@@ -20006,7 +20039,7 @@ async function vaultNewToken(){
 }
 // 8.20: ce nu pleacă niciodată într-un backup și nu poate fi suprascris de o restaurare:
 // cheile, adresele la care pleacă ele, seiful și blocarea (hash-ul PIN-ului s-ar sparge ușor dintr-un fișier)
-const SECRET_SETTINGS = ['key', 'wkTok', 'rwKey', 'wkBase', 'prov', 'vault', 'vaultHas', 'lock', 'pinHash', 'pinSalt', 'pinLen', 'pinV', 'bioId'];
+const SECRET_SETTINGS = ['elKey', 'key', 'wkTok', 'rwKey', 'wkBase', 'prov', 'vault', 'vaultHas', 'lock', 'pinHash', 'pinSalt', 'pinLen', 'pinV', 'bioId'];
 const REFERENCE_JOB_PREFIX = 'reference-job:';
 function referenceBackupKeys(people){
   const keys = new Set();
