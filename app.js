@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.7.14';
+const APP_VER = '16.0.7.15';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1009,7 +1009,7 @@ async function streamOnce(sys, msgs, {max = 700, signal, onText, cid, aux, meta,
     groupSession.stats.context={system:giBytes(payload.system),history:giBytes(payload.messages),blocks:payload.system.map(b=>giBytes(b.text)),model,max,cache:!!conv};
   }
   if(groupSession) giThinking(payload);
-  if(tag==='pozeai') payload.thinking=visualThinking(model);
+  if(tag==='pozeai' && !/^claude-haiku(?:-|$)/i.test(String(model))) payload.thinking=visualThinking(model);
   const reservation=groupSession?geReserve(groupSession,payload.system,payload.messages,max,model,!!conv):0;
   if(groupSession) groupSession.stats.attempted=(groupSession.stats.attempted||0)+1;
   let res; try{ res = await fetch(apiUrl('anthropic', '/v1/messages'), {method:'POST', signal, headers:apiHeaders('anthropic', {
