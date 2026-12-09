@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.7.17';
+const APP_VER = '16.0.7.18';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -20490,7 +20490,7 @@ function onlyOurProviders(){
   if(!['none', 'worker'].includes(S.imgProv)) set('imgProv', String(S.wkBase || '').trim() ? 'worker' : 'none');
   if(S.wkChat === 'fal') set('wkChat', 'ancorat');
   set('tts', 'tel');
-  for(const k of ['oaBase', 'oaKey', 'oaModel', 'gemKey', 'gemModel', 'falKey', 'falModel', 'falSize', 'elKey', 'elModel', 'imgAlt', 'imgCost']) if(k in S){ delete S[k]; ch = true; }
+  for(const k of ['oaBase', 'oaKey', 'oaModel', 'gemKey', 'gemModel', 'falKey', 'falModel', 'falSize', 'elModel', 'imgAlt', 'imgCost']) if(k in S){ delete S[k]; ch = true; }
   if(S.vaultHas) for(const k of ['fal', 'eleven', 'gemini']) if(k in S.vaultHas){ delete S.vaultHas[k]; ch = true; }
   if(ch) saveSettings();
 }
