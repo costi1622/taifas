@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.7.18';
+const APP_VER = '16.0.8.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -15174,6 +15174,23 @@ function callSay(c, text, capOff, who, fill, turn){
   c.speechQueue = {rid, done};
   return done;
 }
+function callEL(c){ return !!(c && !c.video && c.c.elVoice && S.elKey && !c.elFailed); }
+function callELChunk(rest, final, first){
+  if(final) return rest;
+  // Prefer complete sentences; never start an ElevenLabs request at a comma.
+  const ends = [...rest.matchAll(/[.!?…]+["”»)]?(?=\s)/g)];
+  if(!ends.length) return '';
+  let end = ends[0].index + ends[0][0].length;
+  if(!first || end < 45){
+    for(const m of ends.slice(1)){
+      const next = m.index + m[0].length;
+      if(next > 260) break;
+      end = next;
+    }
+    if(first && end < 45) return '';
+  }
+  return rest.slice(0,end);
+}
 let elActive = null;
 function elStop(){ if(elActive){const job=elActive; job.ac.abort(); if(job.audio) job.audio.pause();} }
 async function elSpeak(id,text,lang,onStart){
@@ -15214,7 +15231,7 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
     let started=false;
     try{
       await elSpeak(c.c.elVoice,text,callSpeechLang(c).slice(0,2),()=>{if(!current())return;started=true;c.state='speak';c.speechVoice='ElevenLabs';callState('vorbește','speak');callBarge(c);});
-      if(current() && turn){turn.parts.set(capOff,text);callSaveCheckpoint(c,turn,true);} return;
+      if(current()){ $('#clCap')?.querySelectorAll('.kw').forEach(w=>{const i=+w.dataset.i;if(i>=capOff && i<capOff+text.length)w.classList.add('lit');}); if(turn){turn.parts.set(capOff,text);callSaveCheckpoint(c,turn,true);} } return;
     }catch(e){if(!current() || e.name==='AbortError')return;c.elFailed=true;toast('ElevenLabs indisponibil: '+e.message+' · voce locală');if(started)return;}
   }
   if(!window.speechSynthesis || !window.SpeechSynthesisUtterance){ callVoiceFail(c, 'unavailable'); return; }
@@ -15324,19 +15341,20 @@ async function callReply(opts = {}){
     turn.rid = rid;
     c.spokenTurn = turn;
   }
-  const run = reply(null, {c:c.c, ch:c.ch, tag:'apel', ...opts, fix:(opts.pro ? (opts.fix || '') + callSpeechRules(c) : callFix(c) + pres + callSpeechRules(c)) + gN + (opts.resume || '')});
+  const run = reply(null, {c:c.c, ch:c.ch, tag:'apel', ...opts, fix:(opts.pro ? (opts.fix || '') + callSpeechRules(c) : callFix(c) + pres + callSpeechRules(c)) + gN + (callEL(c) ? ' Speak as in a real phone call: short connected thoughts, natural punctuation, warm contextual intonation, no repeated ellipses or scripted pauses, no stage directions. Do not rush or over-explain.' : '') + (opts.resume || '')});
   const m = c.ch.msgs[n0];
   // vorbește de la prima propoziție gata, cât restul încă se scrie
   let said = 0; const q = [];
   const speakNew = final => {
     if(!m || !current()) return;
     const t = callClean(m.text); let rest = t.slice(said);
-    if(!final){ let mm = rest.match(/^[\s\S]*?[.!?…]+["”»)]?(?=\s)/);
+    if(callEL(c)){ rest = callELChunk(rest, final, !said); if(!rest) return; }
+    else if(!final){ let mm = rest.match(/^[\s\S]*?[.!?…]+["”»)]?(?=\s)/);
       if(!mm && !said){ const cm = rest.match(/^[\s\S]*?,(?=\s)/); if(cm && cm[0].trim().split(/\s+/).length >= 5) mm = cm; }   // 9.62: prima bucată pornește și la o virgulă (vorbește mai repede)
       if(!mm || mm[0].trim().length < 2) return; rest = mm[0]; }
     said += rest.length; rest = rest.trim(); if(!rest) return;
     const off = capAppend(c, rest);
-    if(!q.length && rest.split(/\s+/).length >= 7 && Math.random() < .45) callBreath(c);   // 9.23: o respirație înainte de o replică mai lungă
+    if(!callEL(c) && !q.length && rest.split(/\s+/).length >= 7 && Math.random() < .45) callBreath(c);   // 9.23: o respirație înainte de o replică mai lungă
     q.push(callSay(c, rest, off, undefined, undefined, turn));
   };
   c._jit = {p:(Math.random() * 2 - 1) * .015, r:(Math.random() * 2 - 1) * .02};   // 9.23: aceeași replică, același ton (mică variație de la o replică la alta)
@@ -15345,7 +15363,7 @@ async function callReply(opts = {}){
     else if(m && m.text && !m._ex && !m._exT){ const k = exprFromText(m.text); if(k){ m._exT = 1; c.face = k; exprShow(c, k); } } };   // 9.5: și după ce spune
   const poll = c.pollT = setInterval(() => { if(!current()) return clearInterval(poll); if(m && m.text && !m.err){ exOf(); speakNew(false); } }, 120);
   // 9.62: dacă răspunsul întârzie, un „hm…” scurt, ca un om care se gândește (local, fără cost; nu la începutul apelului, nu în altă limbă)
-  clearTimeout(c.fillT); const fill = c.fillT = !opts.pro && !learnOn(c.c) && S.callFill !== 'off' ? setTimeout(() => {
+  clearTimeout(c.fillT); const fill = c.fillT = !callEL(c) && !opts.pro && !learnOn(c.c) && S.callFill !== 'off' ? setTimeout(() => {
     const rvq = !callAmerican(c.c) && rvOn(c.c);   // 12.9: cu vocea reală, „hm…” acoperă și așteptarea sunetului primei propoziții
     if(call !== c || c.state !== 'think' || (said && !rvq) || c.interrupted || (!rvq && m && callClean(m.text || '').length > 3)) return;
     const question = /\?\s*$/.test(c.lastHeard || '');
@@ -16568,7 +16586,7 @@ function callVisualAck(c, turn, text, now = performance.now()){
   turn.ack = true; c.visualAckAt = now;
 }
 function bcMaybe(c, txt, lastT){
-  if(S.callBack === 'off' || !txt || call !== c || c.state !== 'listen' || c.muted || !lastT) return;
+  if(callEL(c) || S.callBack === 'off' || !txt || call !== c || c.state !== 'listen' || c.muted || !lastT) return;
   if(IS_ANDROID && S.callBack !== 'force') return;   // 9.70: pe Android vocea peste microfonul deschis nu se aude și poate opri ascultarea
   const now = Date.now(), gap = now - lastT;
   if(gap < 330){ c.bcPause = false; return; }
@@ -16923,7 +16941,8 @@ function callMicFallback(c, reason){
     toast(reason + ' Apasă „Scrie” sau reîncearcă din „Microfon”.', 5500);
   }
 }
-function callTurnPause(text, turn, video){
+function callTurnPause(text, turn, video, customAudio = false){
+  if(customAudio && callHold(text)) return 2300;
   if(callHold(text)) return 1950;
   return video && turn.final && turn.speechEnded ? 650 : 1200;
 }
@@ -16949,7 +16968,7 @@ function callListen(quiet, recognition){
     c.listenTimer = setTimeout(() => { if(listening()) callListen(true); }, delay);
   };
   const text = () => [turn.prefix, turn.latest].filter(Boolean).join(' ');
-  const pause = () => callTurnPause(text(),turn,c.video);
+  const pause = () => callTurnPause(text(),turn,c.video,callEL(c));
   const backchannel = () => {
     clearTimeout(c.backchannelTimer);
     c.backchannelTimer = 0;
