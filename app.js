@@ -1403,10 +1403,10 @@ async function fullBodyRef(blob, b){
   } finally { URL.revokeObjectURL(u); }
 }
 // 8.23: poza de profil întreagă, încadrată într-un pătrat (fundal estompat), ca generatorul să vadă tot corpul
-async function wholeRef(blob){
+async function wholeRef(blob, K = 512){
   const u = URL.createObjectURL(blob);
   try{
-    const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight, K = 512, s = K / Math.max(W, H);
+    const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight, s = K / Math.max(W, H);
     const cv = document.createElement('canvas'); cv.width = cv.height = K; const g = cv.getContext('2d');
     g.filter = 'blur(18px) brightness(.9)'; const s2 = K / Math.min(W, H); g.drawImage(im, (K - W * s2) / 2, (K - H * s2) / 2, W * s2, H * s2); g.filter = 'none';
     g.drawImage(im, (K - W * s) / 2, (K - H * s) / 2, W * s, H * s);
@@ -2548,6 +2548,13 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){} }
   let ratioTxt = ''; if(clothedBody && !opt.chatIdentity){ try{ ratioTxt = bodyRatioText(await refBodySig(c)); }catch(e){} }   // 9.89 (a)
   const wardrobe = chatReferenceWardrobe(c, shot, opt);
+  let adultFaceAnchor = null;
+  if(opt.adultPhotoIdentity && bodyRef && S.idAnchor !== 'off'){
+    const anchor = idAnchorOf(c);
+    if(anchor?.box && ![c.photo,c.photoFull,opt.chatBodyRef?.k].includes(anchor.k)){
+      adultFaceAnchor = await refCropUp(anchor.k,anchor.box).catch(() => null);
+    }
+  }
   const faceInstruction = clothedBody
     ? `Image 1 is a close-up of ${c.name}'s face: keep exactly this face and identity (${HEAD_KEEP}). Image 2 shows ${c.name}'s whole body (its head is blurred on purpose: take ONLY the body from it, never the face or the hair): reproduce exactly the same body, with the same build, weight, height impression and proportions of shoulders, chest, waist, hips, arms and legs; ${wardrobe ? 'Follow the wardrobe priority above; do not copy pose, framing, background or light.' : 'Do not copy its clothing, pose, framing, background or light.'}${clothedBody.full2 ? ` Image ${angRef ? 4 : 3} is the same person's whole body standing, front view (head blurred on purpose): the same body, for its exact proportions.` : ''}${ratioTxt ? ' ' + ratioTxt : ''}${angRef ? ` Image 3 is ${angTxt}` : ''}`
     : angRef
@@ -2568,7 +2575,9 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const required = asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ${dress ? 'Show the requested dress as a single one-piece garment, with a continuous bodice and skirt. ' : ''}` : '';
   let prompt = `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude}${faceInstruction}${bodyLock} The person, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in the reference'}. ${NO_BEAUTY} ${STIL_TAG[st]}`;
   if(fr.k==='close' && exposure==='clothed' && !angRef && !sref) prompt=closeScenePrompt(c,shot,fr,asked,fix,st,opt);
-  const permanent = (opt.chatIdentity ? chatIdentityText(c) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '');
+  const permanent = (opt.chatIdentity ? chatIdentityText(c) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '')
+    + (opt.adultPhotoIdentity ? ' Image 1 governs the placement of skin marks, the glasses and the hairline, even in dim light.' : '')
+    + (adultFaceAnchor ? ' Image 3 corroborates facial geometry only. Image 2 governs body proportions.' : '');
   prompt += permanent;
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = !standard && c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
@@ -2577,7 +2586,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     const p3 = opt.adultPhotoIdentity ? prompt : opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st,opt) : `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. ${wardrobe ? 'Follow the wardrobe priority above; do not copy reference pose or background.' : 'Do not copy the reference clothes, pose or background.'}` : ''} ${c.name}, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in image 1'}. Place, pose, framing and light follow the scene text. Outfit follows the wardrobe priority. ${STIL_TAG[st]}`;
     const s3 = !standard && !opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
     const angles = standard ? (angRef ? [{img:angRef,txt:angTxt}] : []) : !opt.faceOnly && st === 'photo' && exposure === 'clothed' ? await angleRefsFor(c, shot, true, fr.k === 'close' ? 1 : 2).catch(()=>[]) : [];
-    const refs3 = [face2, body].filter(Boolean);
+    const refs3 = [face2, body, adultFaceAnchor].filter(Boolean);
     let p3Final = opt.adultPhotoIdentity ? p3 : p3 + permanent;
     for(const a of angles){ refs3.push(a.img); p3Final += ` Image ${refs3.length} is ${a.txt} Use this angle only for facial geometry, not the scene or outfit.`; }
     if(s3){refs3.push(s3);p3Final += srefText(refs3.length);}
@@ -2587,12 +2596,12 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
       const lf = await localFace(b3, c);
       if(lf.d != null && lf.d > FACE_OK){ try{ const r = await retouchBest(c, b3, signal, 'ancorat', shot, 'retus'); if(r && r.used){ b3 = r.blob; ret = true; addUsage(c.id, imgPrice(), 'img', null, 'retus'); } }catch(e){ if(e.name === 'AbortError') throw e; } }
     }
-    return {prompt:p3Final, blob:b3, engine:'flux3', refs:(body ? 'față + corp' : 'față') + (angles.length ? ' + '+angles.map(a=>a.lbl).join(' + ') : '') + (s3 ? ' + decorul pozei dinainte' : ''), retouched:ret, sref:!!s3};
+    return {prompt:p3Final, blob:b3, engine:'flux3', refs:(body ? 'față + corp' : 'față') + (adultFaceAnchor ? ' + unghi facial verificat' : '') + (angles.length ? ' + '+angles.map(a=>a.lbl).join(' + ') : '') + (s3 ? ' + decorul pozei dinainte' : ''), retouched:ret, sref:!!s3};
   }
   const singleInstruction = 'The single reference is the exact face and hair. Use the stated permanent body traits for proportions, with the requested pose and clothing.';
   const singlePrompt = prompt.replace(faceInstruction, singleInstruction).replace(/Image 2 defines[^.]*\./g, '');
   const genOpt = bodyRef && opt.adultPhotoIdentity
-    ? {model, force:{two:true}, why:opt.why || 'chat', size:opt.size}
+    ? {model, force:{two:true}, px2:768, extra:adultFaceAnchor ? [adultFaceAnchor] : [], why:opt.why || 'chat', size:opt.size}
     : bodyRef
     ? {model, one:face, p1:singlePrompt, why:opt.why || 'chat', size:opt.size} // încearcă față + corp; la eroare revine automat la față, nu pierde identitatea
     : {model, force:{two:false, px:1024}, p1:singlePrompt, why:opt.why || 'chat', size:opt.size};   // 9.83: size = schița, când e cazul
@@ -2602,7 +2611,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   if(sref){ if(clothedBody) genOpt2.extra = [...(genOpt2.extra || []), sref]; else if(angRef) genOpt2.extra = [...(ang2 ? [ang2.img] : []), sref]; else genOpt2.force = {two:true}; }
   const ref2 = clothedBody ? clothedBody.blob : angRef || bodyRef || sref;
   let blob = await genImage(promptS, face, signal, ref2, genOpt2);
-  const refsTxt = ['față', bodyRef && 'corp', clothedBody && 'corp: ' + BSHEET_RO[clothedBody.pose], angRef && angLbl, ang2 && ang2.lbl, sref && 'decorul pozei dinainte'].filter(Boolean).join(' + ');
+  const refsTxt = ['față', bodyRef && 'corp', adultFaceAnchor && 'unghi facial verificat', clothedBody && 'corp: ' + BSHEET_RO[clothedBody.pose], angRef && angLbl, ang2 && ang2.lbl, sref && 'decorul pozei dinainte'].filter(Boolean).join(' + ');
   if(Array.isArray(blob)) return {prompt:promptS, blob:blob[0], blobs:blob, engine:'creator', refs:refsTxt, sref:!!sref};   // 9.86: schițele, toate deodată
   // fața: dacă s-a îndepărtat de personaj, retușul obișnuit (doar fața; cadrul și hainele rămân); cu „identitate maximă” îl face idBoost
   if(st === 'photo' && !opt.bounded && !idBoostOn(c, opt)){
@@ -3765,7 +3774,9 @@ async function bodyRefFor(c, shot, opt = {}){
   if(looksYoung(c)) return null;
   if(opt.chatIdentity){
     const ref = await chatBodyReference(c,opt);
-    return ref ? {blob:await headHide(await wholeRef(ref.b),'chat-body:'+ref.k),pose:ref.pose || 'full',full2:null} : null;
+    if(!ref) return null;
+    const size = opt.adultPhotoIdentity ? 768 : 512;
+    return {blob:await headHide(await wholeRef(ref.b,size),'chat-body:'+ref.k+(opt.adultPhotoIdentity ? ':768' : '')),pose:ref.pose || 'full',full2:null};
   }
   if(!primary && rwFor('ancorat')){const r=await viBodyFallback(c);if(r)return {blob:await headHide(await wholeRef(r.b),'vi-body:'+r.k),pose:'full',full2:null};}
   if(!primary) return null;
