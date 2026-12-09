@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.9.1';
+const APP_VER = '16.0.9.2';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -14898,7 +14898,7 @@ function startCall(opts = {}){
     }catch(e){ sv.hidden = true; toast('Camera nu e disponibilă; apelul continuă fără ea.', 3000); }
   };
   const camOff = () => { if(c.cam){ c.cam.getTracks().forEach(t => t.stop()); c.cam = null; } sv.hidden = true; };
-  const setVideo = on => { c.video = on; v.classList.toggle('vid', on); callLayout(v, on); const b = $('#clVid'); if(b) b.classList.toggle('off', on); if(on){ camOn(); if(c.t0) rigStart(c); } else { camOff(); showHide(c, true); } poke(); };
+  const setVideo = on => { c.video = on; v.classList.toggle('vid', on); callLayout(v, on); const b = $('#clVid'); if(b) b.classList.toggle('off', on); if(on){ camOn(); if(c.t0){ rigStart(c); ambStart(c); } } else { ambStop(c); camOff(); showHide(c, true); } poke(); };
   const vb = $('#clVid'); if(vb) vb.onclick = () => { if(call === c) setVideo(!c.video); };
   $('#clFlip').onclick = () => { c.facing = c.facing === 'user' ? 'environment' : 'user'; camOn(); };
   $('#clSee').onclick = () => { c.see = !c.see; S.callSee = c.see ? 'on' : 'off'; saveSettings(); $('#clSee').classList.toggle('off', c.see); { const pe = $('#clPer'); if(pe) pe.textContent = c.see ? '👀 te vede' : '🙈 nu te vede'; } toast(c.see ? `👁️ ${c.c.name} te vede` : `🙈 ${c.c.name} nu te mai vede (doar te aude)`); };
@@ -16513,7 +16513,7 @@ function ambEvent(c, kind){
   setTimeout(() => { try{ g.disconnect(); }catch(e){} }, 6000);
 }
 function ambStart(c){
-  if(S.callAmb === 'off' || !c.ac || c.amb) return;
+  if(!c.video || S.callAmb === 'off' || !c.ac || c.amb) return;
   try{
     const ac = c.ac; if(ac.state === 'suspended' && ac.resume) ac.resume().catch(() => {});
     const env = ambEnv(c), hit = wxMem[c.c.id], w = hit && hit.w, h = charNow(c.c).getHours(), night = h >= 22 || h < 6;
@@ -16540,7 +16540,7 @@ function ambStop(c){
 }
 // o respirație scurtă (înainte de o replică lungă, după „…”)
 function callBreath(c, amp = 1){
-  const ac = c.ac, A = c.amb; if(!ac || ac.state === 'closed' || S.callAmb === 'off') return;
+  const ac = c.ac, A = c.amb; if(!c.video || !ac || ac.state === 'closed' || S.callAmb === 'off') return;
   try{
     let nb = A && A.nb; if(!nb){ nb = c._bnb || (c._bnb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate)); const d = nb.getChannelData(0); if(!d[1]) for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
