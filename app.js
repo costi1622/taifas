@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.7.13';
+const APP_VER = '16.0.10.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -71,7 +71,7 @@ const DB = {
 
 /* ───────── stare ───────── */
 const DEF = {
-  prov:'anthropic', key:'', model:'claude-sonnet-5-5',
+  prov:'anthropic', key:'', elKey:'', model:'claude-sonnet-5-5',
   userName:'', userAbout:'', len:'mediu', font:16,
   imgProv:'none',
   wkBase:'', wkTok:'', wkModel:'eco', wkSize:'768x1024',
@@ -1009,7 +1009,7 @@ async function streamOnce(sys, msgs, {max = 700, signal, onText, cid, aux, meta,
     groupSession.stats.context={system:giBytes(payload.system),history:giBytes(payload.messages),blocks:payload.system.map(b=>giBytes(b.text)),model,max,cache:!!conv};
   }
   if(groupSession) giThinking(payload);
-  if(tag==='pozeai') payload.thinking=visualThinking(model);
+  if(tag==='pozeai' && !/^claude-haiku(?:-|$)/i.test(String(model))) payload.thinking=visualThinking(model);
   const reservation=groupSession?geReserve(groupSession,payload.system,payload.messages,max,model,!!conv):0;
   if(groupSession) groupSession.stats.attempted=(groupSession.stats.attempted||0)+1;
   let res; try{ res = await fetch(apiUrl('anthropic', '/v1/messages'), {method:'POST', signal, headers:apiHeaders('anthropic', {
@@ -1403,10 +1403,10 @@ async function fullBodyRef(blob, b){
   } finally { URL.revokeObjectURL(u); }
 }
 // 8.23: poza de profil întreagă, încadrată într-un pătrat (fundal estompat), ca generatorul să vadă tot corpul
-async function wholeRef(blob, K = 512){
+async function wholeRef(blob){
   const u = URL.createObjectURL(blob);
   try{
-    const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight, s = K / Math.max(W, H);
+    const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight, K = 512, s = K / Math.max(W, H);
     const cv = document.createElement('canvas'); cv.width = cv.height = K; const g = cv.getContext('2d');
     g.filter = 'blur(18px) brightness(.9)'; const s2 = K / Math.min(W, H); g.drawImage(im, (K - W * s2) / 2, (K - H * s2) / 2, W * s2, H * s2); g.filter = 'none';
     g.drawImage(im, (K - W * s) / 2, (K - H * s) / 2, W * s, H * s);
@@ -1826,7 +1826,7 @@ function exposureMode(text){
   if(/\b(?:explicit nud(?:e|ity)|nuditate explicita|genital(?:ia|s)?|vulva|vagina|penis|parti(?:le)? intime)\b/.test(t)) return 'explicit';
   if(/\b(?:topless|bare breasts?|bare chest|without (?:a |your )?top|shirtless|fara sutien|sanii? (?:goi|la vedere)|tatele goale|(?:bust(?:ul)?|piept(?:ul)?) (?:gol|la vedere)|arata-?mi (?:sanii|bustul))\b/.test(t)
       && !/\b(?:fully nude|completely naked|fully naked|complet go(?:l|ala)|nuditate (?:completa|integrala)|fara haine)\b/.test(t)) return 'topless';
-  if(/\b(?:nude(?!\s+(?:lipstick|makeup|dress|color|shade|heels|blouse|shirt|sweater|skirt|trousers|pants|jacket|shoes)\b)|naked|unclothed|without (?:any |your )?clothes|no clothes|fully undressed|nudity|nuditate|nuda?|complet go(?:l|ala)|dezbracat[ae]?|scoate-?ti hainele|dezbraca-?te|fara nimic pe tine|fara haine|fara imbracaminte)\b/.test(t)
+  if(/\b(?:nude(?!\s+(?:lipstick|makeup|dress|color|shade|heels))|naked|unclothed|without (?:any |your )?clothes|no clothes|fully undressed|nudity|nuditate|nuda?|complet go(?:l|ala)|dezbracat[ae]?|scoate-?ti hainele|dezbraca-?te|fara nimic pe tine|fara haine|fara imbracaminte)\b/.test(t)
       || /\b(?:te vad|arata-?te|esti|cu tine|poza|selfie)(?: complet)? go(?:l|ala)\b/.test(t)
       || /^(?:goala|gol)[.!?]*$/.test(t.trim())) return 'full';
   return 'clothed';
@@ -2508,19 +2508,38 @@ function closeScenePrompt(c, shot, fr, asked, fix, st, opt = {}){
 function standardChatPhoto(c,shot,opt){
   return opt.chatIdentity && (c.stil || 'photo') === 'photo' && (opt.requestedExposure || exposureMode(shot)) === 'clothed';
 }
+// Restrict this prompt treatment to ordinary, solo photographic chat images.
+function clothedPhotoIdentity(c, shot, opt, fix = '') {
+  if(!c.photo || !standardChatPhoto(c,shot,opt) || opt.together || opt.partner) return false;
+  return [shot, opt.mediaRequest, ...(opt.asked || []), fix].every(part => {
+    const text = String(part || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+    return exposureMode(text) === 'clothed' &&
+      !/\b(?:sex(?:ual\w*|y|i)?|erotic\w*|erotism|porn\w*|nsfw|fetis\w*|orgasm\w*|masturb\w*|seduct\w*|seducator\w*|sensual\w*|senzual\w*|provocativ\w*|provocator\w*|lingerie|lenjerie|underwear|bikini|swimsuit|bra|panties|thong|chiloti|sutien|costum de baie|tanga|see[- ]through|transparent\w*|strips? off|striptease|undress\w*|dezbrac\w*|dai jos hainele|bare[- ]breasted|goala)\b/.test(text);
+  });
+}
+const CLOTHED_FACE_IDENTITY = 'Keep the portrait’s observable facial geometry, apparent age, skin tone and natural texture, visible distinguishing marks, hairline, hair color and texture. Adapt expression and temporary styling to the scene.';
+const CLOTHED_BODY_IDENTITY = 'Preserve the visible build and relative proportions of the shoulders, torso, waist, hips and limbs where comparable. Account for fabric, posture and perspective. Keep covered or cropped features unassessed and avoid inferring concealed anatomy.';
+const CLOTHED_SCENE_IDENTITY = 'Use the current scene for pose, expression, framing, setting and lighting. Follow the wardrobe priority for garments and accessories. Keep the character fully clothed in an ordinary non-explicit photograph.';
+function clothedIdentityText(c){
+  const {permanent,must} = chatIdentitySpec(c);
+  const traits = [...new Set([permanent,...must.map(trait=>trait.en)].filter(Boolean))];
+  return ' ' + CLOTHED_FACE_IDENTITY + ' ' + CLOTHED_SCENE_IDENTITY +
+    (traits.length ? ' Apply these written traits only when they describe stable observable identity and agree with the reference: ' + JSON.stringify(traits) + '.' : '');
+}
 async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const st = c.stil || 'photo', model = S.wkChat || (S.wkModel === 'eco' ? 'ancorat' : S.wkModel);
   const asked = photoRequestDetails(opt.asked || []);
-  const standard = opt.adultPhotoIdentity || standardChatPhoto(c,shot,opt);
+  const standard = standardChatPhoto(c,shot,opt);
+  const clothedIdentity = clothedPhotoIdentity(c,shot,opt,fix);
   if(standard && opt.composition === 'solo-full' && fr.k !== 'full') fr = framingOf('exactly one person in the photo, visible from head to feet without cropping');
   else if(standard && opt.faceOnly && fr.k !== 'close') fr = framingOf('face only portrait');
   const face = await canonicalSceneHead(c, full, id, fr, opt.faceRefVariant, standard);
   const exposure = opt.requestedExposure || exposureMode(shot);
   const nude = exposure === 'explicit' ? ' The fictional character is clearly an adult (18+), fully nude with visible external genital anatomy as requested; anatomically plausible and non-graphic, not a sexual act. Generate only if the selected image provider permits it.' : exposure === 'full' ? ' The character is clearly an adult (18+); natural, non-explicit artistic nudity, not a sexual act.' : exposure === 'topless' ? ' The character is clearly an adult (18+) and is topless as requested; bare breasts visible, no shirt or bra, lower-body clothing stays as described. Do not turn this into full nudity.' : '';
+  // 9.53: pentru cereri explicite de bust gol/nuditate, adaugă un reper separat de corp.
+  // Pozele îmbrăcate rămân pe fluxul existent cu o singură referință, ca să nu afectăm scena sau hainele.
   let bodyRef = null;
-  if(opt.adultPhotoIdentity){
-    bodyRef = (await bodyRefFor(c, shot, opt))?.blob || null;
-  }else if(exposure !== 'clothed'){
+  if(exposure !== 'clothed'){
     try{
       if(opt.sceneWardrobe && chatBodyKey(c) === c.photo) bodyRef = (await bodyRefFor(c, shot, opt))?.blob || null;
       if(!bodyRef && c.photoFull){ const fb = await DB.get(c.photoFull).catch(() => null); if(fb) bodyRef = await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull); }
@@ -2530,7 +2549,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   const bustChange = !opt.sceneWardrobe && /(?:bust|breasts?|chest|s[âa]nii?|ț[âa]țele)[^.!?]{0,45}(?:mai mare|larger|bigger|increase|mai mic|smaller|reduce|mai proeminent|more prominent)|(?:mai mare|larger|bigger|increase|mai mic|smaller|reduce|mai proeminent|more prominent)[^.!?]{0,45}(?:bust|breasts?|chest|s[âa]nii?|ț[âa]țele)/i.test(String(shot || ''));
   const bodyLock = bustChange
     ? ' USER-REQUESTED BODY CHANGE OVERRIDE — the current request explicitly changes the bust size. Apply that change clearly and visibly to the bust only, following the requested direction; the current body reference is the starting point, not a constraint against this requested change. Keep the same face, age, hair, skin, body build, waist, hips, pose and scene unless separately requested. Do not silently ignore the requested bust change. Preserve believable anatomy and natural gravity. Image 2 defines identity and baseline anatomy, but the explicitly requested bust-size change takes priority for this feature only; do not copy its clothing, pose, framing or background.'
-    : bodyRef
+    : exposure !== 'clothed'
       ? ' BODY-PROPORTION PRIORITY — MATCH THE PROFILE SCALE, NOT AVERAGE ANATOMY: the body reference is the source of truth for this character’s bust size. Match its apparent volume, forward projection, width, fullness and lower contour relative to the ribcage, shoulders and waist. Preserve the same distinctly large or very large scale when shown in the reference; do not downsize, flatten, lift, narrow, minimize or normalize it. Make that established volume clearly readable in the requested image through accurate anatomy, unobstructed visibility and scene-appropriate framing—not by inventing a larger body than the reference. NATURAL HUMAN ANATOMY: believable tissue weight and gravity, naturally varied contours, gradual transition into the chest wall, subtle left-right asymmetry, and shape that responds to posture and camera perspective. Avoid rigid spherical forms, hard edges, mirrored symmetry or an unnaturally fixed high position. Realism must not be used as a reason to reduce the reference size. Image 2 defines body anatomy and proportions only, never clothing, pose, camera framing or background.'
       : '';
   // 9.85 (1): și la pozele cu haine, corpul vine dintr-o poză (întreagă sau din fișa de corp, după poziție), nu doar din text
@@ -2548,19 +2567,17 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){} }
   let ratioTxt = ''; if(clothedBody && !opt.chatIdentity){ try{ ratioTxt = bodyRatioText(await refBodySig(c)); }catch(e){} }   // 9.89 (a)
   const wardrobe = chatReferenceWardrobe(c, shot, opt);
-  let adultFaceAnchor = null;
-  if(opt.adultPhotoIdentity && bodyRef && S.idAnchor !== 'off'){
-    const anchor = idAnchorOf(c);
-    if(anchor?.box && ![c.photo,c.photoFull,opt.chatBodyRef?.k].includes(anchor.k)){
-      adultFaceAnchor = await refCropUp(anchor.k,anchor.box).catch(() => null);
-    }
-  }
-  const faceInstruction = clothedBody
+  const faceInstruction = clothedIdentity
+    ? 'Image 1 defines the face.' +
+      (clothedBody ? ' Image 2 defines observable build and proportions. ' + CLOTHED_BODY_IDENTITY : '') +
+      (angRef ? ' Image ' + (clothedBody ? 3 : 2) + ' supplies another view of facial geometry.' : '') +
+      (clothedBody?.full2 ? ' Image ' + (angRef ? 4 : 3) + ' shows the same person standing and supplies a second view of visible proportions.' : '')
+    : clothedBody
     ? `Image 1 is a close-up of ${c.name}'s face: keep exactly this face and identity (${HEAD_KEEP}). Image 2 shows ${c.name}'s whole body (its head is blurred on purpose: take ONLY the body from it, never the face or the hair): reproduce exactly the same body, with the same build, weight, height impression and proportions of shoulders, chest, waist, hips, arms and legs; ${wardrobe ? 'Follow the wardrobe priority above; do not copy pose, framing, background or light.' : 'Do not copy its clothing, pose, framing, background or light.'}${clothedBody.full2 ? ` Image ${angRef ? 4 : 3} is the same person's whole body standing, front view (head blurred on purpose): the same body, for its exact proportions.` : ''}${ratioTxt ? ' ' + ratioTxt : ''}${angRef ? ` Image 3 is ${angTxt}` : ''}`
     : angRef
     ? `Image 1 is a close-up of this person's face only: keep exactly this face and identity (${HEAD_KEEP}). Image 2 is ${angTxt}${ang2 ? ' Image 3 is ' + ang2.txt : ''} Everything else comes from this text, not from the references.`
     : bodyRef
-    ? `Image 1 is the exact head reference for ${c.name}; preserve the same facial identity (${HEAD_KEEP}). Image 2 is the body/proportion reference for ${c.name}; preserve the same build and silhouette, especially bust size and shape, ${wardrobe ? 'and follow the wardrobe priority above; do not copy its pose, framing or background.' : 'but do not copy its clothing, pose, framing or background.'}`
+    ? `Image 1 is the exact head reference for ${c.name}; preserve the same facial identity and the hair and glasses exactly as shown. Image 2 is the body/proportion reference for ${c.name}; preserve the same build and silhouette, especially bust size and shape, ${wardrobe ? 'and follow the wardrobe priority above; do not copy its pose, framing or background.' : 'but do not copy its clothing, pose, framing or background.'}`
     : 'The reference image is a close-up of this person’s head: keep exactly this face and identity (' + HEAD_KEEP + '); everything else comes from this text, not from the reference.';
   // 10.1 (S5): camera din poza dinainte (cu persoana acoperită) intră într-un loc de reper rămas liber; corpul și fața au prioritate
   let sref = null, srefN = 0;
@@ -2569,25 +2586,23 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     else { sref = opt.sref; srefN = angRef ? (ang2 ? 4 : 3) : 2; }
   }
   const fiS = !sref ? faceInstruction : (srefN === 2 ? 'Image 1 is a close-up of this person’s head: keep exactly this face and identity (' + HEAD_KEEP + ').' : faceInstruction) + srefText(srefN);
-  const continuity = opt.sceneWardrobe ? CHAT_PHOTO_CONTINUITY + ' ' + wardrobe + (opt.usePortraitBody ? ' The selected portrait body reference takes precedence over any conflicting written body traits. ' : ' ') : '';
-  const bustLock = !bustChange && fr.k !== 'close' && (clothedBody || bodyRef || c.photoFull) ? BUST_FIDELITY + ' ' : '';
+  const continuity = opt.sceneWardrobe ? (clothedIdentity ? '' : CHAT_PHOTO_CONTINUITY + ' ') + wardrobe + (opt.usePortraitBody ? ' The selected portrait body reference takes precedence over any conflicting written body traits. ' : ' ') : '';
+  const bustLock = !clothedIdentity && !bustChange && fr.k !== 'close' && (clothedBody || bodyRef || c.photoFull) ? BUST_FIDELITY + ' ' : '';
   const dress = standard && asked.some(x=>/\b(?:dress|gown)\b(?!\s+(?:shirt|shoes|pants|trousers|code)\b)/i.test(x) && !/\b(?:no|without|avoid|instead of)\b/i.test(x));
   const required = asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ${dress ? 'Show the requested dress as a single one-piece garment, with a continuous bodice and skirt. ' : ''}` : '';
   let prompt = `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude}${faceInstruction}${bodyLock} The person, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in the reference'}. ${NO_BEAUTY} ${STIL_TAG[st]}`;
   if(fr.k==='close' && exposure==='clothed' && !angRef && !sref) prompt=closeScenePrompt(c,shot,fr,asked,fix,st,opt);
-  const permanent = (opt.chatIdentity ? chatIdentityText(c) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '')
-    + (opt.adultPhotoIdentity ? ' Image 1 governs the placement of skin marks, the glasses and the hairline, even in dim light.' : '')
-    + (adultFaceAnchor ? ' Image 3 corroborates facial geometry only. Image 2 governs body proportions.' : '');
+  const permanent = (clothedIdentity ? clothedIdentityText(c) : opt.chatIdentity ? chatIdentityText(c) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '');
   prompt += permanent;
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = !standard && c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
     const body = fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
     const face2 = face;   // 10.3
-    const p3 = opt.adultPhotoIdentity ? prompt : opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st,opt) : `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. ${wardrobe ? 'Follow the wardrobe priority above; do not copy reference pose or background.' : 'Do not copy the reference clothes, pose or background.'}` : ''} ${c.name}, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in image 1'}. Place, pose, framing and light follow the scene text. Outfit follows the wardrobe priority. ${STIL_TAG[st]}`;
+    const p3 = opt.faceOnly ? closeScenePrompt(c,shot,fr,asked,fix,st,opt) : `${ageIdentityLead(c,opt,shot)}${stilLead(st)}${continuity}${bustLock}${required}${stilFrame(st, fr.p)}. ${glassLead(c, id)}${shot}.${fix ? ` Corrections from the previous attempt: ${fix}.` : ''}${nude} ${clothedIdentity ? 'Image 1 defines the face.' + (body ? ' Image 2 defines observable build and proportions. ' + CLOTHED_BODY_IDENTITY : '') : `Image 1 is ${c.name}'s head: keep her face exact, the same face shape, eyes, nose, lips, skin tone and texture, and any marks, and the hair exactly as shown (the same color, length, texture, volume and parting); preserve eyewear only if present in the reference.${body ? ` Image 2 is ${c.name}'s body reference: match the profile reference's actual bust scale precisely: preserve its apparent volume, forward projection, width and fullness relative to shoulders, ribcage and waist. If it is very large/prominent in the reference, keep it equally large/prominent and clearly visible in the requested framing; never normalize, flatten, narrow or reduce it. Do not exaggerate beyond the reference. ${wardrobe ? 'Follow the wardrobe priority above; do not copy reference pose or background.' : 'Do not copy the reference clothes, pose or background.'}` : ''}`} ${c.name}, permanent look unless the request above changes something: ${opt.chatIdentity ? 'as shown in the references' : lookText(c, id, shot) || 'as in image 1'}. Place, pose, framing and light follow the scene text. Outfit follows the wardrobe priority. ${STIL_TAG[st]}`;
     const s3 = !standard && !opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
     const angles = standard ? (angRef ? [{img:angRef,txt:angTxt}] : []) : !opt.faceOnly && st === 'photo' && exposure === 'clothed' ? await angleRefsFor(c, shot, true, fr.k === 'close' ? 1 : 2).catch(()=>[]) : [];
-    const refs3 = [face2, body, adultFaceAnchor].filter(Boolean);
-    let p3Final = opt.adultPhotoIdentity ? p3 : p3 + permanent;
+    const refs3 = [face2, body].filter(Boolean);
+    let p3Final = p3 + permanent;
     for(const a of angles){ refs3.push(a.img); p3Final += ` Image ${refs3.length} is ${a.txt} Use this angle only for facial geometry, not the scene or outfit.`; }
     if(s3){refs3.push(s3);p3Final += srefText(refs3.length);}
     let b3 = await f3Image(p3Final, refs3, S.wkSize, signal), ret = false;
@@ -2596,13 +2611,11 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
       const lf = await localFace(b3, c);
       if(lf.d != null && lf.d > FACE_OK){ try{ const r = await retouchBest(c, b3, signal, 'ancorat', shot, 'retus'); if(r && r.used){ b3 = r.blob; ret = true; addUsage(c.id, imgPrice(), 'img', null, 'retus'); } }catch(e){ if(e.name === 'AbortError') throw e; } }
     }
-    return {prompt:p3Final, blob:b3, engine:'flux3', refs:(body ? 'față + corp' : 'față') + (adultFaceAnchor ? ' + unghi facial verificat' : '') + (angles.length ? ' + '+angles.map(a=>a.lbl).join(' + ') : '') + (s3 ? ' + decorul pozei dinainte' : ''), retouched:ret, sref:!!s3};
+    return {prompt:p3Final, blob:b3, engine:'flux3', refs:(body ? 'față + corp' : 'față') + (angles.length ? ' + '+angles.map(a=>a.lbl).join(' + ') : '') + (s3 ? ' + decorul pozei dinainte' : ''), retouched:ret, sref:!!s3};
   }
-  const singleInstruction = 'The single reference is the exact face and hair. Use the stated permanent body traits for proportions, with the requested pose and clothing.';
+  const singleInstruction = clothedIdentity ? 'The single reference defines the face and visible identity details. Preserve only any established proportions that can be observed.' : 'The single reference is the exact face and hair. Use the stated permanent body traits for proportions, with the requested pose and clothing.';
   const singlePrompt = prompt.replace(faceInstruction, singleInstruction).replace(/Image 2 defines[^.]*\./g, '');
-  const genOpt = bodyRef && opt.adultPhotoIdentity
-    ? {model, force:{two:true}, px2:768, extra:adultFaceAnchor ? [adultFaceAnchor] : [], why:opt.why || 'chat', size:opt.size}
-    : bodyRef
+  const genOpt = bodyRef
     ? {model, one:face, p1:singlePrompt, why:opt.why || 'chat', size:opt.size} // încearcă față + corp; la eroare revine automat la față, nu pierde identitatea
     : {model, force:{two:false, px:1024}, p1:singlePrompt, why:opt.why || 'chat', size:opt.size};   // 9.83: size = schița, când e cazul
   const genOpt2 = {px1:1024,...(clothedBody ? {model, one:face, p1:singlePrompt, why:opt.why || 'chat', size:opt.size, extra:[angRef, clothedBody.full2].filter(Boolean), px2:768}
@@ -2611,7 +2624,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   if(sref){ if(clothedBody) genOpt2.extra = [...(genOpt2.extra || []), sref]; else if(angRef) genOpt2.extra = [...(ang2 ? [ang2.img] : []), sref]; else genOpt2.force = {two:true}; }
   const ref2 = clothedBody ? clothedBody.blob : angRef || bodyRef || sref;
   let blob = await genImage(promptS, face, signal, ref2, genOpt2);
-  const refsTxt = ['față', bodyRef && 'corp', adultFaceAnchor && 'unghi facial verificat', clothedBody && 'corp: ' + BSHEET_RO[clothedBody.pose], angRef && angLbl, ang2 && ang2.lbl, sref && 'decorul pozei dinainte'].filter(Boolean).join(' + ');
+  const refsTxt = ['față', bodyRef && 'corp', clothedBody && 'corp: ' + BSHEET_RO[clothedBody.pose], angRef && angLbl, ang2 && ang2.lbl, sref && 'decorul pozei dinainte'].filter(Boolean).join(' + ');
   if(Array.isArray(blob)) return {prompt:promptS, blob:blob[0], blobs:blob, engine:'creator', refs:refsTxt, sref:!!sref};   // 9.86: schițele, toate deodată
   // fața: dacă s-a îndepărtat de personaj, retușul obișnuit (doar fața; cadrul și hainele rămân); cu „identitate maximă” îl face idBoost
   if(st === 'photo' && !opt.bounded && !idBoostOn(c, opt)){
@@ -2714,7 +2727,8 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     const rules = chatMediaRules(mediaScene,[...(opt.asked || []),opt.mediaRequest || '']);
     shot += '. ' + rules.text + ' ' + chatReferenceWardrobe(c,mediaScene,opt);
   }
-  if(c.strictIdentity && c.photoFull && framingOf(shot).k !== 'close'){
+  const clothedIdentity = clothedPhotoIdentity(c,mediaScene,opt,fix);
+  if(!clothedIdentity && c.strictIdentity && c.photoFull && framingOf(shot).k !== 'close'){
     fix = [fix, 'Keep the same visible body proportions from the character references, including chest volume relative to shoulders and ribcage, waist, hips, build and limb proportions. Preserve the requested framing while adapting the pose and perspective.'].filter(Boolean).join('. ');
   }
   const stil = STIL_TAG[c.stil || 'photo'], fr = framingOf(shot);
@@ -2735,9 +2749,9 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     if(S.imgProv === 'worker') return {prompt:pTwo, blob: await genImage(pTwo, await cropFace(full, cb), signal, await cropFace(me, ub), {model, p1:pPair, one:ref})};
     return {prompt:pPair, blob: await genImage(pPair, ref, signal, null, {model})};
   }
-  const phys = opt.chatIdentity ? chatIdentityText(c) : physFull(c, id) ? ` Her/his permanent physical traits (exactly as in the reference): ${physFull(c, id)}.` : '';
+  const phys = clothedIdentity ? clothedIdentityText(c) : opt.chatIdentity ? chatIdentityText(c) : physFull(c, id) ? ` Her/his permanent physical traits (exactly as in the reference): ${physFull(c, id)}.` : '';
   const fixLine = fix ? ` Important corrections from the previous attempt: ${fix}.` : '';
-  if(full && S.imgProv === 'worker' && (opt.adultPhotoIdentity || standardChatPhoto(c,shot,opt) || S.photoEngine !== 'id')) return await creatorScene(c, shot, signal, fix, opt, full, id, fr);
+  if(full && S.imgProv === 'worker' && (standardChatPhoto(c,shot,opt) || S.photoEngine !== 'id')) return await creatorScene(c, shot, signal, fix, opt, full, id, fr);
   const exposure = opt.requestedExposure || exposureMode(shot);
   const nudeNote = exposure === 'explicit' ? ' The fictional character is clearly an adult (18+), fully nude with visible external genital anatomy as requested; anatomically plausible, non-graphic, not a sexual act; do not add clothing or underwear. Only if the selected provider permits it.' : exposure === 'full' ? ' The character is clearly an adult (18+) and this is natural, non-explicit artistic nudity, not a sexual act; do not add clothing or underwear.' : exposure === 'topless' ? ' The character is clearly an adult (18+) and is topless as requested; bare breasts visible, no shirt or bra. Keep lower-body clothing as described; do not turn this into full nudity.' : '';
   if(full && S.imgProv === 'worker'){
@@ -2751,7 +2765,7 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     const prompt = [ageIdentityLead(c,opt,shot), c.look || '', fr.p, shot + fixLine + nudeNote, stil].filter(Boolean).join('. ');
     return {prompt, blob: await genImage(prompt, null, signal)};
   }
-  const prompt = [opt.sceneWardrobe && CHAT_PHOTO_CONTINUITY, full && photoHairInstruction(shot).trim(), fr.p, shot + fixLine + nudeNote, full ? 'Same person as in the reference image; take only the face, hair and body type from it, everything else (place, pose, clothing, light) from this description.' + phys : c.look || '', stil].filter(Boolean).join('. ');
+  const prompt = [opt.sceneWardrobe && !clothedIdentity && CHAT_PHOTO_CONTINUITY, full && photoHairInstruction(shot).trim(), fr.p, shot + fixLine + nudeNote, full ? 'Same person as in the reference image; take only the face, hair and body type from it, everything else (place, pose, clothing, light) from this description.' + phys : c.look || '', stil].filter(Boolean).join('. ');
   return {prompt, blob: await genImage(prompt, full, signal)};
 }
 /* ═════════ 🧩 9.83 fidelitate: fișa de identitate, schițe, proporții, reparare țintită, respingere cu motiv ═════════
@@ -3116,14 +3130,13 @@ function viLock(c,on){ const p=viProfile(c); if(on && !c.photo) return false; p.
 function viAdd(c,key,role){ const p=viProfile(c); if(!key || !Object.hasOwn(VI_ROLES,role) || p.refs.length>=12 || p.refs.some(r=>r.key===key)) return false; p.refs.push({key,role,approved:false}); return true; }
 function viNote(c){ return c.visualIdentity?.permanent ? ' Permanent identity traits: '+c.visualIdentity.permanent+'.' : ''; }
 const CHAT_IDENTITY_SOURCES = 'The primary portrait defines the face, apparent age, skin and hair. The body reference defines visible build and proportions. Apply written permanent traits where supported by those references. The current request controls setting, pose and expression, including any outfit it explicitly requests.';
-const CHAT_SKIN_CONTINUITY = 'Preserve visible acne, blemishes, freckles, moles, scars and natural facial skin texture where present in the portrait, including their distribution. Keep these features across wardrobe and lighting changes. Avoid skin smoothing or adding marks absent from the reference.';
 function chatIdentitySpec(c){
   return {permanent:String(c.visualIdentity?.permanent || '').trim(),must:mustOf(c).filter(trait=>trait.src !== 'auto')};
 }
 function chatIdentityText(c){
   const {permanent,must} = chatIdentitySpec(c);
   const traits = [...new Set([permanent,...must.map(trait=>trait.en)].filter(Boolean))];
-  return ' ' + CHAT_IDENTITY_SOURCES + ' ' + CHAT_SKIN_CONTINUITY + (traits.length ? ' Permanent identity traits: ' + traits.join('; ') + '.' : '');
+  return ' ' + CHAT_IDENTITY_SOURCES + (traits.length ? ' Permanent identity traits: ' + traits.join('; ') + '.' : '');
 }
 async function saveVisualProfile(c,next){
   const previous = c.visualIdentity;
@@ -3723,9 +3736,9 @@ function chatBodyPoses(shot,opt,frame){
   return [pose];
 }
 async function selectChatBodyReference(c,shot,opt){
-  if((!opt.adultPhotoIdentity && (opt.requestedExposure || exposureMode(shot)) !== 'clothed') || (c.stil || 'photo') !== 'photo') return chatBodyReference(c,opt);
+  if((opt.requestedExposure || exposureMode(shot)) !== 'clothed' || (c.stil || 'photo') !== 'photo') return chatBodyReference(c,opt);
   const frame = chatBodyFrame(shot,opt);
-  if(frame === 'close') return opt.adultPhotoIdentity && !opt.faceOnly ? chatBodyReference(c,opt) : null;
+  if(frame === 'close') return null;
   if(opt.usePortraitBody || looksYoung(c)) return chatBodyReference(c,opt);
   const rows = bsheetOf(c).filter(r => r.k && !r.weak && r.approved !== false && (r.bv || 0) === bodyVer(c));
   if(rows.length){
@@ -3774,9 +3787,7 @@ async function bodyRefFor(c, shot, opt = {}){
   if(looksYoung(c)) return null;
   if(opt.chatIdentity){
     const ref = await chatBodyReference(c,opt);
-    if(!ref) return null;
-    const size = opt.adultPhotoIdentity ? 768 : 512;
-    return {blob:await headHide(await wholeRef(ref.b,size),'chat-body:'+ref.k+(opt.adultPhotoIdentity ? ':768' : '')),pose:ref.pose || 'full',full2:null};
+    return ref ? {blob:await headHide(await wholeRef(ref.b),'chat-body:'+ref.k),pose:ref.pose || 'full',full2:null} : null;
   }
   if(!primary && rwFor('ancorat')){const r=await viBodyFallback(c);if(r)return {blob:await headHide(await wholeRef(r.b),'vi-body:'+r.k),pose:'full',full2:null};}
   if(!primary) return null;
@@ -6090,7 +6101,10 @@ async function checkPhotoOnce(c, blob, shot, signal, together, asked, opt = {}){
   const identity = opt.chatIdentity ? chatIdentitySpec(c) : null;
   const must = together ? [] : identity ? identity.must : mustOf(c);
   const permanent = identity?.permanent || '';
-  const identityAudit = identity ? ' ' + CHAT_IDENTITY_SOURCES + (must.length ? ' Return must as an ordered array of true for a visible match, false for a visible mismatch supported by the references, or null for hidden traits or traits contradicted by a reference: ' + JSON.stringify(must.map(trait=>trait.en)) + '.' : '') : '';
+  const clothedAudit = !together && clothedPhotoIdentity(c,shot,{...opt,asked});
+  const identityAudit = identity ? ' ' + (clothedAudit
+    ? 'Compare observable face geometry, age, skin texture, marks, hair and visible build independently of clothing, pose, crop, lighting and expression. Evaluate written traits only when they describe stable, observable identity supported by the references. Treat garments and accessories as scene details and follow the requested wardrobe. Set body-related corrections only when comparable visible landmarks demonstrate a mismatch.'
+    : CHAT_IDENTITY_SOURCES) + (must.length ? ' Return must as an ordered array of true for a visible match, false for a visible mismatch supported by the references, or null for hidden traits or traits contradicted by a reference: ' + JSON.stringify(must.map(trait=>trait.en)) + '.' : '') : '';
   const dryHairAudit = opt.chatIdentity && !photoHairAllowsMoisture(shot);
   const hairAudit = dryHairAudit ? ' Return hairLooksWet as true only if the visible hair looks clearly wet, gelled or slick with clumped strands, false if naturally dry, or null if hair is hidden or cannot be judged. A braid, ordinary shine or backlight alone is insufficient evidence.' : '';
   const compositionAudit = opt.composition ? ' Count distinct visible people in image 2, including partly visible people, counting the same person and their reflection only once. Return personCount as a nonnegative integer or null if uncertain. For the main person, return fullBodyVisible as true only if the entire body from head through both feet is visible without cropping, false if not, or null if uncertain.' : '';
@@ -6404,21 +6418,10 @@ async function boundedScene(c, shot, signal, opt){
   const corrections = [pfbCorr(c, reference, opt.miss, opt), opt.chatIdentity ? '' : mustCorr(c)].filter(Boolean).join('; ').slice(0, 700);
   const result = await bestScene(c, shot, signal, corrections || null, mode);
   result.bounded = true;
-  if(opt.publishDirect && !opt.adultPhotoIdentity) return result;
+  if(opt.publishDirect) return result;
   result.fd ??= (await localFace(result.blob, c)).d;
   const measureBody = async blob => bodyMatch(c, await measuredBody(blob).catch(() => null), await photoBodySigs(c,opt).catch(() => []), opt.chatIdentity).catch(() => null);
   if((opt.chatIdentity ? opt.chatBodyRef : c.photoFull) && framingOf(shot).k !== 'close' && result.bd == null) result.bd = await measureBody(result.blob);
-  if(opt.adultPhotoIdentity){
-    const warnings = [];
-    if(result.fd == null) warnings.push('asemănarea feței nu a putut fi măsurată local');
-    else if(result.fd > idMax(c)) warnings.push('asemănarea feței este sub prag');
-    if(!opt.faceOnly && framingOf(shot).k !== 'close'){
-      if(result.bd == null) warnings.push('proporțiile corpului nu au putut fi comparate local');
-      else if(result.bd > bodyGate(c)) warnings.push('proporțiile corpului diferă față de reper');
-    }
-    if(warnings.length) result.lookWarn = [...(result.lookWarn || []), ...warnings];
-    return result;
-  }
   if(standard) return result;
   const fixFace = result.fd != null && result.fd > idMax(c);
   const fixBody = !opt.usePortraitBody && result.bd != null && result.bd > bodyGate(c);
@@ -10887,7 +10890,7 @@ function avSoft(c){
 setInterval(avTick, 60e3);
 
 /* ───────── 🗂️ carduri de personaj ───────── */
-const CARD_FIELDS = ['age', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang'];
+const CARD_FIELDS = ['age', 'city', 'name', 'tag', 'aspect', 'look', 'stil', 'persona', 'speech', 'greet', 'accent', 'bg', 'aiPortrait', 'voice', 'vPitch', 'life', 'lifeOff', 'avLive', 'sendPics', 'home', 'appPrompt', 'appEn', 'frame', 'fullBox', 'appZones', 'outfitLock', 'strictIdentity', 'callLang', 'elVoice', 'elSpeed', 'elStability', 'elSimilarity', 'elModel', 'elAdaptive'];
 async function exportCard(c){
   toast('Pregătesc cardul…');
   const out = {app:'taifas-card', v:1, date:new Date().toISOString(), char:{}};
@@ -10901,7 +10904,7 @@ async function exportCard(c){
   download(file, file.name);
 }
 // 8.20: un card venit de la altcineva e tratat ca date străine: doar tipurile așteptate, cu lungimi limitate
-const CARD_TXT = {outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:100000, speech:12000, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
+const CARD_TXT = {elModel:40,elAdaptive:8,elSpeed:8,elStability:8,elSimilarity:8,elVoice:80,outfitLock:500, callLang:10, name:60, tag:160, city:80, aspect:3000, look:1200, persona:100000, speech:12000, greet:1500, stil:20, bg:20, appPrompt:2500, appEn:3000, frame:10};
 function cleanCardField(k, v){
   if(k === 'age') return Number.isInteger(v) && v >= 0 && v <= 130 ? v : undefined;
   const txt = (x, n) => String(x).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u202A-\u202E\u2066-\u2069]/g, '').slice(0, n).trim();
@@ -11791,6 +11794,7 @@ function ttsKeepAlive(u){
 }
 // oprește tot: replicile din coadă se încheie acum (ca în browser), apoi motorul de voce
 function ttsCancel(){
+  elStop();
   rvStop();   // 12.9: și vocea reală
   const all = [...TTS_KEEP]; TTS_KEEP.clear();
   all.forEach(u => ttsFinish(u, {type:'error', error:'interrupted', utterance:u}));
@@ -14057,12 +14061,9 @@ async function askPhoto0(spont, target, mode, opt = {}){
     const publishDirect = !together && !sceneOpt.partner && !duoBoth && !peopleIn
       && (adultSolo || exposure === 'clothed' && plannedExposure === 'clothed');
     const verifyIdentity = !publishDirect && (chatIdentity || !!(c.strictIdentity && c.photo && !duoBoth && !peopleIn && !edited));
-    const adultPhotoIdentity = adultSolo && publishDirect && S.imgProv === 'worker' && (c.stil || 'photo') === 'photo';
     const studioDiagnostic = {};
     const renderOpt = {together, asked, mediaRequest:opt.mediaRequest || (!spont ? photoAsk(ch,m) : ''), miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont,
-      verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,
-      adultPhotoIdentity,...(adultPhotoIdentity ? {requestedExposure:exposure} : {}),
-      usePortraitBody:chatBodyKey(c) === c.photo};
+      verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,usePortraitBody:chatBodyKey(c) === c.photo};
     const R = edited ? await finishPerson(c, edited, shot, busy.signal, {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))})
       : await renderPerson(c,shot,busy.signal,renderOpt);
     const tVerify = performance.now();
@@ -14090,7 +14091,6 @@ async function askPhoto0(spont, target, mode, opt = {}){
     }
     if(!publishDirect && R.lk?.ageInfo?.reliable===false){ ageDiag.status='acceptată automat — estimare vârstă nesigură (avertisment)'; R.lookWarn=[...(R.lookWarn||[]),'estimare vârstă nesigură']; }
     if(verifyIdentity && studioDiagnostic.visualStatus !== 'evaluat') R.lookWarn=[...(R.lookWarn||[]),'verificare vizuală neconfirmată'];
-    if(renderOpt.adultPhotoIdentity) ageDiag.visualStatus = 'măsurare locală a feței și a proporțiilor comparabile';
     const qualityIssue = !publishDirect && !together && !duoBoth && !peopleIn && (sceneOpt.requestedExposure || exposureMode(shot)) === 'clothed' ? ordinaryQualityReview(R.check,shot,chatMediaRules(shot,[...asked,renderOpt.mediaRequest])) : '';
     if(qualityIssue){
       ageDiag.status='nepublicată — '+qualityIssue;
@@ -14926,7 +14926,7 @@ function startCall(opts = {}){
     }catch(e){ sv.hidden = true; toast('Camera nu e disponibilă; apelul continuă fără ea.', 3000); }
   };
   const camOff = () => { if(c.cam){ c.cam.getTracks().forEach(t => t.stop()); c.cam = null; } sv.hidden = true; };
-  const setVideo = on => { c.video = on; v.classList.toggle('vid', on); callLayout(v, on); const b = $('#clVid'); if(b) b.classList.toggle('off', on); if(on){ camOn(); if(c.t0) rigStart(c); } else { camOff(); showHide(c, true); } poke(); };
+  const setVideo = on => { c.video = on; v.classList.toggle('vid', on); callLayout(v, on); const b = $('#clVid'); if(b) b.classList.toggle('off', on); if(on){ camOn(); if(c.t0){ rigStart(c); ambStart(c); } } else { ambStop(c); camOff(); showHide(c, true); } poke(); };
   const vb = $('#clVid'); if(vb) vb.onclick = () => { if(call === c) setVideo(!c.video); };
   $('#clFlip').onclick = () => { c.facing = c.facing === 'user' ? 'environment' : 'user'; camOn(); };
   $('#clSee').onclick = () => { c.see = !c.see; S.callSee = c.see ? 'on' : 'off'; saveSettings(); $('#clSee').classList.toggle('off', c.see); { const pe = $('#clPer'); if(pe) pe.textContent = c.see ? '👀 te vede' : '🙈 nu te vede'; } toast(c.see ? `👁️ ${c.c.name} te vede` : `🙈 ${c.c.name} nu te mai vede (doar te aude)`); };
@@ -15202,6 +15202,72 @@ function callSay(c, text, capOff, who, fill, turn){
   c.speechQueue = {rid, done};
   return done;
 }
+function callEL(c){ return !!(c && !c.video && c.c.elVoice && S.elKey && !c.elFailed); }
+function callELChunk(rest, final, first){
+  if(final) return rest;
+  // Prefer complete sentences; never start an ElevenLabs request at a comma.
+  const ends = [...rest.matchAll(/[.!?…]+["”»)]?(?=\s)/g)];
+  if(!ends.length) return '';
+  let end = ends[0].index + ends[0][0].length;
+  if(!first || end < 12){
+    for(const m of ends.slice(1)){
+      const next = m.index + m[0].length;
+      if(next > 260) break;
+      end = next;
+    }
+    if(first && end < 12) return '';
+  }
+  return rest.slice(0,end);
+}
+let elActive = null;
+function elStop(){ if(elActive){const job=elActive; job.ac.abort(); if(job.audio) job.audio.pause();} }
+function elSettings(ch={}){
+  const val=(v,d,min,max)=>v==null||v===''||!Number.isFinite(Number(v))?d:Math.max(min,Math.min(max,Number(v)));
+  return {stability:val(ch.elStability,.4,0,1),similarity_boost:val(ch.elSimilarity,.85,0,1),speed:val(ch.elSpeed,.95,.7,1.2)};
+}
+function elModel(ch={}){return ['eleven_flash_v2_5','eleven_turbo_v2_5','eleven_multilingual_v2','eleven_v4'].includes(ch.elModel)?ch.elModel:'eleven_flash_v2_5';}
+function elExpress(ch,text){const v=elSettings(ch); if(ch.elAdaptive!=='on')return v; if(/[?？]\s*$/.test(text))v.stability=Math.max(0,v.stability-.04); else if(/[!！]\s*$/.test(text))v.stability=Math.max(0,v.stability-.06); return v;}
+function elOriginal(ch){return elModel(ch)==='eleven_v4';}
+function elRequest(id,text,lang,ch){
+  const original=elOriginal(ch), model=elModel(ch), v=elSettings(ch);
+  return {url:'https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(id)+'/stream?output_format='+(original?'mp3_44100_128':'mp3_22050_32'),body:{text,model_id:model,...(original||model==='eleven_multilingual_v2'?{}:{language_code:lang}),voice_settings:original?{stability:v.stability,similarity_boost:v.similarity_boost}:elExpress(ch,text)}};
+}
+async function elSpeak(id,text,lang,onStart,ch={},stats){
+  if(elActive) throw Error('redare deja activă');
+  if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw Error('Voice ID invalid');
+  const ac=new AbortController(), job={ac,audio:null}; elActive=job; let url;
+  const begin=performance.now(); let played=false;
+  const timer=setTimeout(()=>ac.abort(),45000);
+  try{
+    const req=elRequest(id,text,lang,ch);
+    const response=await fetch(req.url,{method:'POST',signal:ac.signal,headers:{'xi-api-key':S.elKey.trim(),'Content-Type':'application/json'},body:JSON.stringify(req.body)});
+    if(!response.ok) throw Error('HTTP '+response.status);
+    if(stats){stats.requests++;stats.chars+=text.length;const n=response.headers.get('character-cost');if(n!==null && Number.isFinite(Number(n))){stats.credits+=Number(n);stats.costKnown++;}}
+    // Progressive MP3 via MSE where supported; otherwise retain the proven blob path.
+    if(response.body && typeof MediaSource!=='undefined' && MediaSource.isTypeSupported('audio/mpeg')){
+      const ms=new MediaSource(); url=URL.createObjectURL(ms); const audio=job.audio=new Audio(url);
+      const reader=response.body.getReader();
+      try{
+        await new Promise((resolve,reject)=>{const abort=()=>reject(new DOMException('Oprit','AbortError')); ac.signal.addEventListener('abort',abort,{once:true}); ms.addEventListener('sourceopen',()=>{ac.signal.removeEventListener('abort',abort);resolve();},{once:true}); audio.onerror=()=>reject(Error('redare audio'));});
+        const sb=ms.addSourceBuffer('audio/mpeg');
+        const append=value=>new Promise((resolve,reject)=>{const cleanup=()=>{sb.removeEventListener('updateend',done);sb.removeEventListener('error',fail);ac.signal.removeEventListener('abort',abort);};const done=()=>{cleanup();resolve();};const fail=()=>{cleanup();reject(Error('buffer audio'));};const abort=()=>{cleanup();reject(new DOMException('Oprit','AbortError'));};sb.addEventListener('updateend',done);sb.addEventListener('error',fail);ac.signal.addEventListener('abort',abort,{once:true});try{sb.appendBuffer(value);}catch(e){cleanup();reject(e);}});
+        const playback=new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(Error('redare audio'));ac.signal.addEventListener('abort',()=>reject(new DOMException('Oprit','AbortError')),{once:true});audio.onplaying=()=>{if(!played){played=true;if(stats){stats.starts++;stats.ms+=performance.now()-begin;}if(onStart)onStart();}};}); playback.catch(()=>{});
+        let requested=false;
+        while(true){if(ac.signal.aborted)throw new DOMException('Oprit','AbortError');const part=await reader.read();if(part.done)break;await append(part.value);if(!requested){requested=true;audio.play().catch(()=>ac.abort());}}
+        clearTimeout(timer);if(ms.readyState==='open')ms.endOfStream();if(!requested)throw Error('audio gol');await playback;return;
+      }finally{reader.cancel().catch(()=>{});}
+    }
+    const blob=await response.blob(); clearTimeout(timer);
+    if(ac.signal.aborted) throw new DOMException('Oprit','AbortError');
+    url=URL.createObjectURL(blob); const audio=job.audio=new Audio(url);
+    await new Promise((resolve,reject)=>{
+      const stop=()=>reject(new DOMException('Oprit','AbortError'));
+      ac.signal.addEventListener('abort',stop,{once:true});
+      audio.onended=resolve; audio.onerror=()=>reject(Error('redare audio')); audio.onplaying=()=>{if(!played){played=true;if(stats){stats.starts++;stats.ms+=performance.now()-begin;}if(onStart)onStart();}};
+      audio.play().catch(reject);
+    });
+  }finally{clearTimeout(timer);if(job.audio){job.audio.pause();job.audio.src='';}if(url)URL.revokeObjectURL(url);if(elActive===job)elActive=null;}
+}
 async function callPlaySpeech(c, text, capOff, who, fill, turn){
   const rid = c._rid;
   const current = () => call === c && c._rid === rid && !c.interrupted;
@@ -15216,6 +15282,14 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
     }
   }
   if(!current()) return;
+  if(!c.video && !who && c.c.elVoice && S.elKey && !c.elFailed){
+    if(fill) return;
+    let started=false;
+    try{
+      await elSpeak(c.c.elVoice,text,callSpeechLang(c).slice(0,2),()=>{if(!current())return;started=true;if(c.audioTiming && !c.audioTiming.play){c.audioTiming.play=performance.now();(c.audioTimings ||= []).push({...c.audioTiming});if(c.audioTimings.length>30)c.audioTimings.shift();}c.state='speak';c.speechVoice='ElevenLabs';callState('vorbește','speak');callBarge(c);},c.c,c.elStats ||= {requests:0,chars:0,credits:0,costKnown:0,starts:0,ms:0});
+      if(current()){ $('#clCap')?.querySelectorAll('.kw').forEach(w=>{const i=+w.dataset.i;if(i>=capOff && i<capOff+text.length)w.classList.add('lit');}); if(turn){turn.parts.set(capOff,text);callSaveCheckpoint(c,turn,true);} } return;
+    }catch(e){if(!current() || e.name==='AbortError')return;c.elFailed=true;toast('ElevenLabs indisponibil: '+e.message+' · voce locală');if(started)return;}
+  }
   if(!window.speechSynthesis || !window.SpeechSynthesisUtterance){ callVoiceFail(c, 'unavailable'); return; }
   const parts = callChunks(text).flatMap(([s, at]) => { let o = 0; return ttsSplitLong(s).map(x => { const r = [x.trim(), at + o]; o += x.length; return r; }); }).filter(([s]) => s);
   const vc = who || c.c, speechLang = callSpeechLang({c:vc}), american = callAmerican(vc);
@@ -15228,7 +15302,7 @@ async function callPlaySpeech(c, text, capOff, who, fill, turn){
   if(!who) c.speechVoice = v ? v.name + ' · ' + v.lang : american ? 'en-US indisponibilă · subtitrări' : '';
   if(american && !v){ callVoiceFail(c, 'en-us-unavailable'); return; }
   return Promise.all(parts.map(([s, at], k) => new Promise(res => {
-    const u = new SpeechSynthesisUtterance(s); u.lang = speechLang; if(v) u.voice = v; if(american) u._strictVoice = true; else u._rc = vc; u._rtag = 'apel'; if(fill) u._fill = 1;   // 12.9
+    const u = new SpeechSynthesisUtterance(s); u.lang = speechLang; if(v) u.voice = v; if(american) u._strictVoice = true; else if(c.video || !vc.elVoice) u._rc = vc; u._rtag = 'apel'; if(fill) u._fill = 1;   // 12.9
     const P = callProso(c, s, text, v); u.pitch = who ? Math.min(2, P.pitch + .14) : P.pitch * (c.sleepy ? .96 : 1); u.rate = P.rate * (c.sleepy && !who ? .9 : 1); u.volume = P.vol;   // 9.98: alt ton pentru a doua voce
     u.onstart = () => { if(!current()) return; u._t0 = performance.now(); if(!who) ccTalk(c, true); if(c.state !== 'listen'){ c.state = 'speak'; if(!who && c.video){ c.faceSpeech = u; vfUtter(c, u); } callState(who ? who.name + ' vorbește' : 'vorbește', 'speak'); callBarge(c); } };
     u.onboundary = e => {
@@ -15282,7 +15356,7 @@ function capAppend(c, text){
   return off;
 }
 async function callReply(opts = {}){
-  const c = call; if(!c) return;
+  const c = call; if(!c || (c.ending && !opts.farewell)) return;
   callStopListening(c);
   callStopBarge(c);
   const rid = c._rid = (c._rid || 0) + 1;
@@ -15323,19 +15397,22 @@ async function callReply(opts = {}){
     turn.rid = rid;
     c.spokenTurn = turn;
   }
-  const run = reply(null, {c:c.c, ch:c.ch, tag:'apel', ...opts, fix:(opts.pro ? (opts.fix || '') + callSpeechRules(c) : callFix(c) + pres + callSpeechRules(c)) + gN + (opts.resume || '')});
+  if(callEL(c) && c.audioTiming) c.audioTiming.request=performance.now();
+  const run = reply(null, {c:c.c, ch:c.ch, tag:'apel', ...opts, fix:(opts.pro ? (opts.fix || '') + callSpeechRules(c) : callFix(c) + pres + callSpeechRules(c)) + gN + (callEL(c) ? ' Real telephone conversation, not written chat. Respond directly to the last spoken thought, in the character’s own established speech style and relationship. Usually one or two short connected sentences; longer only when needed. Start with a meaningful natural reaction, not a generic acknowledgment. Do not routinely ask a question or repeat what the caller said. Preserve emotional continuity, affection, humor and reserve according to the character profile; for a shy, protective goth partner use relaxed, intimate warmth and understated playfulness, not a theatrical persona. Use ordinary spoken vocabulary, contractions where natural, and simple punctuation. No stage directions, scripted hesitations, repeated ellipses or forced fillers.' : '') + (opts.resume || '')});
   const m = c.ch.msgs[n0];
   // vorbește de la prima propoziție gata, cât restul încă se scrie
   let said = 0; const q = [];
   const speakNew = final => {
     if(!m || !current()) return;
-    const t = callClean(m.text); let rest = t.slice(said);
-    if(!final){ let mm = rest.match(/^[\s\S]*?[.!?…]+["”»)]?(?=\s)/);
+    const t = callClean(m.text); if(callEL(c) && t.trim() && c.audioTiming && !c.audioTiming.token)c.audioTiming.token=performance.now(); let rest = t.slice(said);
+    if(callEL(c)){ if(elOriginal(c.c)){if(!final)return;}else{rest = callELChunk(rest, final, !said);} if(!rest) return; }
+    else if(!final){ let mm = rest.match(/^[\s\S]*?[.!?…]+["”»)]?(?=\s)/);
       if(!mm && !said){ const cm = rest.match(/^[\s\S]*?,(?=\s)/); if(cm && cm[0].trim().split(/\s+/).length >= 5) mm = cm; }   // 9.62: prima bucată pornește și la o virgulă (vorbește mai repede)
       if(!mm || mm[0].trim().length < 2) return; rest = mm[0]; }
     said += rest.length; rest = rest.trim(); if(!rest) return;
     const off = capAppend(c, rest);
-    if(!q.length && rest.split(/\s+/).length >= 7 && Math.random() < .45) callBreath(c);   // 9.23: o respirație înainte de o replică mai lungă
+    if(callEL(c) && c.audioTiming && !c.audioTiming.queued)c.audioTiming.queued=performance.now();
+    if(!callEL(c) && !q.length && rest.split(/\s+/).length >= 7 && Math.random() < .45) callBreath(c);   // 9.23: o respirație înainte de o replică mai lungă
     q.push(callSay(c, rest, off, undefined, undefined, turn));
   };
   c._jit = {p:(Math.random() * 2 - 1) * .015, r:(Math.random() * 2 - 1) * .02};   // 9.23: aceeași replică, același ton (mică variație de la o replică la alta)
@@ -15344,7 +15421,7 @@ async function callReply(opts = {}){
     else if(m && m.text && !m._ex && !m._exT){ const k = exprFromText(m.text); if(k){ m._exT = 1; c.face = k; exprShow(c, k); } } };   // 9.5: și după ce spune
   const poll = c.pollT = setInterval(() => { if(!current()) return clearInterval(poll); if(m && m.text && !m.err){ exOf(); speakNew(false); } }, 120);
   // 9.62: dacă răspunsul întârzie, un „hm…” scurt, ca un om care se gândește (local, fără cost; nu la începutul apelului, nu în altă limbă)
-  clearTimeout(c.fillT); const fill = c.fillT = !opts.pro && !learnOn(c.c) && S.callFill !== 'off' ? setTimeout(() => {
+  clearTimeout(c.fillT); const fill = c.fillT = !callEL(c) && !opts.pro && !learnOn(c.c) && S.callFill !== 'off' ? setTimeout(() => {
     const rvq = !callAmerican(c.c) && rvOn(c.c);   // 12.9: cu vocea reală, „hm…” acoperă și așteptarea sunetului primei propoziții
     if(call !== c || c.state !== 'think' || (said && !rvq) || c.interrupted || (!rvq && m && callClean(m.text || '').length > 3)) return;
     const question = /\?\s*$/.test(c.lastHeard || '');
@@ -15367,6 +15444,7 @@ async function callReply(opts = {}){
   if(!m || m.err){ if(c.interrupted) return; callState(m && m.err ? '⚠️ ' + m.err : 'n-a mers', 'err'); c.state = 'idle'; setTimeout(() => call === c && callListen(), 1500); return; }
   m.call = true; if(c.video) m.video = true; exOf(); delete m._ex; delete m._sh;
   speakNew(true);
+  if(opts.farewell && !q.length) return;
   if(!q.length && !c.interrupted){ c.state = 'idle'; callListen(); return; }
   await Promise.all(q);
   if(!current()){ await saveCutReply(); return; }
@@ -15380,6 +15458,7 @@ async function callReply(opts = {}){
   $('#clCap').querySelectorAll('.kw').forEach(w => w.classList.add('lit'));
   callStopBarge(c);
   c.lastSpeakEnd = Date.now(); c.ref = null;
+  if(opts.farewell) return;
   if(m && /\[\s*[îi]nchid\s*\]/i.test(m.text || '')){ callSheHangs(c, m); return; }   // 12.4: își ia la revedere și închide ea
   if(m) callTags(c, m);   // 14.2: se mută / se schimbă
   if(c.showEl){ clearTimeout(c.showT); c.showT = setTimeout(() => showHide(c), 3500); }   // 9.23: poza arătată rămâne puțin după ce a terminat
@@ -15491,7 +15570,8 @@ function callBarge(c){
     const heard = callTranscript(e);
     const said = new Set(words($('#clCap').textContent));
     const tokens = words(heard);
-    if(tokens.length < 2 || tokens.filter(w => said.has(w)).length * 2 >= tokens.length) return;
+    const shortStop = callEL(c) && tokens.length===1 && /^(stai|stop|asteapta|wait|opreste)$/.test(tokens[0]) && !said.has(tokens[0]) && Array.from(e.results).some(x=>x.isFinal);
+    if(!shortStop && (tokens.length < 2 || tokens.filter(w => said.has(w)).length * 2 >= tokens.length)) return;
     callInterrupt(c, r, e);
   };
   r.onerror = e => {
@@ -16463,7 +16543,7 @@ function ambEvent(c, kind){
   setTimeout(() => { try{ g.disconnect(); }catch(e){} }, 6000);
 }
 function ambStart(c){
-  if(S.callAmb === 'off' || !c.ac || c.amb) return;
+  if(!c.video || S.callAmb === 'off' || !c.ac || c.amb) return;
   try{
     const ac = c.ac; if(ac.state === 'suspended' && ac.resume) ac.resume().catch(() => {});
     const env = ambEnv(c), hit = wxMem[c.c.id], w = hit && hit.w, h = charNow(c.c).getHours(), night = h >= 22 || h < 6;
@@ -16490,7 +16570,7 @@ function ambStop(c){
 }
 // o respirație scurtă (înainte de o replică lungă, după „…”)
 function callBreath(c, amp = 1){
-  const ac = c.ac, A = c.amb; if(!ac || ac.state === 'closed' || S.callAmb === 'off') return;
+  const ac = c.ac, A = c.amb; if(!c.video || !ac || ac.state === 'closed' || S.callAmb === 'off') return;
   try{
     let nb = A && A.nb; if(!nb){ nb = c._bnb || (c._bnb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate)); const d = nb.getChannelData(0); if(!d[1]) for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
@@ -16567,7 +16647,7 @@ function callVisualAck(c, turn, text, now = performance.now()){
   turn.ack = true; c.visualAckAt = now;
 }
 function bcMaybe(c, txt, lastT){
-  if(S.callBack === 'off' || !txt || call !== c || c.state !== 'listen' || c.muted || !lastT) return;
+  if(callEL(c) || S.callBack === 'off' || !txt || call !== c || c.state !== 'listen' || c.muted || !lastT) return;
   if(IS_ANDROID && S.callBack !== 'force') return;   // 9.70: pe Android vocea peste microfonul deschis nu se aude și poate opri ascultarea
   const now = Date.now(), gap = now - lastT;
   if(gap < 330){ c.bcPause = false; return; }
@@ -16900,6 +16980,7 @@ function callStopListening(c){
   try{ if(r) r.abort(); }catch(e){}
 }
 function callCommitTurn(c, text){
+  if(callEL(c)){const now=performance.now();c.audioTiming={commit:now, silence:Math.max(0,Date.now()-(c.turn?.last||Date.now()))};}
   callStopListening(c);
   if(call !== c || c.ending) return;
   c.state = 'think';
@@ -16922,7 +17003,8 @@ function callMicFallback(c, reason){
     toast(reason + ' Apasă „Scrie” sau reîncearcă din „Microfon”.', 5500);
   }
 }
-function callTurnPause(text, turn, video){
+function callTurnPause(text, turn, video, customAudio = false){
+  if(customAudio){if(callHold(text)) return 1900; if(!turn.final || !turn.speechEnded) return 1250; return /[.!?]\s*$/.test(text)?550:750;}
   if(callHold(text)) return 1950;
   return video && turn.final && turn.speechEnded ? 650 : 1200;
 }
@@ -16948,7 +17030,7 @@ function callListen(quiet, recognition){
     c.listenTimer = setTimeout(() => { if(listening()) callListen(true); }, delay);
   };
   const text = () => [turn.prefix, turn.latest].filter(Boolean).join(' ');
-  const pause = () => callTurnPause(text(),turn,c.video);
+  const pause = () => callTurnPause(text(),turn,c.video,callEL(c));
   const backchannel = () => {
     clearTimeout(c.backchannelTimer);
     c.backchannelTimer = 0;
@@ -16966,10 +17048,10 @@ function callListen(quiet, recognition){
     if(!listening() || turn.stopping || !text()) return;
     const remaining = (turn.speaking ? 12000 : pause()) - (Date.now() - turn.last);
     if(remaining > 0){ c.turnTimer = setTimeout(checkPause, remaining); return; }
-    if(!c.rec){ finish(); return; }
+    if(!c.rec || (callEL(c) && turn.final && turn.speechEnded)){ finish(); return; }
     turn.stopping = true;
     clearTimeout(c.recTimer);
-    c.recTimer = setTimeout(finish, 650);
+    c.recTimer = setTimeout(finish, callEL(c)?350:650);
     try{ c.rec.stop(); }catch(e){ finish(); }
   };
   const retry = error => {
@@ -17033,7 +17115,7 @@ function callListen(quiet, recognition){
     cap.classList.remove('old');
     cap.innerHTML = `<span class="cme">${esc(c.interim)}</span>`;
     if(!turn.stopping){ turn.last = Date.now(); backchannel(); checkPause(); }
-    else c.recTimer = setTimeout(finish, 300);
+    else c.recTimer = setTimeout(finish, callEL(c)?120:300);
   };
   r.onerror = e => {
     if(!current()) return;
@@ -17819,6 +17901,8 @@ function callDiag(c){
   if(c.ccOpening) out.push(['🎤 Inițiativa apelului', c.ccOpening]);
   out.push(['🌐 Limba apelului', callLanguage(c.c)?.[0] || 'limba personajului']);
   if(c.speechVoice) out.push(['🎙️ Voce folosită', c.speechVoice]);
+  if(c.audioTimings?.length){const a=c.audioTimings;const avg=(x,y)=>{const v=a.filter(t=>Number.isFinite(t[x])&&Number.isFinite(t[y]));return v.length?Math.round(v.reduce((n,t)=>n+t[y]-t[x],0)/v.length)+' ms':'—';};out.push(['Latență audio · '+a.length+' replici',`pauză detectată ${Math.round(a.reduce((n,t)=>n+t.silence,0)/a.length)} ms · pregătire ${avg('commit','request')} · Claude până la text ${avg('request','token')} · fragment ${avg('token','queued')} · coadă/TTS ${avg('queued','play')} · total după confirmare ${avg('commit','play')}`]);}
+  if(c.elStats){const s=c.elStats;out.push(['ElevenLabs · apel',`${s.requests} cereri acceptate · ${s.chars} caractere · ${s.costKnown===s.requests?s.credits+' credite raportate':'credite indisponibile integral'} · ${s.starts?Math.round(s.ms/s.starts)+' ms până la redare (medie)':'fără redare'}`]);}
   out.push(['🎙️ Vocea', (w ? 'a telefonului: ' + w : 'reală · ' + rvLabel(cc) + (RV.cur ? ' · vorbește' : RV.q.length ? ` · ${RV.q.length} în coadă` : '')) + (RV.lastErr ? ` · ultima eroare: ${RV.lastErr}` : '')]);
   const busyMin = S.rwBusyAt ? Math.round((Date.now() - S.rwBusyAt) / 60e3) : null;
   if(S.rwLastErr && Date.now() - S.rwLastErr.at < 864e5) out.push(['⚠️ Ultima eroare Runware', `${S.rwLastErr.why} (${new Date(S.rwLastErr.at).toTimeString().slice(0, 5)}): ${S.rwLastErr.msg}`]);   // 14.0
@@ -17897,6 +17981,19 @@ function callDiagShow(c){
   draw();c.dgT=setInterval(draw,1000);
 }
 
+async function callAudioFarewell(c, previous){
+  const finish = () => { if(call === c){ endCall(); history.back(); } };
+  c.hangT = setTimeout(finish, 45000); // safety only, not the normal playback deadline
+  try{
+    // Wait for the cancelled player and previous reply to release their resources.
+    if(previous) await Promise.race([previous.catch(()=>{}), sleep(1500)]);
+    const until = Date.now()+2500;
+    while(call===c && (elActive || busy) && Date.now()<until) await sleep(50);
+    if(call!==c) return;
+    if(elActive || busy) return;
+    await callReply({pro:true, farewell:true, note:'(Notă de regie: interlocutorul tocmai a apăsat butonul de încheiere a apelului. Spune-i acum o singură replică scurtă și firească de rămas-bun, în limba conversației, potrivită personalității, relației și ultimului subiect. Nu pune întrebări, nu începe un subiect nou, nu folosi indicații scenice sau etichete. Încheie propoziția complet.)'});
+  }finally{ finish(); }
+}
 function callHangup(c){
   if(call !== c) return;
   if(c.ending || !c.t0 || c.state === 'ring'){ endCall(); history.back(); return; }   // a doua atingere (sau încă sună): imediat
@@ -17907,6 +18004,13 @@ function callHangup(c){
   if(c.scriptStop) c.scriptStop();
   c._rid = (c._rid || 0) + 1; try{ ttsCancel(); }catch(e){}
   if(busy && live && live.ch === c.ch) busy.abort();
+  if(!c.video){
+    clearInterval(c.pollT); clearTimeout(c.fillT); clearTimeout(c.lifeT);
+    callState('își ia la revedere…', 'speak');
+    toast('Atinge încă o dată ca să închizi imediat.', 1800);
+    callAudioFarewell(c, c.speechQueue?.done).catch(()=>{});
+    return;
+  }
   const clip = c.video && ccPlay(c, 'bye', true);
   callState('își ia la revedere…', 'speak');
   const set = CALL_BYE[callSpeechLang(c).slice(0, 2)] || CALL_BYE.en, w = set[Math.floor(Math.random() * set.length)];
@@ -18512,26 +18616,67 @@ function ownSync(){
   if(on && zw.parentElement.id !== 'edOwnSlot') $('#edOwnSlot').appendChild(zw);
   else if(!on && zw.parentElement.id === 'edOwnSlot') $('#edZoneHint').before(zw);
 }
+// 16.0.7.14: strict, visibility-aware photo analysis; no partial JSON repair.
+function crPhotoParse(out, meta){
+  if(meta.stop === 'refusal') throw new Error('AI-ul n-a vrut să descrie poza asta.');
+  if(meta.stop === 'max_tokens') throw new Error('Răspunsul analizei a fost trunchiat.');
+  const j = JSON.parse(String(out).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
+  if(!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('Analiză JSON invalidă.');
+  return j;
+}
+const crPhotoNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function crPhotoFields(j, keys){
+  const values = {}, missing = [], hidden = [];
+  for(const [group,k,opts] of keys){
+    const x = j[group]?.[k], id = group+'.'+k;
+    if(x === null){ hidden.push(id); continue; }
+    if(typeof x !== 'string' || !x.trim()){ missing.push(id); continue; }
+    if(opts){ const v = opts.find(o => crPhotoNorm(o) === crPhotoNorm(x)); if(!v){ missing.push(id); continue; } values[id] = v; }
+    else values[id] = faraLiniute(x.trim()).slice(0,400);
+  }
+  return {values,missing,hidden};
+}
 async function crReadPhoto(auto){
-  if(!ed || !ed.cr) return;
+  if(!ed || !ed.cr || ed.cr.photoReading) return;
   if(!aiReady()){ if(!auto) toast('Adaugă cheia în Setări.'); return; }
-  const E = ed, b = await edPhotoBlob(); if(!b) return;
-  const btn = $('#edOwnRead'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Citesc poza…';
+  const E = ed, R = E.cr, source = E.photoBlob, sourceKey = E.photoKey;
+  const current = () => ed === E && E.cr === R && E.photoBlob === source && E.photoKey === sourceKey;
+  const btn = $('#edOwnRead'); R.photoReading = true; btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Citesc poza…';
   try{
-    const meta = {};
-    const out = await stream('Descrii obiectiv persoane din fotografii, pe zone, în română corectă. Răspunzi DOAR cu JSON valid.', [{role:'user', image:await blobToB64(await toJpeg(b, 1280, .88)), text:
-`Descrie persoana din poză exact cum se vede, neutru și concret, fără s-o înfrumusețezi și fără să ghicești ce nu se vede. Persoana e adultă.
-Zone (text scurt, fiecare cel mult 35 de cuvinte; gol dacă nu se vede): ${CR_ZONES.map(([k, l]) => `"${k}" = ${l}`).join('; ')}.
-Pentru corp alege, DOAR pentru ce se vede clar în poză, câte o valoare EXACT din listele: ${CR_BODY.map(([k, l, o]) => `"${k}" (${l}): ${o.join(' | ')}`).join('; ')}; "h" = înălțimea estimată în centimetri doar dacă se vede tot corpul, altfel 0. Ce nu intră în liste merge în zona "corp".
-JSON: {"zones":{${CR_ZONES.map(([k]) => `"${k}":""`).join(',')}},"body":{"h":0${CR_BODY.map(([k]) => `,"${k}":""`).join('')}}}`}], {max:1500, aux:true, cid:E.id, meta});
-    if(meta.stop === 'refusal') throw new Error('AI-ul n-a vrut să descrie poza asta.');
-    if(ed !== E) return;
-    const Z = crZFrom(parseJSON(out)); if(!crHasZ(Z)) throw new Error('n-am putut citi poza; mai încearcă');
-    E.cr.z = Z; E.cr.parts = null; E.cr.partsFor = ''; if(!E.cr.manual){ E.cr.en = ''; E.cr.enFor = ''; }
-    crDrawZones(); crZoneChanged(); $('#edZonesWrap').open = true;
-    setEdStatus('✓ Am citit poza pe zone și pe butoanele de corp. Corectează ce nu e bine; la salvare intră în „Cum arată, pentru poze”.', 'ok');
-  }catch(e){ if(e.name !== 'AbortError' && ed === E) setEdStatus('Citirea pozei pe zone n-a mers: ' + esc(e.message), 'err'); }
-  if(btn.isConnected){ btn.disabled = false; btn.textContent = '🔎 Citește poza pe zone'; }
+    const b = await edPhotoBlob(); if(!b || !current()) return;
+    const image = await blobToB64(await toJpeg(b, 1600, .90));
+    const keys = [...CR_ZONES.map(([k])=>['zones',k]), ...CR_BODY.map(([k,,opts])=>['body',k,opts])];
+    const details = {gen:'gen și vârstă aparentă, fără certitudine',fata:'formă, ochi, sprâncene, nas, buze, expresie',par:'culoare, lungime, textură, coafură',corp:'constituție, proporții vizibile, brațe, piele și semne distinctive',maini:'mâini, degete, unghii, bijuterii, semne vizibile',tinuta:'fiecare articol vizibil, culoare, croială, material aparent, accesorii',incaltaminte:'tip, culoare, detalii vizibile; picioare desculțe dacă se văd',poza:'orientare, postură, poziția brațelor și picioarelor vizibile',loc:'fundal și obiecte vizibile',lumina:'direcție, intensitate și culoare aparentă'};
+    const ask = async (wanted, retry) => {
+      const schema = {zones:{},body:{}};
+      const instructions = wanted.map(([g,k,opts])=>{schema[g][k]=null; return `${g}.${k}: ${opts ? opts.join(' | ') : details[k]}`;}).join('\n');
+      const meta = {};
+      const out = await stream('Descrii obiectiv fotografii, în română. Răspunzi exclusiv cu JSON valid. Nu inventa trăsături ascunse.', [{role:'user',image,text:`Analizează întreaga fotografie, inclusiv partea de jos și marginile. Descrie neutru doar ce este vizibil. Persoana este adultă. ${retry?'Verifică atent câmpurile omise anterior.':''}
+Returnează fiecare cheie cerută. Pentru text folosește detalii concrete, maximum 35 de cuvinte. Pentru selectori folosește exact o opțiune din listă. Folosește null numai când informația nu este vizibilă sau nu poate fi stabilită din fotografie. Nu deduce anatomia ascunsă de haine. Nu estima înălțimea numerică fără scară.
+${instructions}
+Structură JSON obligatorie: ${JSON.stringify(schema)}`}], {max:retry?2200:3000,aux:true,cid:E.id,meta});
+      return crPhotoFields(crPhotoParse(out,meta),wanted);
+    };
+    setEdStatus('<span class="spin"></span> Analizez toate zonele fotografiei…');
+    let result;
+    try{ result = await ask(keys,false); }catch(e){ if(/refuz|n-a vrut/i.test(e.message) || e.name==='AbortError') throw e; result={values:{},missing:keys.map(([g,k])=>g+'.'+k),hidden:[]}; }
+    if(!current()) return;
+    if(result.missing.length){
+      setEdStatus('<span class="spin"></span> Verific zonele omise…');
+      try{ const second = await ask(keys.filter(([g,k])=>result.missing.includes(g+'.'+k)),true); result={values:{...result.values,...second.values},missing:second.missing,hidden:[...result.hidden,...second.hidden]}; }
+      catch(e){ if(/refuz|n-a vrut/i.test(e.message) || e.name==='AbortError') throw e; }
+    }
+    if(!current()) return;
+    const count = Object.keys(result.values).length;
+    if(!count) throw new Error('Nu am obținut câmpuri utilizabile; datele existente au fost păstrate.');
+    const Z = {zones:{...R.z.zones},body:{...R.z.body}};
+    for(const [id,v] of Object.entries(result.values)){ const [g,k]=id.split('.'); Z[g][k]=v; }
+    R.z = Z; R.parts = null; R.partsFor = ''; if(!R.manual){ R.en = ''; R.enFor = ''; }
+    crDrawZones(); crZoneChanged(); $('#edZonesWrap').open = true; storeStudioDraft();
+    setEdStatus(`${result.missing.length?'⚠ Analiză parțială':'✓ Analiză terminată'}: ${count}/${keys.length} câmpuri citite, ${result.hidden.length} nevizibile sau incerte, ${result.missing.length} omise. Câmpurile fără rezultat au fost păstrate. Înălțimea se completează manual.`,result.missing.length?'':'ok');
+  }catch(e){ if(e.name !== 'AbortError' && current()) setEdStatus('Citirea pozei pe zone n-a mers: ' + esc(e.message), 'err'); }
+  finally{ R.photoReading = false; if(btn.isConnected && ed === E){ btn.disabled = false; btn.textContent = '🔎 Citește poza pe zone'; } }
 }
 async function ownAdjust(){
   if(!ed || !ed.cr || ed.cr.busy) return;
@@ -19097,7 +19242,7 @@ async function lookRevert(c){
 /* ───────── EDITOR ───────── */
 let ed = null; // {id|null, photoBlob|null, photoKey}
 function edModeSet(adv){ $('#vEdit').classList.toggle('ed-advanced', adv); $('#vEdit').classList.toggle('ed-simple', !adv); $('#edMode').textContent = adv ? '✨ Mod simplu' : '⚙️ Avansat'; $('#edMode').setAttribute('aria-pressed', String(adv)); }
-const STUDIO_FIELDS = ['edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
+const STUDIO_FIELDS = ['edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edElVoice','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
 let studioDraftWrites = Promise.resolve();
 function studioSource(source){
   ed.source = source;
@@ -19163,7 +19308,9 @@ function drawStudioReview(){
     <div class="sec"><h3>În chat</h3><p>${esc($('#edGreet').value || 'Prima replică nu este setată.')}</p><h3>În apel</h3><p>${esc(language)}</p></div>
     <div class="sec"><h3>Repere</h3><p>${E.photoBlob || E.photoKey ? 'Portret ales' : 'Portret lipsă'} · ${$('#edOutfit').value.trim() ? 'Ținută fixă setată' : 'Ținută liberă'}</p><p>${body ? bodyInputLabel(check) : 'Reper de corp lipsă.'}</p></div>`;
 }
-function studioVoice(){
+async function studioVoice(){
+  const id=$('#edElVoice').value.trim();
+  if(id){ if(elActive) return; if(!S.elKey){toast('Configurează cheia ElevenLabs în Setări.');return;} try{await elSpeak(id,'Bună, iubi. Cum a fost ziua ta? Mi-a fost dor de tine.', 'ro',undefined,{elSpeed:$('#edElSpeed').value,elStability:$('#edElStability').value,elSimilarity:$('#edElSimilarity').value,elModel:$('#edElModel').value,elAdaptive:$('#edElAdaptive').value});}catch(e){if(e.name!=='AbortError')toast('ElevenLabs: '+e.message);} return; }
   const character = {...(charById(ed.id) || {}), callLang:$('#edCallLang').value, aspect:$('#edAspect').value, look:$('#edLook').value};
   if(!window.SpeechSynthesisUtterance || !window.speechSynthesis){ toast('Vocea nu este disponibilă pe acest dispozitiv.'); return; }
   const lang = callSpeechLang({c:character}), voice = callPhoneVoice(lang,character);
@@ -19206,6 +19353,8 @@ async function openEditor(id){
   $('#edAspect').value = c?.aspect || ''; $('#edPersona').value = c?.persona || '';
   duoFill(c);   // 9.63
   $('#edCallLang').value = callLanguage(c) ? c.callLang : '';
+  $('#edElVoice').value = c?.elVoice || '';
+  const el=elSettings(c ?? {}); $('#edElSpeed').value=el.speed; $('#edElStability').value=el.stability; $('#edElSimilarity').value=el.similarity_boost; $('#edElModel').value=elModel(c ?? {}); $('#edElAdaptive').value=c?.elAdaptive==='on'?'on':'off';
   $('#edSpeech').value = c?.speech || ''; $('#edGreet').value = c?.greet || '';
   $('#edLook').value = c?.look || ''; $('#edStil').value = c?.stil || 'photo';
   ed.accent = c?.accent || ''; ed.bg = c?.bg || 'clar'; drawLook();
@@ -19492,7 +19641,7 @@ async function saveEditorNow(){
     const editedAspect=$('#edAspect').value.trim();
     if(editedAspect!==String(c.aspect||'')){const a=photoAgeSource({aspect:editedAspect}); if(a.age!=null)c.photoAgeManual=a.age; else delete c.photoAgeManual;}
     Object.assign(c, {name, tag:$('#edTag').value.trim(), aspect:$('#edAspect').value.trim(), persona:$('#edPersona').value.trim(),
-      outfitLock:$('#edOutfit').value.trim(), strictIdentity:$('#edStrict').checked, callLang:$('#edCallLang').value, speech:$('#edSpeech').value.trim(), greet:$('#edGreet').value.trim(), look:$('#edLook').value.trim(), stil:$('#edStil').value,
+      outfitLock:$('#edOutfit').value.trim(), strictIdentity:$('#edStrict').checked, callLang:$('#edCallLang').value, elVoice:$('#edElVoice').value.trim(), elSpeed:$('#edElSpeed').value, elStability:$('#edElStability').value, elSimilarity:$('#edElSimilarity').value, elModel:$('#edElModel').value, elAdaptive:$('#edElAdaptive').value, speech:$('#edSpeech').value.trim(), greet:$('#edGreet').value.trim(), look:$('#edLook').value.trim(), stil:$('#edStil').value,
       accent:ed.accent || '', bg:ed.bg || 'clar'});
     if(duo){ const o = c.duo || {}; c.duo = {...o, ...duo, a:{...(o.a || {}), ...duo.a}, b:{...(o.b || {}), ...duo.b}}; duoFix(c); c.name = duo.a.name + ' & ' + duo.b.name; }
     else if(c.duo){ c.duo.on = false; }
@@ -19559,7 +19708,7 @@ async function deleteChar(cc){
 
 /* ───────── SETĂRI ───────── */
 const aiReady = () => hasKey('anthropic');
-const FIELDS = {stKey:'key', stModel:'model', stUser:'userName', stAbout:'userAbout', stBday:'userBday',
+const FIELDS = {stElKey:'elKey', stKey:'key', stModel:'model', stUser:'userName', stAbout:'userAbout', stBday:'userBday',
   stWkBase:'wkBase', stWkTok:'wkTok', stWkModel:'wkModel', stWkSize:'wkSize',
   stPin:'pIn', stPout:'pOut', stVkBase:'wkBase', stVkTok:'wkTok', stRwKey:'rwKey'};
 const SEGS = {stCallFill:'callFill', stCallClips:'callClips', stCallTalk:'callTalk', stCallReal:'callReal', stRw:'rw', stRwCap:'rwCap', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stSocial:'social', stCross:'cross', stSocLife:'socLife', stNews:'news', stSocPics:'socPics', stPlans:'plans', stCfCap:'cfCap', stCfPlan:'cfPlan', stAux:'aux', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stVault:'vault', stCallFace:'callFace', stCallAmb:'callAmb', stCallBack:'callBack', stCallDepth:'callDepth', stCallLight:'callLight', stCallPres:'callPres', stTypeReal:'typeReal', stImgRoute:'imgRoute', stCfFallback:'cfFallback', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stCacheTtl:'cacheTtl', stCtxCompact:'ctxCompact', stCallLife:'callLife', stCallCam:'callCam', stCallBg:'callBg', stCallSprites:'callSprites', stCallMirror:'callMirror', stPov:'pov', stShotPrev:'shotPrev', stSceneRef:'sceneRef'};
@@ -19994,7 +20143,7 @@ async function vaultNewToken(){
 }
 // 8.20: ce nu pleacă niciodată într-un backup și nu poate fi suprascris de o restaurare:
 // cheile, adresele la care pleacă ele, seiful și blocarea (hash-ul PIN-ului s-ar sparge ușor dintr-un fișier)
-const SECRET_SETTINGS = ['key', 'wkTok', 'rwKey', 'wkBase', 'prov', 'vault', 'vaultHas', 'lock', 'pinHash', 'pinSalt', 'pinLen', 'pinV', 'bioId'];
+const SECRET_SETTINGS = ['elKey', 'key', 'wkTok', 'rwKey', 'wkBase', 'prov', 'vault', 'vaultHas', 'lock', 'pinHash', 'pinSalt', 'pinLen', 'pinV', 'bioId'];
 const REFERENCE_JOB_PREFIX = 'reference-job:';
 function referenceBackupKeys(people){
   const keys = new Set();
@@ -20445,7 +20594,7 @@ function onlyOurProviders(){
   if(!['none', 'worker'].includes(S.imgProv)) set('imgProv', String(S.wkBase || '').trim() ? 'worker' : 'none');
   if(S.wkChat === 'fal') set('wkChat', 'ancorat');
   set('tts', 'tel');
-  for(const k of ['oaBase', 'oaKey', 'oaModel', 'gemKey', 'gemModel', 'falKey', 'falModel', 'falSize', 'elKey', 'elModel', 'imgAlt', 'imgCost']) if(k in S){ delete S[k]; ch = true; }
+  for(const k of ['oaBase', 'oaKey', 'oaModel', 'gemKey', 'gemModel', 'falKey', 'falModel', 'falSize', 'elModel', 'imgAlt', 'imgCost']) if(k in S){ delete S[k]; ch = true; }
   if(S.vaultHas) for(const k of ['fal', 'eleven', 'gemini']) if(k in S.vaultHas){ delete S.vaultHas[k]; ch = true; }
   if(ch) saveSettings();
 }
