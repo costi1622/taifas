@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.7.13';
+const APP_VER = '16.0.7.14';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -18483,26 +18483,67 @@ function ownSync(){
   if(on && zw.parentElement.id !== 'edOwnSlot') $('#edOwnSlot').appendChild(zw);
   else if(!on && zw.parentElement.id === 'edOwnSlot') $('#edZoneHint').before(zw);
 }
+// 16.0.7.14: strict, visibility-aware photo analysis; no partial JSON repair.
+function crPhotoParse(out, meta){
+  if(meta.stop === 'refusal') throw new Error('AI-ul n-a vrut să descrie poza asta.');
+  if(meta.stop === 'max_tokens') throw new Error('Răspunsul analizei a fost trunchiat.');
+  const j = JSON.parse(String(out).trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
+  if(!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('Analiză JSON invalidă.');
+  return j;
+}
+const crPhotoNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function crPhotoFields(j, keys){
+  const values = {}, missing = [], hidden = [];
+  for(const [group,k,opts] of keys){
+    const x = j[group]?.[k], id = group+'.'+k;
+    if(x === null){ hidden.push(id); continue; }
+    if(typeof x !== 'string' || !x.trim()){ missing.push(id); continue; }
+    if(opts){ const v = opts.find(o => crPhotoNorm(o) === crPhotoNorm(x)); if(!v){ missing.push(id); continue; } values[id] = v; }
+    else values[id] = faraLiniute(x.trim()).slice(0,400);
+  }
+  return {values,missing,hidden};
+}
 async function crReadPhoto(auto){
-  if(!ed || !ed.cr) return;
+  if(!ed || !ed.cr || ed.cr.photoReading) return;
   if(!aiReady()){ if(!auto) toast('Adaugă cheia în Setări.'); return; }
-  const E = ed, b = await edPhotoBlob(); if(!b) return;
-  const btn = $('#edOwnRead'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Citesc poza…';
+  const E = ed, R = E.cr, source = E.photoBlob, sourceKey = E.photoKey;
+  const current = () => ed === E && E.cr === R && E.photoBlob === source && E.photoKey === sourceKey;
+  const btn = $('#edOwnRead'); R.photoReading = true; btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Citesc poza…';
   try{
-    const meta = {};
-    const out = await stream('Descrii obiectiv persoane din fotografii, pe zone, în română corectă. Răspunzi DOAR cu JSON valid.', [{role:'user', image:await blobToB64(await toJpeg(b, 1280, .88)), text:
-`Descrie persoana din poză exact cum se vede, neutru și concret, fără s-o înfrumusețezi și fără să ghicești ce nu se vede. Persoana e adultă.
-Zone (text scurt, fiecare cel mult 35 de cuvinte; gol dacă nu se vede): ${CR_ZONES.map(([k, l]) => `"${k}" = ${l}`).join('; ')}.
-Pentru corp alege, DOAR pentru ce se vede clar în poză, câte o valoare EXACT din listele: ${CR_BODY.map(([k, l, o]) => `"${k}" (${l}): ${o.join(' | ')}`).join('; ')}; "h" = înălțimea estimată în centimetri doar dacă se vede tot corpul, altfel 0. Ce nu intră în liste merge în zona "corp".
-JSON: {"zones":{${CR_ZONES.map(([k]) => `"${k}":""`).join(',')}},"body":{"h":0${CR_BODY.map(([k]) => `,"${k}":""`).join('')}}}`}], {max:1500, aux:true, cid:E.id, meta});
-    if(meta.stop === 'refusal') throw new Error('AI-ul n-a vrut să descrie poza asta.');
-    if(ed !== E) return;
-    const Z = crZFrom(parseJSON(out)); if(!crHasZ(Z)) throw new Error('n-am putut citi poza; mai încearcă');
-    E.cr.z = Z; E.cr.parts = null; E.cr.partsFor = ''; if(!E.cr.manual){ E.cr.en = ''; E.cr.enFor = ''; }
-    crDrawZones(); crZoneChanged(); $('#edZonesWrap').open = true;
-    setEdStatus('✓ Am citit poza pe zone și pe butoanele de corp. Corectează ce nu e bine; la salvare intră în „Cum arată, pentru poze”.', 'ok');
-  }catch(e){ if(e.name !== 'AbortError' && ed === E) setEdStatus('Citirea pozei pe zone n-a mers: ' + esc(e.message), 'err'); }
-  if(btn.isConnected){ btn.disabled = false; btn.textContent = '🔎 Citește poza pe zone'; }
+    const b = await edPhotoBlob(); if(!b || !current()) return;
+    const image = await blobToB64(await toJpeg(b, 1600, .90));
+    const keys = [...CR_ZONES.map(([k])=>['zones',k]), ...CR_BODY.map(([k,,opts])=>['body',k,opts])];
+    const details = {gen:'gen și vârstă aparentă, fără certitudine',fata:'formă, ochi, sprâncene, nas, buze, expresie',par:'culoare, lungime, textură, coafură',corp:'constituție, proporții vizibile, brațe, piele și semne distinctive',maini:'mâini, degete, unghii, bijuterii, semne vizibile',tinuta:'fiecare articol vizibil, culoare, croială, material aparent, accesorii',incaltaminte:'tip, culoare, detalii vizibile; picioare desculțe dacă se văd',poza:'orientare, postură, poziția brațelor și picioarelor vizibile',loc:'fundal și obiecte vizibile',lumina:'direcție, intensitate și culoare aparentă'};
+    const ask = async (wanted, retry) => {
+      const schema = {zones:{},body:{}};
+      const instructions = wanted.map(([g,k,opts])=>{schema[g][k]=null; return `${g}.${k}: ${opts ? opts.join(' | ') : details[k]}`;}).join('\n');
+      const meta = {};
+      const out = await stream('Descrii obiectiv fotografii, în română. Răspunzi exclusiv cu JSON valid. Nu inventa trăsături ascunse.', [{role:'user',image,text:`Analizează întreaga fotografie, inclusiv partea de jos și marginile. Descrie neutru doar ce este vizibil. Persoana este adultă. ${retry?'Verifică atent câmpurile omise anterior.':''}
+Returnează fiecare cheie cerută. Pentru text folosește detalii concrete, maximum 35 de cuvinte. Pentru selectori folosește exact o opțiune din listă. Folosește null numai când informația nu este vizibilă sau nu poate fi stabilită din fotografie. Nu deduce anatomia ascunsă de haine. Nu estima înălțimea numerică fără scară.
+${instructions}
+Structură JSON obligatorie: ${JSON.stringify(schema)}`}], {max:retry?2200:3000,aux:true,cid:E.id,meta});
+      return crPhotoFields(crPhotoParse(out,meta),wanted);
+    };
+    setEdStatus('<span class="spin"></span> Analizez toate zonele fotografiei…');
+    let result;
+    try{ result = await ask(keys,false); }catch(e){ if(/refuz|n-a vrut/i.test(e.message) || e.name==='AbortError') throw e; result={values:{},missing:keys.map(([g,k])=>g+'.'+k),hidden:[]}; }
+    if(!current()) return;
+    if(result.missing.length){
+      setEdStatus('<span class="spin"></span> Verific zonele omise…');
+      try{ const second = await ask(keys.filter(([g,k])=>result.missing.includes(g+'.'+k)),true); result={values:{...result.values,...second.values},missing:second.missing,hidden:[...result.hidden,...second.hidden]}; }
+      catch(e){ if(/refuz|n-a vrut/i.test(e.message) || e.name==='AbortError') throw e; }
+    }
+    if(!current()) return;
+    const count = Object.keys(result.values).length;
+    if(!count) throw new Error('Nu am obținut câmpuri utilizabile; datele existente au fost păstrate.');
+    const Z = {zones:{...R.z.zones},body:{...R.z.body}};
+    for(const [id,v] of Object.entries(result.values)){ const [g,k]=id.split('.'); Z[g][k]=v; }
+    R.z = Z; R.parts = null; R.partsFor = ''; if(!R.manual){ R.en = ''; R.enFor = ''; }
+    crDrawZones(); crZoneChanged(); $('#edZonesWrap').open = true; storeStudioDraft();
+    setEdStatus(`${result.missing.length?'⚠ Analiză parțială':'✓ Analiză terminată'}: ${count}/${keys.length} câmpuri citite, ${result.hidden.length} nevizibile sau incerte, ${result.missing.length} omise. Câmpurile fără rezultat au fost păstrate. Înălțimea se completează manual.`,result.missing.length?'':'ok');
+  }catch(e){ if(e.name !== 'AbortError' && current()) setEdStatus('Citirea pozei pe zone n-a mers: ' + esc(e.message), 'err'); }
+  finally{ R.photoReading = false; if(btn.isConnected && ed === E){ btn.disabled = false; btn.textContent = '🔎 Citește poza pe zone'; } }
 }
 async function ownAdjust(){
   if(!ed || !ed.cr || ed.cr.busy) return;
