@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.10.0';
+const APP_VER = '16.0.10.1';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -19251,7 +19251,7 @@ function studioSource(source){
 function storeStudioDraft(){
   if(!ed || ed.id || ed.restoring || edSaving) return;
   const snapshot = {
-    fields:Object.fromEntries(STUDIO_FIELDS.map(id => [id,$('#' + id).value])),
+    fields:Object.fromEntries(STUDIO_FIELDS.filter(id => $('#' + id)).map(id => [id,$('#' + id).value])),
     step:edStep, source:ed.source, photo:ed.photoBlob, full:ed.fullBlob, box:ed.fullBox,
     fullCheck:ed.fullBlob && ed.fullInput?.blob === ed.fullBlob ? ed.fullInput.check : null,
     ownBody:ed.ownBody, aiPortrait:ed.aiPortrait, fullTouched:ed.fullTouched, strict:$('#edStrict').checked,
@@ -19262,7 +19262,7 @@ function storeStudioDraft(){
   studioDraftWrites.catch(() => setEdStatus('Ciorna nu a putut fi scrisă în stocarea locală.', 'err'));
 }
 function restoreStudioDraft(d){
-  for(const id of STUDIO_FIELDS) if(typeof d.fields?.[id] === 'string') $('#' + id).value = d.fields[id];
+  for(const id of STUDIO_FIELDS) if($('#' + id) && typeof d.fields?.[id] === 'string') $('#' + id).value = d.fields[id];
   Object.assign(ed,{photoBlob:d.photo instanceof Blob ? d.photo : null, fullBlob:d.full instanceof Blob ? d.full : null, fullBox:d.box,
     fullTouched:!!d.fullTouched, ownBody:d.ownBody, aiPortrait:!!d.aiPortrait, accent:d.accent || '', bg:d.bg || 'clar'});
   if(ed.fullBlob && d.fullCheck) ed.fullInput = {blob:ed.fullBlob,check:d.fullCheck};
@@ -19334,6 +19334,12 @@ function studioReferenceHistory(){
   };
 }
 async function openEditor(id){
+  try { await openEditorInit(id); } catch(error) {
+    console.error('Character Creation:', error);
+    toast('Editorul nu s-a putut deschide: ' + String(error.message || error), 7000);
+  }
+}
+async function openEditorInit(id){
   preKitDrop();   // 11.6 (F1)
   const c = id ? charById(id) : null;
   edLeaveOK = false;
@@ -19344,7 +19350,7 @@ async function openEditor(id){
   $$('#edPersonalityPresets button').forEach(b => b.classList.remove('on')); $$('#edLookPresets button').forEach(b => b.classList.toggle('on', (c?.stil || 'photo') === b.dataset.look));
   $('#edOutfit').value = c?.outfitLock || ''; $('#edStrict').checked = c ? !!c.strictIdentity : true;
   $('#edPrepareRefs').checked = !c && S.preKit !== 'off';
-  $('#edAge').value = Number.isInteger(c?.age) ? String(c.age) : ''; $('#edName').value = c?.name || ''; $('#edTag').value = c?.tag || '';
+  const ageField = $('#edAge'); if(ageField) ageField.value = Number.isInteger(c?.age) ? String(c.age) : ''; $('#edName').value = c?.name || ''; $('#edTag').value = c?.tag || '';
   $('#edAspect').value = c?.aspect || ''; $('#edPersona').value = c?.persona || '';
   duoFill(c);   // 9.63
   $('#edCallLang').value = callLanguage(c) ? c.callLang : '';
@@ -19367,7 +19373,7 @@ async function openEditor(id){
     await studioDraftWrites.catch(() => {});
     const saved = await DB.get('studio-draft').catch(() => null);
     if(ed !== E) return;
-    if(saved) restoreStudioDraft(saved);
+    if(saved) { try { restoreStudioDraft(saved); } catch(error) { console.error('Studio draft:', error); setEdStatus('Ciorna nu a putut fi restaurată complet. Poți continua editarea.', 'err'); } }
   }
   E.restoring = false;
   $('#vEdit .scroll').scrollTop = 0;
@@ -19612,8 +19618,8 @@ async function persistEditorCharacter(target, draft, baseline, isNew){
 async function saveEditorNow(){
   let name = $('#edName').value.trim();
   if(!name){ edGo(1); toast('Pune un nume.'); $('#edName').focus(); return; }
-  const ageRaw = $('#edAge').value.trim();
-  if($('#edAge').validity.badInput || (ageRaw && (!/^\d{1,3}$/.test(ageRaw) || Number(ageRaw)>130))){ edGo(1); toast('Vârstă invalidă.'); $('#edAge').focus(); return; }
+  const ageField = $('#edAge'), ageRaw = ageField?.value.trim() || '';
+  if(ageField?.validity.badInput || (ageRaw && (!/^\d{1,3}$/.test(ageRaw) || Number(ageRaw)>130))){ edGo(1); toast('Vârstă invalidă.'); $('#edAge').focus(); return; }
   const duo = duoRead(); if(duo === false) return;   // 9.63
   const E = ed, existing = E.id ? charById(E.id) : null;
   if(E.id && !existing) throw Error('Personajul nu mai există.');
@@ -19625,7 +19631,7 @@ async function saveEditorNow(){
   const baseline = structuredClone(target), retire = new Set(), created = [];
   const writeImage = async blob=>{ const key = await saveImg(blob); created.push(key); return key; };
   let c = structuredClone(baseline);
-  if(ageRaw) c.age = Number(ageRaw); else delete c.age;
+  if(ageField) { if(ageRaw) c.age = Number(ageRaw); else delete c.age; }
   try{
     if(E.photoBlob && P) c.aiPortrait = !!E.aiPortrait;
     else if(E.photoBlob){ const old = c.photo; c.photo = await writeImage(E.photoBlob); if(old) keepStudioReference(c, 'portrait', old); c.aiPortrait = !!E.aiPortrait;
