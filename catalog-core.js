@@ -125,13 +125,21 @@
     return {key:'catalog-photo:' + await digest(bytes), blob};
   }
 
-  async function parse(file) {
-    check(file.size > 0 && file.size <= maxFile, 'Alege un catalog de maximum 64 MiB.');
+  const decodeJSON = text => JSON.parse(text.replace(/^\uFEFF/, ''));
+  const checkUploadSize = file => check(file.size > 0 && file.size <= maxFile, 'Alege un fișier de maximum 64 MiB.');
+  async function readJSON(file) {
+    checkUploadSize(file);
+    return decodeJSON(await file.text());
+  }
+  const isManifest = value => object(value) && value.format === 'taifas-character-catalog';
+
+  async function parse(file, json) {
+    checkUploadSize(file);
     const isZip = /\.zip$/i.test(file.name);
     check(isZip || /\.json$/i.test(file.name), 'Alege un catalog JSON sau ZIP Taifas.');
     const zip = isZip ? await unpack(new Uint8Array(await file.arrayBuffer())) : null;
-    const manifest = JSON.parse((zip ? decoder.decode(await zip.read('manifest.json')) : await file.text()).replace(/^\uFEFF/, ''));
-    check(object(manifest) && manifest.format === 'taifas-character-catalog' && manifest.schemaVersion === 1 &&
+    const manifest = zip ? decodeJSON(decoder.decode(await zip.read('manifest.json'))) : json ?? await readJSON(file);
+    check(isManifest(manifest) && manifest.schemaVersion === 1 &&
       identifier(manifest.catalogId) && Number.isSafeInteger(manifest.revision) && manifest.revision > 0 &&
       Array.isArray(manifest.characters) && manifest.characters.length <= 1000, 'Manifest de catalog invalid.');
     const entries = [];
@@ -277,5 +285,5 @@
     }
   }
 
-  globalThis.TaifasCatalog = {parse, empty, plan, apply, review, linked, complete, equal};
+  globalThis.TaifasCatalog = {parse, readJSON, isManifest, empty, plan, apply, review, linked, complete, equal};
 })();

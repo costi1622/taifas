@@ -3,6 +3,7 @@
   const W = TaifasWorldsCore;
   const F = TaifasFactory;
   const CC = TaifasCatalogUI;
+  const C = TaifasCatalog;
   let catalogRole = '';
   const key = 'taifas.living-worlds.v1';
   const launcher = document.getElementById('btnWorlds');
@@ -76,17 +77,49 @@
     </section>`;
   }
 
+  function metrics(rows) {
+    return '<div class="lw-metrics">' + rows.map(([value, name]) =>
+      `<div><strong>${h(value)}</strong><span>${h(name)}</span></div>`).join('') + '</div>';
+  }
+
+  function pipeline(world, state, time, link = false) {
+    const phases = ['materials', 'production', 'quality', 'shipping'];
+    return `<section class="lw-flow" aria-label="Flux de producție">
+      <div class="lw-section-head"><h3>Flux de producție</h3>${link ? button('tab', 'Vezi producția', 'production') : ''}</div>
+      <ol>${phases.map(stage => {
+        const department = state.departments[stage];
+        const assigned = world.members.filter(member => member.department === department &&
+          !!department && W.find(world.locations, member.location)?.department === department);
+        const working = assigned.filter(member => W.presence(world, member, time).status === 'La lucru').length;
+        const count = state.lots.filter(lot => lot.stage === stage).length;
+        const reason = !department ? 'Secție neconfigurată' : !assigned.length ? 'Fără personal repartizat' :
+          !working ? 'În afara schimbului' : working + ' la lucru';
+        return `<li data-stage="${stage}"><span>${stageNames[stage]}</span>
+          <strong>${count}<small> ${count === 1 ? 'lot' : 'loturi'}</small></strong>
+          <small>${h(named(world.departments, department))} · ${h(reason)}</small></li>`;
+      }).join('')}</ol>
+    </section>`;
+  }
+
   function dashboard(world, time) {
-    const active = world.members.filter(member => W.presence(world, member, time).location).length;
-    const open = world.tasks.filter(task => task.status !== 'done').length;
-    return `<div class="lw-stats">${[[world.members.length, 'Personal'], [active, 'Prezente'], [world.departments.length, 'Secții'], [open, 'Sarcini deschise']].map(([n, label]) =>
-      `<div><strong>${n}</strong> ${label}</div>`).join('')}</div>
-      <h3>Activitate recentă</h3>${byTime(world.events).slice(0, 40).map(row => {
+    const state = F.stateFor(world, time);
+    const active = world.members.filter(member => W.presence(world, member, time).status === 'La lucru').length;
+    const pending = state.incidents.filter(row => row.status === 'pending').length;
+    const shipped = state.lots.reduce((sum, lot) => sum + (lot.stage === 'shipped' ? lot.quantity : 0), 0);
+    return `<div class="lw-overview">
+      <div class="lw-hero">
+        <div><h3>${h(world.name)}</h3><p>${pending ? pending + ' decizii în așteptare' : active ? 'Schimb activ' : 'Fără personal la lucru'}</p></div>
+        <div class="lw-actions">${button('production-action', 'Comandă nouă', 'order')}${button('production-action', 'Recepție materiale', 'stock')}${button('catalog-open', 'Recrutează')}</div>
+      </div>
+      ${metrics([[active + '/' + world.members.length, 'La lucru'], [state.stock, 'Materiale în stoc'], [shipped, 'Unități expediate'], [pending, 'Decizii în așteptare']])}
+      ${pipeline(world, state, time, true)}
+      ${pending ? '<div class="lw-alert">' + button('production-action', 'Vezi incidentele', 'incidents') + '</div>' : ''}
+      <h3 class="lw-section-title">Activitate recentă</h3><div class="lw-timeline">${byTime(world.events).slice(0, 18).map(row => {
         const member = W.find(world.members, row.member);
         const contact = row.kind === 'Inițiativă' && member && character(member);
         return `<article><small>${h(dt(row.time))} · ${h(row.kind)}</small><p>${member ? h(memberName(member)) + ' · ' : ''}${h(row.text)}</p>
         ${contact ? button('initiative', 'Discută', row.id) : ''}</article>`;
-      }).join('') || empty('Activitatea apare aici pe măsură ce evoluează lumea.')}`;
+      }).join('') || empty('Activitatea apare aici pe măsură ce evoluează fabrica.')}</div></div>`;
   }
 
   function map(world, time) {
@@ -205,37 +238,38 @@
       field('Unități de material', 'quantity', 20, 'number', 'required min="1" max="1000000"'), 'Recepționează');
     const routing = form('factory-routing', F.stages.map(stage => select(stageNames[stage], stage,
       options(world.departments, state.departments[stage], 'Alege secția'))).join(''), 'Salvează fluxul');
-    return `<div class="lw-stats"><div><strong>${state.stock}</strong> materiale în stoc</div>
-      <div><strong>${active.length}</strong> incidente active</div></div>
-      <details${state.orders.length ? '' : ' open'}><summary>Comandă nouă</summary>${orderForm}</details>
-      <details><summary>Recepție materiale</summary>${stockForm}</details>
-      <details><summary>Secții responsabile</summary>${routing}</details>
-      ${active.length ? '<h3>Incidente</h3>' : ''}
+    return `${pipeline(world, state, time)}
+      <div class="lw-tools">
+        <details data-lw-tool="order"${state.orders.length ? '' : ' open'}><summary>Comandă nouă</summary>${orderForm}</details>
+        <details data-lw-tool="stock"><summary>Recepție materiale · ${state.stock} în stoc</summary>${stockForm}</details>
+        <details><summary>Configurează secțiile</summary>${routing}</details>
+      </div>
+      ${active.length ? '<h3 class="lw-section-title" data-lw-tool="incidents" tabindex="-1">Incidente active</h3>' : ''}
       ${active.map(row => {
         const lot = W.find(state.lots, row.lot);
         const title = W.find(state.orders, lot.order).title;
         const actions = row.kind === 'equipment' ? ['repair'] : ['rework', 'scrap'];
-        return `<article><h3>${row.kind === 'equipment' ? 'Oprire utilaj' : 'Lot în carantină'}</h3>
+        return `<article class="lw-incident"><h3>${row.kind === 'equipment' ? 'Oprire utilaj' : 'Lot în carantină'}</h3>
           <p>${h(title)} · lot ${h(lot.id.slice(0, 6))} · ${h(dt(row.time))}</p>
           ${row.status === 'repairing' ? empty('Intervenție aprobată. Progresează în schimbul de mentenanță.') :
             form('factory-decision', `<input type="hidden" name="id" value="${h(row.id)}">` +
             select('Decizie', 'decision', actions.map(action => option(action, {repair: 'Aprobă intervenția',
               rework: 'Reia producția', scrap: 'Casează lotul'}[action])).join('')), 'Aplică decizia')}</article>`;
       }).join('')}
-      <h3>Comenzi și loturi</h3>
+      <h3 class="lw-section-title">Comenzi și loturi</h3>
       ${[...state.orders].reverse().map(order => {
         const lots = state.lots.filter(lot => lot.order === order.id);
         const shipped = lots.filter(lot => lot.stage === 'shipped').reduce((n, lot) => n + lot.quantity, 0);
         const remaining = lots.some(lot => !['shipped', 'scrapped'].includes(lot.stage));
         const status = remaining ? 'În lucru' : shipped === order.quantity ? 'Finalizată' : 'Închisă cu pierderi';
-        return `<article><h3>${h(order.title)}</h3><p>${status} · ${shipped}/${order.quantity} expediate</p>
-          <ul>${lots.map(lot => {
+        return `<details class="lw-order"${remaining || lots.length === 1 ? ' open' : ''}><summary><span>${h(order.title)}</span><small>${status} · ${shipped}/${order.quantity} expediate</small></summary>
+          <progress max="${order.quantity}" value="${shipped}" aria-label="Unități expediate"></progress><ul>${lots.map(lot => {
             const worker = W.find(world.members, lot.worker);
             const detail = lot.stage === 'production' ? ` · ${lot.progress * 15}/45 min` :
               lot.stage === 'materials' && state.stock < lot.quantity ? ' · așteaptă materiale' : '';
-            return `<li>${h(lot.id.slice(0, 6))} · ${lot.quantity} buc. · ${F.labels[lot.stage]}${detail}${worker ?
-              ' · ' + h(memberName(worker)) : ''}</li>`;
-          }).join('')}</ul></article>`;
+            return `<li><strong>${h(lot.id.slice(0, 6))}</strong> <span>${lot.quantity} buc.</span> <span class="lw-chip" data-stage="${lot.stage}">${F.labels[lot.stage]}</span><span>${detail}${worker ?
+              ' · ' + h(memberName(worker)) : ''}</span></li>`;
+          }).join('')}</ul></details>`;
       }).join('') || empty('Nu sunt comenzi înregistrate.')}
       ${state.decisions.length ? `<h3>Decizii recente</h3><ul>${[...state.decisions].reverse().slice(0, 10).map(row =>
         `<li>${h(dt(row.time))} · ${decisionLabels[row.action]}</li>`).join('')}</ul>` : ''}`;
@@ -300,11 +334,11 @@
     try { data = load(); } catch (error) { report(error); return; }
     const world = W.find(data.worlds, selected);
     CC.clearImages();
-    body.innerHTML = `<section class="lw-worlds">${select('Lume', '_world', options(data.worlds, selected, 'Alege o lume'))}
+    body.innerHTML = `<section class="lw-worlds">${select('Fabrică', '_world', options(data.worlds, selected, 'Alege o fabrică'))}
       <details${data.worlds.length ? '' : ' open'}><summary>Creează o fabrică</summary>${form('create', field('Numele fabricii', 'name', 'Fabrica mea', 'text', 'required maxlength="120"'), 'Creează')}</details>
-      <label>Importă lume JSON<input type="file" name="_import" accept=".json,application/json"></label>
+      <label>Importă catalog sau fabrică<input type="file" name="_import" accept=".json,.zip"></label>
       ${button('catalog-open', 'Catalog de personaje')}
-      ${world ? button('export', 'Exportă lumea') +
+      ${world ? button('export', 'Exportă fabrica') +
         `<details><summary>Redenumește lumea</summary>${form('rename', field('Nume', 'name', world.name, 'text', 'required maxlength="120"'))}</details>` : ''}</section>`;
     if (tab === 'catalog') {
       body.insertAdjacentHTML('beforeend', '<section class="lw-content cc-content">' +
@@ -457,6 +491,15 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       if (action === 'catalog-cancel') CC.clearPreview();
       if (action === 'export') return exportWorld(W.find(load().worlds, selected));
       if (action === 'voice') return await speak(W.find(load().worlds, selected), id);
+      if (action === 'production-action') {
+        tab = 'production';
+        editor = null;
+        render();
+        const target = body.querySelector('[data-lw-tool="' + id + '"]');
+        if (target instanceof HTMLDetailsElement) target.open = true;
+        (target?.querySelector('input') || target)?.focus();
+        return;
+      }
       if (action === 'tab') { tab = id; editor = null; }
       if (action === 'cancel-edit') editor = null;
       if (action.startsWith('edit-')) editor = {kind: action.slice(5), id};
@@ -494,21 +537,26 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       notice.textContent = '';
       render();
     }
-    if (input.name === '_catalogFile' && input.files?.length) {
-      setBusy(true);
-      notice.textContent = '';
-      try { await CC.stage(input.files[0]); }
-      catch (error) { report(error); }
-      finally { setBusy(false); render(); }
-      return;
-    }
-    if (input.name !== '_import' || !input.files?.length) return;
+    if (!['_catalogFile', '_import'].includes(input.name) || !input.files?.length) return;
+    notice.textContent = '';
     setBusy(true);
     try {
       const file = input.files[0];
-      if (file.size > 5_000_000) throw Error('Fișierul depășește 5 MB.');
-      const data = JSON.parse(await file.text());
-      if (data.schema !== 1) throw Error('Format Living Worlds incompatibil.');
+      const catalogPicker = input.name === '_catalogFile';
+      const zip = /\.zip$/i.test(file.name);
+      const data = catalogPicker || zip ? undefined : await C.readJSON(file);
+      if (catalogPicker || zip || C.isManifest(data)) {
+        if (!catalogPicker) {
+          tab = 'catalog';
+          catalogRole = '';
+        }
+        notice.textContent = 'Se citește catalogul…';
+        await CC.stage(file, data);
+        notice.textContent = '';
+        return;
+      }
+      if (data?.schema !== 1 || !data.world) throw Error('Alege un catalog Taifas JSON/ZIP sau un export JSON al fabricii.');
+      if (file.size > 5_000_000) throw Error('Exportul fabricii depășește limita de 5 MB.');
       const world = W.validate(data.world);
       world.id = W.id();
       await mutate(store => store.worlds.push(world));

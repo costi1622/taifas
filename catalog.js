@@ -75,10 +75,10 @@
   }
 
   function clearPreview() { incoming = preview = null; }
-  async function stage(file) {
+  async function stage(file, manifest) {
     clearPreview();
     await load();
-    const candidate = await C.parse(file);
+    const candidate = await C.parse(file, manifest);
     const plan = C.plan(state, chars, candidate);
     incoming = candidate;
     preview = plan;
@@ -163,7 +163,7 @@
   function markup(world, role, helpers) {
     const versions = Object.entries(state.catalogs).map(([id, row]) => h(id.slice(1)) + ' · revizia ' + row.revision);
     return `<h3>Catalog de personaje</h3>${versions.length ? '<p>' + versions.join(' / ') + '</p>' : ''}
-      <label>Încarcă un catalog JSON sau ZIP<input type="file" name="_catalogFile" accept=".json,.zip"></label>
+      <label>Importă catalogul (JSON sau ZIP, max. 64 MiB)<input type="file" name="_catalogFile" accept=".json,.zip"></label>
       ${previewMarkup()}${picker(world, role, helpers)}`;
   }
 

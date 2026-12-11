@@ -1,8 +1,8 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const CACHE = 'taifas2-16.3.0-living-factory';   // ↑ crește la fiecare versiune
-const SHELL = ['./', './index.html', './app.js', './app.js?v=16.3.0', './factory-core.js?v=16.3.0', './worlds-core.js?v=16.3.0', './worlds.js?v=16.3.0', './catalog-core.js?v=16.3.0', './catalog.js?v=16.3.0', './worlds.css?v=16.3.0', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png', './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2'];
+const CACHE = 'taifas2-16.3.0-living-factory-ui2';   // ↑ crește la fiecare versiune
+const SHELL = ['./', './index.html', './app.js', './app.js?v=16.3.0-ui2', './factory-core.js?v=16.3.0-ui2', './worlds-core.js?v=16.3.0-ui2', './worlds.js?v=16.3.0-ui2', './catalog-core.js?v=16.3.0-ui2', './catalog.js?v=16.3.0-ui2', './worlds.css?v=16.3.0-ui2', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png', './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))));
