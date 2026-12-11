@@ -1,0 +1,85 @@
+#livingWorlds {
+  color-scheme: dark;
+  background: #10191d;
+  color: #ecf4f3;
+  border: 1px solid #395359;
+  border-radius: 20px;
+  width: min(940px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(890px, calc(100dvh - 24px));
+  padding: 0;
+  overflow: auto;
+  font: inherit;
+}
+
+#livingWorlds::backdrop { background: rgb(5 12 14 / 76%); }
+#livingWorlds *, #livingWorlds *::before { box-sizing: border-box; }
+#livingWorlds > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #16272b;
+  padding: 16px clamp(14px, 4vw, 32px);
+  border-bottom: 1px solid #395359;
+}
+#livingWorlds h2, #livingWorlds h3, #livingWorlds p { margin: 0; }
+#livingWorlds h2 { font-size: clamp(1.05rem, 3.2vw, 1.65rem); }
+#livingWorlds h3 { font-size: 1rem; }
+#livingWorlds small, #livingWorlds .lw-muted { color: #adc1c3; }
+#livingWorlds .lw-body { padding: clamp(14px, 4vw, 32px); }
+#livingWorlds [role=status] { color: #f5d992; margin: 8px clamp(14px, 4vw, 32px) 0; }
+#livingWorlds [role=status]:empty { display: none; }
+#livingWorlds nav, #livingWorlds .lw-worlds, #livingWorlds .lw-clock, #livingWorlds .lw-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+#livingWorlds .lw-clock { margin: 16px 0; align-items: center; }
+#livingWorlds .lw-clock small { flex: 1 0 100%; }
+#livingWorlds nav { margin-bottom: 18px; }
+#livingWorlds form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 6px 0; }
+#livingWorlds label { display: grid; gap: 4px; font-size: .88rem; }
+#livingWorlds .lw-check { display: inline-flex; gap: 5px; align-items: center; margin-inline-end: 6px; }
+#livingWorlds fieldset { border: 1px solid #395359; border-radius: 8px; min-width: 0; }
+#livingWorlds input, #livingWorlds select, #livingWorlds textarea, #livingWorlds button {
+  font: inherit;
+  color: inherit;
+  background: #1d3136;
+  border: 1px solid #4b676b;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 10px;
+}
+#livingWorlds input[type=file] { width: min(215px, 100%); }
+#livingWorlds button, #livingWorlds summary { cursor: pointer; }
+#livingWorlds button:hover, #livingWorlds button[aria-pressed=true], #livingWorlds form > button {
+  background: #a4e7ca;
+  color: #10251c;
+}
+#livingWorlds :focus-visible { outline: 2px solid #a4e7ca; outline-offset: 2px; }
+#livingWorlds button:disabled { opacity: .6; cursor: wait; }
+#livingWorlds textarea { min-height: 72px; width: min(410px, 100%); resize: vertical; }
+#livingWorlds select { max-width: min(290px, 100%); }
+#livingWorlds article, #livingWorlds details, #livingWorlds .lw-stats > div {
+  background: #15252a;
+  border: 1px solid #324a4f;
+  border-radius: 12px;
+  margin: 6px 0;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+#livingWorlds article p { white-space: pre-wrap; margin: 4px 0; }
+#livingWorlds article button + button { margin-inline-start: 5px; }
+#livingWorlds .lw-stats { margin-bottom: 16px; }
+#livingWorlds .lw-stats strong { color: #a4e7ca; font-size: 1.25rem; }
+#livingWorlds .lw-map { display: grid; grid-auto-columns: minmax(155px, 1fr); gap: 8px; overflow: auto; }
+#livingWorlds .lw-map article { margin: 0; }
+#livingWorlds .lw-messages { max-height: 42dvh; overflow: auto; }
+#livingWorlds [data-lw-form=say] label { flex: 1 1 240px; }
+#livingWorlds [data-lw-form=say] textarea { width: 100%; }
