@@ -129,6 +129,9 @@
         return `<article data-cc-card><div class="cc-portrait">${image(entry.photo)}</div>
           <h3 data-cc-name>${h(entry.values.name)}${char && char.name !== entry.values.name ? ' · ' + h(char.name) : ''}</h3>
           <small>${h(key)}${entry.values.photoAgeManual ? ' · ' + entry.values.photoAgeManual + ' ani' : ''}</small>
+          ${entry.collection ? '<p class="lw-muted">' + h(entry.collection) + '</p>' : ''}
+          ${entry.gallery?.length ? `<details class="cc-gallery"><summary>Galerie (${entry.gallery.length})</summary>
+            ${entry.gallery.map(item => `<figure>${image(item.photo)}<figcaption>${h(item.role || item.name)}</figcaption></figure>`).join('')}</details>` : ''}
           ${entry.values.tag ? '<p>' + h(entry.values.tag) + '</p>' : ''}
           ${entry.values.persona ? '<details><summary>Fișa personajului</summary><p>' + h(entry.values.persona) + '</p></details>' : ''}
           ${char ? (world ? assigned ? '<p>Deja repartizat</p>' :
@@ -163,7 +166,7 @@
   function markup(world, role, helpers) {
     const versions = Object.entries(state.catalogs).map(([id, row]) => h(id.slice(1)) + ' · revizia ' + row.revision);
     return `<h3>Catalog de personaje</h3>${versions.length ? '<p>' + versions.join(' / ') + '</p>' : ''}
-      <label>Importă catalogul (JSON sau ZIP, max. 64 MiB)<input type="file" name="_catalogFile" accept=".json,.zip"></label>
+      <label>Importă catalogul (inclusiv JSON V10, max. 64 MiB)<input type="file" name="_catalogFile" accept=".json,.zip"></label>
       ${previewMarkup()}${picker(world, role, helpers)}`;
   }
 

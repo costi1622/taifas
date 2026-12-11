@@ -236,3 +236,6 @@
   #livingWorlds .lw-flow li::after { display: none; }
   #livingWorlds .lw-hero { padding: 12px; }
 }
+#livingWorlds .cc-gallery figure { margin: 8px 0; }
+#livingWorlds .cc-gallery img { width: 100%; max-height: 220px; object-fit: contain; }
+#livingWorlds .cc-gallery figcaption { color: #bfd0d1; font-size: .85rem; }

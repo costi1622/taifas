@@ -545,7 +545,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       const catalogPicker = input.name === '_catalogFile';
       const zip = /\.zip$/i.test(file.name);
       const data = catalogPicker || zip ? undefined : await C.readJSON(file);
-      if (catalogPicker || zip || C.isManifest(data)) {
+      if (catalogPicker || zip || C.isManifest(data) || C.isV10(data)) {
         if (!catalogPicker) {
           tab = 'catalog';
           catalogRole = '';

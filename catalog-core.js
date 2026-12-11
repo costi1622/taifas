@@ -107,7 +107,13 @@
       const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
       check(match && match[2].length <= Math.ceil(10 * MB / 3) * 4, 'Fotografia trebuie să fie JPEG, PNG sau WebP încorporat.');
       mime = match[1];
-      bytes = Uint8Array.from(atob(match[2]), char => char.charCodeAt(0));
+      if (Uint8Array.fromBase64) {
+        bytes = Uint8Array.fromBase64(match[2]);
+      } else {
+        const decoded = atob(match[2]);
+        bytes = new Uint8Array(decoded.length);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = decoded.charCodeAt(i);
+      }
     }
     const header = [...bytes.subarray(0, 12)];
     const signature = mime === 'image/png' ? header.slice(0, 8).join() === '137,80,78,71,13,10,26,10' :
@@ -133,12 +139,33 @@
   }
   const isManifest = value => object(value) && value.format === 'taifas-character-catalog';
 
+  const isV10 = value => object(value) && value.version === 10 && Array.isArray(value.characters);
+
+  function fromV10(data) {
+    check(data.characters.length <= 1000, 'Catalogul V10 depășește 1.000 de fișe.');
+    const characters = data.characters.map(row => {
+      check(object(row) && ['Aprobat', 'De făcut'].includes(row.status), 'Fișă V10 cu stare incompatibilă.');
+      const character = {id:row.id, name:row.name, status:row.status === 'Aprobat' ? 'ready' : 'draft'};
+      if (row.desc != null) Object.assign(character, {tag:row.desc, persona:row.desc});
+      if (row.age != null) character.age = row.age;
+      if (row.img) character.photo = row.img;
+      if (row.collection != null) character.collection = row.collection;
+      if (row.gallery != null) character.gallery = row.gallery;
+      return character;
+    });
+    return {format:'taifas-character-catalog', schemaVersion:1, catalogId:'taifas-catalog-interactiv',
+      revision:data.version, characters};
+  }
+
   async function parse(file, json) {
     checkUploadSize(file);
     const isZip = /\.zip$/i.test(file.name);
     check(isZip || /\.json$/i.test(file.name), 'Alege un catalog JSON sau ZIP Taifas.');
     const zip = isZip ? await unpack(new Uint8Array(await file.arrayBuffer())) : null;
-    const manifest = zip ? decodeJSON(decoder.decode(await zip.read('manifest.json'))) : json ?? await readJSON(file);
+    const source = zip ? decodeJSON(decoder.decode(await zip.read('manifest.json'))) : json ?? await readJSON(file);
+    const legacy = !zip && isV10(source);
+    const manifest = legacy ? fromV10(source) : source;
+    const metadata = legacy ? ['collection', 'gallery'] : [];
     check(isManifest(manifest) && manifest.schemaVersion === 1 &&
       identifier(manifest.catalogId) && Number.isSafeInteger(manifest.revision) && manifest.revision > 0 &&
       Array.isArray(manifest.characters) && manifest.characters.length <= 1000, 'Manifest de catalog invalid.');
@@ -147,7 +174,7 @@
     for (const raw of manifest.characters) {
       check(object(raw) && identifier(raw.id) && !ids.has(raw.id), 'ID de personaj invalid sau duplicat.');
       ids.add(raw.id);
-      check(Object.keys(raw).every(key => ['id', 'status', 'photo', 'age', 'elVoice'].includes(key) || own(fields, key)),
+      check(Object.keys(raw).every(key => ['id', 'status', 'photo', 'age', 'elVoice', ...metadata].includes(key) || own(fields, key)),
         'Câmp necunoscut la ' + raw.id + '.');
       const status = raw.status ?? 'ready';
       check(['ready', 'draft'].includes(status), 'Stare necunoscută la ' + raw.id + '.');
@@ -173,7 +200,26 @@
           if (zip) paths.set(raw.photo, photo);
         }
       }
-      entries.push({id:raw.id, status, values, photo, voice:raw.elVoice || ''});
+      const entry = {id:raw.id, status, values, photo, voice:raw.elVoice || ''};
+      if (own(raw, 'collection')) {
+        check(typeof raw.collection === 'string' && raw.collection.length <= 200, 'Colecție V10 invalidă la ' + raw.id + '.');
+        entry.collection = raw.collection;
+      }
+      if (own(raw, 'gallery')) {
+        check(Array.isArray(raw.gallery) && raw.gallery.length <= 100, 'Galerie V10 invalidă la ' + raw.id + '.');
+        entry.gallery = [];
+        const galleryIds = new Set();
+        for (const item of raw.gallery) {
+          check(object(item) && identifier(item.id) && !galleryIds.has(item.id) &&
+            typeof item.name === 'string' && item.name.length <= 200 &&
+            typeof item.role === 'string' && item.role.length <= 200, 'Fotografie de galerie incompatibilă la ' + raw.id + '.');
+          galleryIds.add(item.id);
+          const image = await photoOf(item.img, null);
+          photos.set(image.key, image.blob);
+          entry.gallery.push({id:item.id, name:item.name, role:item.role, photo:image.key});
+        }
+      }
+      entries.push(entry);
     }
     if (zip) for (const path of zip.paths) check(path === 'manifest.json' || paths.has(path), 'Fișier nespecificat în manifest: ' + path);
     entries.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -209,6 +255,9 @@
       const changes = [];
       const next = {...entry, photo:entry.photo || previous?.photo || '', voice:entry.voice || previous?.voice || '',
         values:{...previous?.values, ...entry.values}};
+      for (const field of ['collection', 'gallery']) {
+        if (!own(next, field) && previous && own(previous, field)) next[field] = previous[field];
+      }
       if (char) for (const [field, value] of Object.entries(entry.values)) {
         if (equal(previous.values[field], value) || equal(char[field], value)) continue;
         const clean = own(previous.applied, field) && equal(char[field], previous.applied[field]);
@@ -216,7 +265,7 @@
       }
       const matches = char ? [] : names.get(normalizeName(entry.values.name)) || [];
       return {key, next, changes, matches, characterId:char?.id || '', kind:!previous ? 'new' :
-        ['id', 'status', 'values', 'photo', 'voice'].every(field => equal(previous[field], next[field])) ? 'same' : 'update',
+        ['id', 'status', 'values', 'photo', 'voice', 'collection', 'gallery'].every(field => equal(previous[field], next[field])) ? 'same' : 'update',
         photoChanged:!!previous && previous.photo !== next.photo,
         review:!char && (!complete(next) || matches.length > 0 || !!previous || incomingNames.get(normalizeName(entry.values.name)) > 1)};
     });
@@ -285,5 +334,5 @@
     }
   }
 
-  globalThis.TaifasCatalog = {parse, readJSON, isManifest, empty, plan, apply, review, linked, complete, equal};
+  globalThis.TaifasCatalog = {parse, readJSON, isManifest, isV10, empty, plan, apply, review, linked, complete, equal};
 })();
