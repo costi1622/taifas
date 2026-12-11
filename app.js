@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.1.0';
+const APP_VER = '16.2.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -89,7 +89,73 @@ const saveSettings = () => DB.set('settings', S);
 // 10.6 (C): salvările de personaje se adună (multe pe rând = o singură scriere, la 30 ms); la ieșirea din aplicație se scriu imediat
 let scPend = null;
 function saveChars(){ if(!scPend){ let res, rej; const pr = new Promise((a, b) => { res = a; rej = b; }); scPend = {pr, res, rej, t:setTimeout(scFlush, 30)}; } return scPend.pr; }
-function scFlush(){ const x = scPend; if(!x) return Promise.resolve(); scPend = null; clearTimeout(x.t); return DB.set('chars', chars).then(x.res, x.rej); }
+let charWrite = Promise.resolve();
+let savedChars = [];
+const sameCharValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function queueCharWrite(run){
+  const next = charWrite.then(run);
+  charWrite = next.catch(() => {});
+  return next;
+}
+function characterTransaction(keys, update){
+  return new Promise((resolve, reject) => {
+    if(DB.restoreTask) throw Error('O restaurare este în curs.');
+    const tx = DB.db.transaction('kv', 'readwrite');
+    const store = tx.objectStore('kv');
+    const data = {};
+    let result, failure, remaining = keys.length;
+    const abort = error => {
+      failure = error;
+      tx.abort();
+    };
+    tx.onabort = () => reject(failure || tx.error || Error('Stocarea locală a anulat operațiunea.'));
+    tx.oncomplete = () => resolve(result);
+    for(const key of keys){
+      const request = store.get(key);
+      request.onsuccess = () => {
+        data[key] = request.result;
+        if(--remaining) return;
+        try{ result = update(data, store, abort); }
+        catch(error){ abort(error); }
+      };
+    }
+  });
+}
+function scFlush(){
+  const pending = scPend;
+  if(!pending) return charWrite;
+  scPend = null;
+  clearTimeout(pending.t);
+  const saved = queueCharWrite(async () => {
+    const local = structuredClone(chars);
+    const before = new Map(savedChars.map(c => [c.id, c]));
+    const edited = new Map(local.map(c => [c.id, c]));
+    await characterTransaction(['chars'], (data, store) => {
+      const current = new Map((data.chars || []).map(c => [c.id, c]));
+      for(const id of before.keys()) if(!edited.has(id)) current.delete(id);
+      for(const [id, row] of edited){
+        const prior = before.get(id);
+        const disk = current.get(id);
+        if(!prior){ if(!disk) current.set(id, row); continue; }
+        if(!disk) continue;
+        for(const key of new Set([...Object.keys(prior), ...Object.keys(row)])){
+          if(sameCharValue(prior[key], row[key])) continue;
+          if(Object.hasOwn(row, key)) disk[key] = row[key];
+          else delete disk[key];
+        }
+      }
+      store.put([...current.values()], 'chars');
+    });
+    savedChars = local;
+  });
+  saved.then(pending.res, pending.rej);
+  return saved.catch(() => {});
+}
+async function flushCharacterEdits(){
+  const pending = scPend?.pr;
+  await scFlush();
+  await pending;
+}
 addEventListener('pagehide', () => { scFlush(); });
 document.addEventListener('visibilitychange', () => { if(document.hidden) scFlush(); });
 // 10.6 (C): formatele de dată se construiesc o dată (toLocale…String le construia la fiecare apel)
@@ -20657,6 +20723,7 @@ async function init(){
   onlyOurProviders();   // 9.19: la fiecare pornire (și după o restaurare dintr-un backup vechi)
   if(cspSync(true)) return;   // 8.20: adresă nouă → repornim o dată, ca politica de securitate să o permită
   chars = (await DB.get('chars') || []).filter(c => c && c.id && c.name);
+  savedChars = structuredClone(chars);
   for(const c of chars) if(c.referenceSetup === c.photo && sheetOn(c)) kitEnsure(c,{gen:true,toast:true});
   { let dch = false; for(const c of chars) if(duoFix(c)) dch = true; if(dch) saveChars(); }   // 14.3: al doilea personaj din duo devine personaj complet
   groups = (await DB.get('groups') || []).filter(g => g && g.id && Array.isArray(g.members));   // 9.44

@@ -1,6 +1,8 @@
 (() => {
   'use strict';
   const W = TaifasWorldsCore;
+  const CC = TaifasCatalogUI;
+  let catalogRole = '';
   const key = 'taifas.living-worlds.v1';
   const launcher = document.getElementById('btnWorlds');
   const dialog = document.getElementById('livingWorlds');
@@ -112,7 +114,7 @@
       field('Ora pauzei', 'breakAt', member?.breakAt || '12:00', 'time', 'required') +
       field('Durata pauzei (minute)', 'breakLength', member?.breakLength ?? 30, 'number', 'min="0" max="180" required') +
       area('Profil profesional', 'profile', member?.profile, 'maxlength="2000"');
-    return `<details${member || !world.members.length ? ' open' : ''}><summary>${member ? 'Editează repartizarea' : 'Repartizează din catalog'}</summary>
+    return button('catalog-open', 'Recrutează din catalog') + `<details${member || !world.members.length ? ' open' : ''}><summary>${member ? 'Editează repartizarea' : 'Repartizează din catalog'}</summary>
       ${member || available.length ? form('member', fields, member ? 'Salvează repartizarea' : 'Repartizează') : empty('Adaugă personaje în catalogul Taifas pentru a le repartiza aici.')}
       ${member ? button('cancel-edit', 'Renunță') : ''}</details>
       ${world.members.map(item => {
@@ -129,7 +131,7 @@
   function structure(world) {
     return [['departments', 'Secții'], ['locations', 'Locații'], ['roles', 'Funcții']].map(([kind, label]) =>
       `<section><h3>${label}</h3>${world[kind].map(row => {
-        if (editor?.kind !== kind || editor.id !== row.id) return `<article>${h(row.name)} ${button('edit-' + kind, 'Editează', row.id)}</article>`;
+        if (editor?.kind !== kind || editor.id !== row.id) return `<article>${h(row.name)} ${button('edit-' + kind, 'Editează', row.id)} ${kind === 'roles' ? button('catalog-open', 'Recrutează', row.id) : ''}</article>`;
         return structureForm(world, kind, row) + button('cancel-edit', 'Renunță');
       }).join('')}<details><summary>Adaugă</summary>${structureForm(world, kind)}</details></section>`).join('');
   }
@@ -196,12 +198,18 @@
     let data;
     try { data = load(); } catch (error) { report(error); return; }
     const world = W.find(data.worlds, selected);
+    CC.clearImages();
     body.innerHTML = `<section class="lw-worlds">${select('Lume', '_world', options(data.worlds, selected, 'Alege o lume'))}
       <details${data.worlds.length ? '' : ' open'}><summary>Creează o fabrică</summary>${form('create', field('Numele fabricii', 'name', 'Fabrica mea', 'text', 'required maxlength="120"'), 'Creează')}</details>
       <label>Importă lume JSON<input type="file" name="_import" accept=".json,application/json"></label>
+      ${button('catalog-open', 'Catalog de personaje')}
       ${world ? button('export', 'Exportă lumea') +
         `<details><summary>Redenumește lumea</summary>${form('rename', field('Nume', 'name', world.name, 'text', 'required maxlength="120"'))}</details>` : ''}</section>`;
-    if (world) {
+    if (tab === 'catalog') {
+      body.insertAdjacentHTML('beforeend', '<section class="lw-content cc-content">' +
+        (world ? button('tab', 'Înapoi la personal', 'staff') : '') + CC.markup(world, catalogRole, {select, options}) + '</section>');
+      CC.images(body);
+    } else if (world) {
       const time = W.at(world);
       const tabs = {dashboard: 'Panou', map: 'Hartă', staff: 'Personal', structure: 'Structură', operations: 'Operațiuni', notes: 'Memorie', conversation: 'Conversație'};
       const sections = {dashboard, map, staff, structure, operations, notes: notebook, conversation};
@@ -320,6 +328,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
     } catch (error) { toast(error.message); }
   });
 
+  dialog.addEventListener('close', () => CC.clearImages());
   dialog.querySelector('.lw-close').addEventListener('click', () => dialog.close());
 
   body.addEventListener('click', async event => {
@@ -328,6 +337,12 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
     const {lw: action, id} = btn.dataset;
     notice.textContent = '';
     try {
+      if (action === 'catalog-open') {
+        setBusy(true);
+        try { await CC.load(); tab = 'catalog'; catalogRole = id; }
+        finally { setBusy(false); }
+      }
+      if (action === 'catalog-cancel') CC.clearPreview();
       if (action === 'export') return exportWorld(W.find(load().worlds, selected));
       if (action === 'voice') return await speak(W.find(load().worlds, selected), id);
       if (action === 'tab') { tab = id; editor = null; }
@@ -367,6 +382,14 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       notice.textContent = '';
       render();
     }
+    if (input.name === '_catalogFile' && input.files?.length) {
+      setBusy(true);
+      notice.textContent = '';
+      try { await CC.stage(input.files[0]); }
+      catch (error) { report(error); }
+      finally { setBusy(false); render(); }
+      return;
+    }
     if (input.name !== '_import' || !input.files?.length) return;
     setBusy(true);
     try {
@@ -387,6 +410,14 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
     finally { setBusy(false); render(); }
   });
 
+  body.addEventListener('input', event => {
+    if (event.target.name !== '_catalogSearch') return;
+    const query = event.target.value.trim().toLocaleLowerCase('ro');
+    for (const card of body.querySelectorAll('[data-cc-card]')) {
+      card.hidden = !card.querySelector('[data-cc-name]').textContent.toLocaleLowerCase('ro').includes(query);
+    }
+  });
+
   body.addEventListener('submit', async event => {
     const target = event.target;
     event.preventDefault();
@@ -401,7 +432,18 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
     setBusy(true);
     notice.textContent = action === 'say' ? 'Se generează răspunsul…' : '';
     try {
-      if (action === 'say') {
+      if (action === 'catalog-apply') {
+        await CC.apply(data);
+        notice.textContent = 'Revizia a fost aplicată.';
+      } else if (action === 'catalog-review') {
+        await CC.review(data);
+        notice.textContent = 'Fișa a fost salvată.';
+      } else if (action === 'catalog-recruit') {
+        await CC.load();
+        await mutate((_, world) => CC.recruit(world, data, W));
+        notice.textContent = 'Selecția a fost repartizată.';
+        tab = 'staff';
+      } else if (action === 'say') {
         await reply(requireText(get('text')));
         if (notice.textContent === 'Se generează răspunsul…') notice.textContent = '';
       } else await mutate((store, world) => {
