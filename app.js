@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.9.5';
+const APP_VER = '16.0.10.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -19237,19 +19237,19 @@ async function lookRevert(c){
 /* ───────── EDITOR ───────── */
 let ed = null; // {id|null, photoBlob|null, photoKey}
 function edModeSet(adv){ $('#vEdit').classList.toggle('ed-advanced', adv); $('#vEdit').classList.toggle('ed-simple', !adv); $('#edMode').textContent = adv ? '✨ Mod simplu' : '⚙️ Avansat'; $('#edMode').setAttribute('aria-pressed', String(adv)); }
-const STUDIO_FIELDS = ['edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edElVoice','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
+const STUDIO_FIELDS = ['edAge','edElSpeed','edElStability','edElSimilarity','edElModel','edElAdaptive','edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edElVoice','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
 let studioDraftWrites = Promise.resolve();
 function studioSource(source){
   ed.source = source;
   $('#edSource').hidden = source === 'edit';
   $('#edStudioWork').hidden = !source;
   $('#edStudioWork').classList.toggle('studio-upload', source === 'upload');
-  $('#edNext').disabled = !source;
+  $('#edNext').disabled = false;
   $('#edCrea').classList.toggle('studio-source-hidden', source === 'upload' && !ownMode());
   $('#edSource').querySelectorAll('[data-studio]').forEach(button => button.classList.toggle('on',button.dataset.studio === source));
 }
 function storeStudioDraft(){
-  if(!ed || ed.id || ed.restoring || edSaving || !ed.source) return;
+  if(!ed || ed.id || ed.restoring || edSaving) return;
   const snapshot = {
     fields:Object.fromEntries(STUDIO_FIELDS.map(id => [id,$('#' + id).value])),
     step:edStep, source:ed.source, photo:ed.photoBlob, full:ed.fullBlob, box:ed.fullBox,
@@ -19269,7 +19269,7 @@ function restoreStudioDraft(d){
   $('#edStrict').checked = d.strict !== false;
   $('#edPrepareRefs').checked = !!d.prepare;
   $('#edDuo').checked = !!d.duo; $('#edDuoBox').hidden = !d.duo;
-  studioSource(['upload','describe','surprise'].includes(d.source) ? d.source : 'describe');
+  studioSource(['upload','describe','surprise'].includes(d.source) ? d.source : '');
   if(d.frame && CR_FRAMES[d.frame]) ed.cr.frame = d.frame;
   if(d.zones) ed.cr.z = d.zones;
   if(d.manual){ ed.cr.manual = true; ed.cr.enFor = crKey(); }
@@ -19344,7 +19344,7 @@ async function openEditor(id){
   $$('#edPersonalityPresets button').forEach(b => b.classList.remove('on')); $$('#edLookPresets button').forEach(b => b.classList.toggle('on', (c?.stil || 'photo') === b.dataset.look));
   $('#edOutfit').value = c?.outfitLock || ''; $('#edStrict').checked = c ? !!c.strictIdentity : true;
   $('#edPrepareRefs').checked = !c && S.preKit !== 'off';
-  $('#edName').value = c?.name || ''; $('#edTag').value = c?.tag || '';
+  $('#edAge').value = Number.isInteger(c?.age) ? String(c.age) : ''; $('#edName').value = c?.name || ''; $('#edTag').value = c?.tag || '';
   $('#edAspect').value = c?.aspect || ''; $('#edPersona').value = c?.persona || '';
   duoFill(c);   // 9.63
   $('#edCallLang').value = callLanguage(c) ? c.callLang : '';
@@ -19612,6 +19612,8 @@ async function persistEditorCharacter(target, draft, baseline, isNew){
 async function saveEditorNow(){
   let name = $('#edName').value.trim();
   if(!name){ edGo(1); toast('Pune un nume.'); $('#edName').focus(); return; }
+  const ageRaw = $('#edAge').value.trim();
+  if($('#edAge').validity.badInput || (ageRaw && (!/^\d{1,3}$/.test(ageRaw) || Number(ageRaw)>130))){ edGo(1); toast('Vârstă invalidă.'); $('#edAge').focus(); return; }
   const duo = duoRead(); if(duo === false) return;   // 9.63
   const E = ed, existing = E.id ? charById(E.id) : null;
   if(E.id && !existing) throw Error('Personajul nu mai există.');
@@ -19623,6 +19625,7 @@ async function saveEditorNow(){
   const baseline = structuredClone(target), retire = new Set(), created = [];
   const writeImage = async blob=>{ const key = await saveImg(blob); created.push(key); return key; };
   let c = structuredClone(baseline);
+  if(ageRaw) c.age = Number(ageRaw); else delete c.age;
   try{
     if(E.photoBlob && P) c.aiPortrait = !!E.aiPortrait;
     else if(E.photoBlob){ const old = c.photo; c.photo = await writeImage(E.photoBlob); if(old) keepStudioReference(c, 'portrait', old); c.aiPortrait = !!E.aiPortrait;
@@ -20292,7 +20295,7 @@ function bind(){
   $('#setList').addEventListener('click', e => { const r = e.target.closest('[data-p]'); if(r) openSetPanel(r.dataset.p); });
   $('#edSteps').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if(b) edGo(+b.dataset.s); });
   $('#edBack').onclick = () => edGo(edStep - 1);
-  $('#edNext').onclick = () => edStep < 4 ? edGo(edStep + 1) : saveEditor();
+  $('#edNext').onclick = () => { if(edStep === 2 && ed && !ed.source) studioSource('describe'); return edStep < 4 ? edGo(edStep + 1) : saveEditor(); };
   $('#edGreet').addEventListener('input', drawEdPreview);
   $('#edName').addEventListener('input', drawEdPreview);
   $('#vHome').addEventListener('click', e => {
@@ -20502,7 +20505,7 @@ function bind(){
   $('#edRedesc').onclick = runDescribe;
   $('#edCheck').onclick = runVerify;
   $('#edDraft').onclick = runDraft;
-  $('#edGen').onclick = () => { if(!$('#edPrompt').value.trim() && $('#edAspect').value.trim()) $('#edPrompt').value = $('#edAspect').value.trim(); edGo(1); setTimeout(() => $('#edCrea').scrollIntoView({block:'start', behavior:'smooth'}), 60); };   // 9.25: un singur loc pentru poză
+  $('#edGen').onclick = () => { if(!$('#edPrompt').value.trim() && $('#edAspect').value.trim()) $('#edPrompt').value = $('#edAspect').value.trim(); edGo(2); setTimeout(() => $('#edCrea').scrollIntoView({block:'start', behavior:'smooth'}), 60); };   // 9.25: un singur loc pentru poză
   // 9.24–9.25: personajul din descriere (poza întreagă)
   const studioGenerate = n => {
     const frame = CR_FRAMES[ed.cr.frame], model = crModel(n,frame.size);
