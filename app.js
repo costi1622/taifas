@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.0.10.2';
+const APP_VER = '16.0.10.1';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -2518,13 +2518,6 @@ function closeScenePrompt(c, shot, fr, asked, fix, st, opt = {}){
   const age=opt.chatIdentity ? null : canonicalPhotoAge(c);
   return [ 'Image 1 is the canonical face reference. Preserve its facial geometry, skin texture, hair color and distinguishing marks.'+(age==null?'':` The adult character is ${age} years old.`), photoHairInstruction(shot).trim(), fr.p, asked.length?'Required: '+asked.join('; '):'', shot, clearFaceSelfie(shot), fix?'Correct only these defects: '+fix:'', STIL_TAG[st]].filter(Boolean).join('. ');
 }
-// Ordinary, face-visible chat photos only; detail crops and intimate scenes retain their existing route.
-function ordinaryIdentityGate(c,shot,opt){
-  return !!(opt.chatIdentity && !opt.together && !opt.partner && !opt.edited && (c.stil || 'photo') === 'photo'
-    && opt.exposure === 'clothed' && opt.plannedExposure === 'clothed' && !isDetailPhoto(shot)
-    && !/\b(?:lingerie|underwear|bra|bikini|panties|thong|nude|topless|sexual|sexy|seductive|sensual|sutien|lenjerie|nuditate)\b/i.test(shot));
-}
-const ORDINARY_IDENTITY_DETAIL = 'Preserve the exact individual, including natural facial asymmetry, distinctive nose and jaw contours, eyelid shape, visible blemishes, scars, wrinkles, tooth alignment when teeth are visible, and natural hair texture and volume. Do not retouch, beautify, smooth or standardize these features. Do not force a smile or copy the reference pose, clothing or background.';
 function standardChatPhoto(c,shot,opt){
   return opt.chatIdentity && (c.stil || 'photo') === 'photo' && (opt.requestedExposure || exposureMode(shot)) === 'clothed';
 }
@@ -2590,7 +2583,6 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   if(fr.k==='close' && exposure==='clothed' && !angRef && !sref) prompt=closeScenePrompt(c,shot,fr,asked,fix,st,opt);
   const permanent = (opt.chatIdentity ? chatIdentityText(c) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '');
   prompt += permanent;
-  if(opt.ordinaryIdentity) prompt = ORDINARY_IDENTITY_DETAIL + ' ' + prompt;
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = !standard && c.photoFull ? await DB.get(c.photoFull).catch(() => null) : null;
     const body = fr.k === 'close' ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
@@ -2599,7 +2591,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
     const s3 = !standard && !opt.faceOnly && opt.sref && !bodyRef && sceneRefOn(c, opt) ? opt.sref : null;   // 10.1 (S5)
     const angles = standard ? (angRef ? [{img:angRef,txt:angTxt}] : []) : !opt.faceOnly && st === 'photo' && exposure === 'clothed' ? await angleRefsFor(c, shot, true, fr.k === 'close' ? 1 : 2).catch(()=>[]) : [];
     const refs3 = [face2, body].filter(Boolean);
-    let p3Final = (opt.ordinaryIdentity ? ORDINARY_IDENTITY_DETAIL + ' ' : '') + p3 + permanent;
+    let p3Final = p3 + permanent;
     for(const a of angles){ refs3.push(a.img); p3Final += ` Image ${refs3.length} is ${a.txt} Use this angle only for facial geometry, not the scene or outfit.`; }
     if(s3){refs3.push(s3);p3Final += srefText(refs3.length);}
     let b3 = await f3Image(p3Final, refs3, S.wkSize, signal), ret = false;
@@ -6107,7 +6099,7 @@ async function checkPhotoOnce(c, blob, shot, signal, together, asked, opt = {}){
   const identity = opt.chatIdentity ? chatIdentitySpec(c) : null;
   const must = together ? [] : identity ? identity.must : mustOf(c);
   const permanent = identity?.permanent || '';
-  const identityAudit = identity ? ' ' + CHAT_IDENTITY_SOURCES + (opt.ordinaryIdentity ? ' Compare visible facial asymmetry, nose and jaw shape, skin blemishes and texture, tooth alignment when visible, and hair volume. Penalize clear beautification as an identity mismatch; do not penalize hidden features or changes due to expression or lighting.' : '') + (must.length ? ' Return must as an ordered array of true for a visible match, false for a visible mismatch supported by the references, or null for hidden traits or traits contradicted by a reference: ' + JSON.stringify(must.map(trait=>trait.en)) + '.' : '') : '';
+  const identityAudit = identity ? ' ' + CHAT_IDENTITY_SOURCES + (must.length ? ' Return must as an ordered array of true for a visible match, false for a visible mismatch supported by the references, or null for hidden traits or traits contradicted by a reference: ' + JSON.stringify(must.map(trait=>trait.en)) + '.' : '') : '';
   const dryHairAudit = opt.chatIdentity && !photoHairAllowsMoisture(shot);
   const hairAudit = dryHairAudit ? ' Return hairLooksWet as true only if the visible hair looks clearly wet, gelled or slick with clumped strands, false if naturally dry, or null if hair is hidden or cannot be judged. A braid, ordinary shine or backlight alone is insufficient evidence.' : '';
   const compositionAudit = opt.composition ? ' Count distinct visible people in image 2, including partly visible people, counting the same person and their reflection only once. Return personCount as a nonnegative integer or null if uncertain. For the main person, return fullBodyVisible as true only if the entire body from head through both feet is visible without cropping, false if not, or null if uncertain.' : '';
@@ -6418,7 +6410,7 @@ async function boundedScene(c, shot, signal, opt){
   const standard = opt.publishDirect || standardChatPhoto(c,shot,opt);
   const mode = {...opt, bounded:true, n:standard ? 1 : Math.min(2, bestN(c, opt))};
   const reference = opt.miss ? await identityOf(c).catch(() => null) : null;
-  const corrections = [opt.identityCorrection, pfbCorr(c, reference, opt.miss, opt), opt.chatIdentity ? '' : mustCorr(c)].filter(Boolean).join('; ').slice(0, 700);
+  const corrections = [pfbCorr(c, reference, opt.miss, opt), opt.chatIdentity ? '' : mustCorr(c)].filter(Boolean).join('; ').slice(0, 700);
   const result = await bestScene(c, shot, signal, corrections || null, mode);
   result.bounded = true;
   if(opt.publishDirect) return result;
@@ -6449,7 +6441,7 @@ async function makeScenePhoto0(c, shot, signal, opt = {}){
   try{ await ageLook(c); }catch(e){}   // 9.94 (D)
   if([opt.requestedExposure, exposureMode(shot)].some(mode => mode && mode !== 'clothed') && !clearlyAdultCharacter(c)) throw new Error('Pentru acest cadru, verificarea de siguranță nu a confirmat statutul de adult. Consultă diagnosticul vârstei din Profil.');
   if(looksYoung(c) && (exposureMode(shot) !== 'clothed' || /lingerie|underwear|bikini|thong|swimsuit|bra\b|panties|sexy|seductive|sensual|provocative|lenjerie|chilo[țt]i|sutien|costum de baie|tanga|sexi|seduc[ăa]t|senzual|provocat/i.test(String(shot || '')))) throw new Error('Personajul nu pare clar adult, așa că pozele de felul ăsta sunt oprite pentru el.');
-  if(opt.publishDirect || opt.ordinaryIdentity) return boundedScene(c,shot,signal,opt);
+  if(opt.publishDirect) return boundedScene(c,shot,signal,opt);
   if(S.photoFlow === 'bounded' && opt.kind === 'chat' && !isAuto(opt) && !opt.together && !opt.partner
     && (!opt.spont || standardChatPhoto(c,shot,opt)) && idBoostOn(c, opt) && !useF3()) return boundedScene(c, shot, signal, opt);
   const boost = idBoostOn(c, opt) && !useF3();
@@ -14061,14 +14053,13 @@ async function askPhoto0(spont, target, mode, opt = {}){
       await ageLook(c).catch(()=>{});
       if(!clearlyAdultCharacter(c)) throw Object.assign(new Error('Pentru acest cadru, verificarea de siguranță nu a confirmat statutul de adult. Consultă diagnosticul vârstei din Profil.'),{photoKind:'local'});
     }
-    const ordinaryIdentity = ordinaryIdentityGate(c,shot,{chatIdentity,together,partner:sceneOpt.partner,edited,exposure,plannedExposure});
-    const publishDirect = !ordinaryIdentity && !together && !sceneOpt.partner && !duoBoth && !peopleIn
+    const publishDirect = !together && !sceneOpt.partner && !duoBoth && !peopleIn
       && (adultSolo || exposure === 'clothed' && plannedExposure === 'clothed');
     const verifyIdentity = !publishDirect && (chatIdentity || !!(c.strictIdentity && c.photo && !duoBoth && !peopleIn && !edited));
     const studioDiagnostic = {};
     const renderOpt = {together, asked, mediaRequest:opt.mediaRequest || (!spont ? photoAsk(ch,m) : ''), miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont,
-      verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,ordinaryIdentity,usePortraitBody:chatBodyKey(c) === c.photo};
-    let R = edited ? await finishPerson(c, edited, shot, busy.signal, {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))})
+      verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,usePortraitBody:chatBodyKey(c) === c.photo};
+    const R = edited ? await finishPerson(c, edited, shot, busy.signal, {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))})
       : await renderPerson(c,shot,busy.signal,renderOpt);
     const tVerify = performance.now();
     reviewScene = shot;
@@ -14080,22 +14071,8 @@ async function askPhoto0(spont, target, mode, opt = {}){
       try{
         bodyNotice = await verifyStudioPhoto(c,R.blob,shot,busy.signal,{...renderOpt,...(chatIdentity ? {chatBodyRef:R.chatBodyRef} : {}),diagnosticOut:studioDiagnostic,allowBodyUnknown:!chatIdentity,spontaneous:!!spont,compareBust:!together && !sceneOpt.partner && S.imgCheck !== 'off'});
       }catch(error){
-        const d = error.photoDiagnostic;
-        const mismatch = d?.visualStatus === 'evaluat' && (d.visualFace < 8 || d.permanentMatch === false);
-        if(ordinaryIdentity && mismatch && !stopPhotoRetry(error) && fixBudget() && !busy.signal.aborted){
-          pstage(busy.signal,'🔁 Corectează identitatea după portret',95);
-          R = await renderPerson(c,shot,busy.signal,{...renderOpt,identityCorrection:ORDINARY_IDENTITY_DETAIL});
-          try{
-            bodyNotice = await verifyStudioPhoto(c,R.blob,shot,busy.signal,{...renderOpt,chatBodyRef:R.chatBodyRef,diagnosticOut:studioDiagnostic,allowBodyUnknown:false,spontaneous:!!spont,compareBust:false});
-            studioDiagnostic.identityRetry = 1;
-          }catch(second){
-            if(second.photoDiagnostic) second.photoDiagnostic = {...diagnosticBase(),...second.photoDiagnostic,identityRetry:1,status:'nepublicată'};
-            throw second;
-          }
-        }else{
-          if(d){ const base = diagnosticBase(); error.photoDiagnostic = {...base,...d,runware:d.runware||base.runware,status:'nepublicată'}; }
-          throw error;
-        }
+        if(error.photoDiagnostic){ const base = diagnosticBase(); error.photoDiagnostic = {...base,...error.photoDiagnostic,runware:error.photoDiagnostic.runware||base.runware,status:'nepublicată'}; }
+        throw error;
       }
     }
     if(publishDirect && R.chatBodyRef){
