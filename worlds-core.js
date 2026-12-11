@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const F = root.TaifasFactory || (typeof require === 'function' && require('./factory-core.js'));
   const minute = 60000;
   const id = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),
     byte => byte.toString(16).padStart(2, '0')).join('');
@@ -30,7 +31,7 @@
     const meeting = world.meetings.find(row => row.status !== 'cancelled' &&
       row.start <= time && time < row.end && row.members.includes(member.id));
     if (meeting) return {location: meeting.location, status: 'În ședință'};
-    if (member.move && time < member.move.until) return {location: member.move.location, status: 'Deplasare'};
+    if (member.move && time >= (member.move.from ?? -Infinity) && time < member.move.until) return {location: member.move.location, status: 'Deplasare'};
     const date = new Date(time);
     const current = date.getHours() * 60 + date.getMinutes();
     const start = clockMinutes(member.start);
@@ -45,6 +46,7 @@
   }
 
   function tick(world, time) {
+    F.advance(world, time, api);
     const previous = world.lastTick;
     if (time <= previous) return false;
     for (const meeting of world.meetings) {
@@ -86,7 +88,7 @@
   }
 
   function participants(world, channel, time) {
-    if (channel.type === 'person') return world.members.filter(member => member.id === channel.id);
+    if (['person', 'personal'].includes(channel.type)) return world.members.filter(member => member.id === channel.id);
     if (channel.type === 'meeting') {
       const meeting = find(world.meetings, channel.id);
       if (!meeting || meeting.status === 'cancelled' || time < meeting.start || time >= meeting.end) return [];
@@ -153,19 +155,23 @@
       optional(members, row.manager) && checkManager(world, row.id, row.manager) && [row.start, row.end, row.breakAt].every(time) && row.start !== row.end &&
       Array.isArray(row.days) && row.days.length <= 7 && row.days.every(day => Number.isInteger(day) && day >= 0 && day <= 6) &&
       Number.isInteger(row.breakLength) && row.breakLength >= 0 && row.breakLength <= 180 &&
-      str(row.profile, 2000) && (!row.move || ref(locations, row.move.location) && date(row.move.until))));
+      str(row.profile, 2000) && (!row.move || ref(locations, row.move.location) && date(row.move.until) &&
+        (row.move.from === undefined || date(row.move.from) && row.move.from < row.move.until))));
     need(new Set(members.map(row => row.catalogId)).size === members.length);
     need(meetings.every(row => str(row.title) && ref(locations, row.location) && roster(row.members) && row.members.length &&
       date(row.start) && date(row.end) && row.start < row.end && one(row.status, ['scheduled', 'cancelled'])));
     need(rows('tasks', 500).every(row => str(row.title) && ref(members, row.member) &&
-      (row.due === null || date(row.due)) && one(row.status, ['open', 'doing', 'done'])));
+      (row.due === null || date(row.due)) && one(row.status, ['open', 'doing', 'done']) &&
+      (row.effort === undefined || Number.isInteger(row.effort) && row.effort >= 15 && row.effort <= 480 &&
+        row.effort % 15 === 0 && Number.isInteger(row.worked) && row.worked >= 0 && row.worked <= row.effort)));
     need(rows('notes', 500).every(row => str(row.text, 2000) &&
       ((row.scope === 'world' && row.target === '') || ref({person: members, department: departments, meeting: meetings}[row.scope] || [], row.target))));
     need(rows('messages', 600).every(row => str(row.text, 4000) && date(row.time) && roster(row.audience) &&
-      ref({person: members, meeting: meetings, location: locations}[row.type] || [], row.channel) &&
+      ref({person: members, personal: members, meeting: meetings, location: locations}[row.type] || [], row.channel) &&
       (row.speaker === '' || row.audience.includes(row.speaker)) &&
-      (row.type !== 'person' || row.audience.length === 1 && row.audience[0] === row.channel)));
+      (!['person', 'personal'].includes(row.type) || row.audience.length === 1 && row.audience[0] === row.channel)));
     need(rows('events', 300).every(row => str(row.kind) && str(row.text, 1000) && date(row.time) && optional(members, row.member)));
+    F.validate(world);
     return world;
   }
 

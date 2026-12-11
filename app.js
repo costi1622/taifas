@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.2.0';
+const APP_VER = '16.3.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
