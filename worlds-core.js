@@ -85,7 +85,10 @@
       ['După ce terminăm aici, bem o cafea?', 'Sigur. Ne vedem în pauză.'],
       ['Ai timp să trecem împreună peste ce urmează?', 'Da, sunt aici. Cu ce începem?']
     ];
-    const lines = slot % 2 === 0 && style[room?.department] || greetings[(slot % 3 + 3) % 3];
+    const used = world.messages.filter(row => row.ambient && row.channel === location).slice(-4).map(row => row.text);
+    const candidates = [style[room?.department], ...greetings].filter(Boolean);
+    const ordered = candidates.map((_, i) => candidates[((slot + i) % candidates.length + candidates.length) % candidates.length]);
+    const lines = ordered.find(pair => pair.every(text => !used.includes(text))) || ordered[0];
     for (const [i, speaker] of [first, second].entries()) {
       world.messages.push({id:id(), type:'location', channel:location, speaker:speaker.id,
         audience:people.map(member => member.id), time, text:lines[i], ambient:true});
@@ -149,9 +152,21 @@
     return world.members.filter(member => presence(world, member, time).location === channel.id);
   }
 
+  function chatParticipants(world, channel, time) {
+    if (channel.type === 'crew') return world.members;
+    const present = participants(world,channel,time);
+    if (channel.type !== 'location') return present;
+    return [...new Set([...present,...world.members.filter(member => member.location === channel.id)])];
+  }
+
+  function channelMessages(world, channel) {
+    return world.messages.filter(row => row.channel === channel.id &&
+      (row.type === channel.type || channel.type === 'person' && row.type === 'personal'));
+  }
+
   function history(world, channel, audience) {
-    return world.messages.filter(row => row.type === channel.type && row.channel === channel.id &&
-      audience.every(member => row.audience.includes(member.id))).slice(-12);
+    return channelMessages(world, channel).filter(row =>
+      audience.every(member => row.audience.includes(member.id))).slice(-16);
   }
 
   function knowledge(world, audience, channel) {
@@ -208,7 +223,8 @@
       optional(members, row.manager) && checkManager(world, row.id, row.manager) && [row.start, row.end, row.breakAt].every(time) && row.start !== row.end &&
       Array.isArray(row.days) && row.days.length <= 7 && row.days.every(day => Number.isInteger(day) && day >= 0 && day <= 6) &&
       Number.isInteger(row.breakLength) && row.breakLength >= 0 && row.breakLength <= 180 &&
-      str(row.profile, 2000) && (!row.move || ref(locations, row.move.location) && date(row.move.until) &&
+      str(row.profile, 2000) && (row.chatMode === undefined || one(row.chatMode, ['normal','friends','work','romantic'])) &&
+      (row.chatCloseness === undefined || Number.isInteger(row.chatCloseness) && row.chatCloseness >= 0 && row.chatCloseness <= 5) && (!row.move || ref(locations, row.move.location) && date(row.move.until) &&
         (row.move.from === undefined || date(row.move.from) && row.move.from < row.move.until))));
     need(new Set(members.map(row => row.catalogId)).size === members.length);
     need(meetings.every(row => str(row.title) && ref(locations, row.location) && roster(row.members) && row.members.length &&
@@ -221,7 +237,9 @@
       ((row.scope === 'world' && row.target === '') || ref({person: members, department: departments, meeting: meetings}[row.scope] || [], row.target))));
     need(rows('messages', 600).every(row => str(row.text, 4000) && date(row.time) && roster(row.audience) &&
       (row.ambient === undefined || row.ambient === true && row.type === 'location' && !!row.speaker) &&
-      ref({person: members, personal: members, meeting: meetings, location: locations}[row.type] || [], row.channel) &&
+      (row.type === 'crew' ? row.channel === 'crew' :
+        ref({person: members, personal: members, meeting: meetings, location: locations}[row.type] || [], row.channel)) &&
+      (row.photo === undefined || str(row.photo, 160) && /^(?:img|catalog-photo):[a-zA-Z0-9._-]+$/.test(row.photo)) &&
       (row.speaker === '' || row.audience.includes(row.speaker)) &&
       (!['person', 'personal'].includes(row.type) || row.audience.length === 1 && row.audience[0] === row.channel)));
     need(rows('events', 300).every(row => str(row.kind) && str(row.text, 1000) && date(row.time) && optional(members, row.member)));
@@ -229,7 +247,7 @@
     return world;
   }
 
-  const api = {minute, id, find, at, factory, event, tick, presence, participants, history, knowledge, checkManager, validate, activity, ambient};
+  const api = {minute, id, find, at, factory, event, tick, presence, participants, chatParticipants, channelMessages, history, knowledge, checkManager, validate, activity, ambient};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TaifasWorldsCore = api;
 })(globalThis);

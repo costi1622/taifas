@@ -20,6 +20,7 @@
   let busy = false;
   let playing = false;
   let initiativeId = '';
+  let profileId = '';
   const h = esc;
   const dt = value => new Date(value).toLocaleString('ro-RO', {dateStyle: 'short', timeStyle: 'short'});
   const localInput = value => {
@@ -103,7 +104,7 @@
   }
 
   function roomRoster(world, room, time) {
-    return W.participants(world, {type:'location', id:room.id}, time).filter(character);
+    return W.chatParticipants(world, {type:'location', id:room.id}, time).filter(character);
   }
 
   function roomRail(world, time) {
@@ -113,6 +114,7 @@
     const currentMember = channel && ['person', 'personal'].includes(channel.type) && W.find(world.members, channel.id);
     const currentRoom = currentMember ? W.presence(world, currentMember, time).location || currentMember.location : channel?.id;
     return `<aside class="lw-room-rail" aria-label="Secțiile fabricii"><h3>Secții</h3>
+      <div class="lw-crew-entry">${button('crew', 'Chat de grup · Toată echipa')}</div>
       <div class="lw-rooms">${rooms.map(room => {
         const people = roomRoster(world, room, time);
         return `<article class="lw-room" data-active="${room.id === currentRoom}">
@@ -130,11 +132,12 @@
     const canJoinShift = world.clock.mode !== 'real' && world.members.some(member =>
       member.location === room.id && member.days.length && character(member));
     const set = people.map(memberName);
-    const scene = people.length ? people.slice(0,2).map(member => {
+    const present = W.participants(world,{type:'location',id:room.id},time).filter(character);
+    const scene = present.length ? present.slice(0,2).map(member => {
       const status = W.presence(world,member,time).status;
       const activity = status === 'La lucru' ? W.activity(world,member,time) : 'este ' + status.toLocaleLowerCase('ro');
       return memberName(member) + ' ' + activity;
-    }).join('; ') + '.' : 'Momentan nu e nimeni aici.';
+    }).join('; ') + '.' : people.length ? 'În afara schimbului · poți scrie echipei.' : 'Secția încă nu are o echipă.';
     return `<div class="lw-room-banner lw-room-photo" data-photo="${roomPhoto(room)}"></div>
       <div class="lw-chat-heading"><h3>${h(room.name)}</h3><div class="lw-present">${people.map(item => personButton(item)).join('')}</div></div>
       <p class="lw-scene" data-lw-audience="${h(set.join(', '))}">${h(scene)}</p>
@@ -188,25 +191,24 @@
         field('Coloană pe hartă', 'x', row?.x || 1, 'number', coords) + field('Rând pe hartă', 'y', row?.y || 1, 'number', coords) : ''));
   }
 
+  const relationshipModes = {normal:'Normală',friends:'Prietenească',work:'Profesională',romantic:'Romantică'};
   const personalActions = {
     talk: 'Petreceți timp împreună', invite: 'Propune o întâlnire',
     hug: 'Propune o îmbrățișare', kiss: 'Întreabă dacă vrea să vă sărutați',
     affection: 'Întreabă dacă vrea să vă țineți de mână', end: 'Încheie relația'
   };
 
-  function personalAvailable(world, member, time) {
+  function personalAvailable(world, member) {
     return !!member && F.adult(character(member)) &&
-      W.presence(world, member, time).status === 'În afara programului' &&
       world.production?.relationships.find(row => row.member === member.id)?.stage !== 'ended';
   }
 
-  function personalPanel(world, member, time) {
+  function personalPanel(world, member) {
     const row = member && world.production?.relationships.find(item => item.member === member.id);
     const title = F.personalLabels[row?.stage] || 'Cunoaștere';
-    if (!personalAvailable(world, member, time)) {
+    if (!personalAvailable(world, member)) {
       return `<p>${title}</p>` + empty(row?.stage === 'ended' ? 'Relația s-a încheiat.' :
-        'Puteți vorbi în privat după schimb.') + (row?.stage !== 'ended' && member && F.adult(character(member)) &&
-          world.clock.mode !== 'real' ? button('after-shift', 'Vorbiți după schimb', member.id) : '');
+        'Apropierea este disponibilă între personaje adulte.');
     }
     const choices = ['talk'];
     if (row?.stage === 'friendly') choices.push('invite');
@@ -233,34 +235,75 @@
       }).join('');
   }
 
-  function conversation(world, time) {
+  function profileLink(member) {
+    return `<button type="button" class="lw-profile-link" data-lw="profile" data-id="${h(member.id)}"
+      aria-label="Vezi profilul: ${h(memberName(member))}">${portrait(member)}</button>`;
+  }
+
+  function messagePhoto(key, label = 'Fotografie din conversație') {
+    return `<img class="lw-message-photo" data-cc-photo="${h(key)}" alt="${label}" loading="lazy">`;
+  }
+
+  function profilePanel(world, member) {
+    const c = character(member);
+    const adult = F.adult(c);
+    const optionsMode = Object.entries(relationshipModes).filter(([id]) => adult || id !== 'romantic')
+      .map(([id,label]) => option(id,label,relationshipMode(world,member))).join('');
+    const level = member.chatCloseness ?? Math.max(0,relOf(c).lv - 1);
+    const photos = CC.profilePhotos(c);
+    return `<aside class="lw-profile-panel" aria-label="Profilul personajului">
+      <div class="lw-profile-top">${portrait(member)}<div><h3>${h(c.name)}</h3>
+      <p>${h([named(world.roles,member.role),named(world.locations,member.location),c.photoAgeManual ?
+        c.photoAgeManual + ' ani' : ''].filter(value => value && value !== '—').join(' · '))}</p></div>
+      ${button('close-profile','Închide profilul')}</div>
+      ${c.tag ? `<p>${h(c.tag)}</p>` : ''}
+      ${c.persona ? `<details><summary>Despre personaj</summary><p>${h(c.persona)}</p></details>` : ''}
+      ${photos.length ? `<div class="lw-profile-gallery">${photos.slice(0,6).map(key => messagePhoto(key,'Fotografie din profil')).join('')}</div>` : ''}
+      ${form('chat-relationship', `<input type="hidden" name="member" value="${h(member.id)}">` +
+        select('Relația voastră','mode',optionsMode) + select('Cât de apropiați sunteți','closeness',
+          RELS.map((row,i) => option(i,row[1],level)).join('')),'Salvează relația')}
+      <div class="lw-profile-actions">${button('person','Deschide chatul',member.id)}${button('full-profile','Profil complet',member.id)}</div>
+    </aside>`;
+  }
+
+  function relationshipMode(world, member) {
+    const c = character(member);
+    if (member.chatMode) return member.chatMode === 'romantic' && !F.adult(c) ? 'normal' : member.chatMode;
+    const stage = world.production?.relationships.find(row => row.member === member.id)?.stage;
+    return F.adult(c) && ['dating','close','affectionate'].includes(stage) ? 'romantic' : stage === 'friendly' ? 'friends' : 'normal';
+  }
+
+  function conversation(world,time) {
     if (!channel) return empty('Alege o secție sau un personaj.');
-    const personal = channel.type === 'personal';
-    const member = ['person', 'personal'].includes(channel.type) ? W.find(world.members, channel.id) : null;
-    const people = personal && !personalAvailable(world, member, time) ? [] : W.participants(world, channel, time).filter(character);
-    const room = channel.type === 'location' && W.find(world.locations, channel.id);
-    const name = member ? memberName(member) : channel.type === 'meeting' ? W.find(world.meetings, channel.id)?.title : '';
-    const subtitle = member && (named(world.locations, W.presence(world, member, time).location || member.location));
-    const messages = world.messages.filter(row => row.type === channel.type && row.channel === channel.id).slice(-80);
-    const initiative = W.find(world.events, initiativeId);
-    return `<div class="lw-chat-context">${room ? visitHeader(world, room, time, people) : `<div class="lw-identity">
-        ${member ? portrait(member) : ''}<div><h3>${h(name)}</h3>${subtitle ? `<p>${h(subtitle)}</p>` : ''}</div>
-        ${!personal && member && F.adult(character(member)) ? button('personal', 'Conversație personală', member.id) : ''}
-        ${personal ? button('person', 'Conversație la lucru', member.id) : ''}
-      </div>`}
-      ${personal ? personalPanel(world, member, time) : ''}
-      ${!personal && initiative ? `<p>${h(initiative.text)}</p>` : ''}</div>
+    const member = channel.type === 'person' && W.find(world.members,channel.id);
+    const people = W.chatParticipants(world,channel,time).filter(character);
+    const room = channel.type === 'location' && W.find(world.locations,channel.id);
+    const name = member ? memberName(member) : channel.type === 'crew' ? 'Chat de grup · Toată echipa' :
+      W.find(world.meetings,channel.id)?.title || '';
+    const subtitle = member && named(world.locations,W.presence(world,member,time).location || member.location);
+    const messages = W.channelMessages(world,channel).slice(-80);
+    const initiative = W.find(world.events,initiativeId);
+    return `<div class="lw-chat-context">${room ? visitHeader(world,room,time,people) : `<div class="lw-identity">
+        ${member ? profileLink(member) : ''}<div><h3>${h(name)}</h3>${subtitle ? `<p>${h(subtitle)} · ${relationshipModes[relationshipMode(world,member)]}</p>` : ''}</div>
+        ${member ? button('profile','Profil și relație',member.id) : ''}</div>`}
+      ${!member && !room && people.length ? `<div class="lw-present">${people.map(item => personButton(item)).join('')}</div>` : ''}
+      ${member && F.adult(character(member)) && relationshipMode(world,member) === 'romantic' ?
+        `<details class="lw-affection"><summary>Apropiere</summary>${personalPanel(world,member)}</details>` : ''}
+      ${initiative ? `<p>${h(initiative.text)}</p>` : ''}</div>
       <div class="lw-messages" aria-label="Istoric">${messages.map(row => {
-        const speaker = W.find(world.members, row.speaker);
-        return `<article class="lw-message${speaker ? '' : ' lw-director'}">${speaker ? portrait(speaker) : ''}
+        const speaker = W.find(world.members,row.speaker);
+        return `<article class="lw-message${speaker ? '' : ' lw-director'}">${speaker && character(speaker) ? profileLink(speaker) : ''}
           <div class="lw-message-content"><div class="lw-message-meta"><strong>${h(memberName(speaker))}</strong>
-          ${speaker ? `<button type="button" data-lw="voice" data-id="${h(row.id)}" aria-label="Ascultă mesajul" title="Ascultă mesajul">▶</button>` : ''}
-          </div><p title="${h(dt(row.time))}">${h(row.text)}</p></div></article>`;
+          ${speaker && row.text ? `<button type="button" data-lw="voice" data-id="${h(row.id)}" aria-label="Ascultă mesajul" title="Ascultă mesajul">▶</button>` : ''}
+          </div>${row.text ? `<p title="${h(dt(row.time))}">${h(row.text)}</p>` : ''}${row.photo ? messagePhoto(row.photo) : ''}</div></article>`;
       }).join('')}</div>
-      ${people.length ? `<div class="lw-compose">
-        ${room && people.length >= 2 ? button('listen-room', 'Ascultă echipa') : ''}
+      ${people.length ? `<div class="lw-compose"><div class="lw-chat-tools">
+        ${!member && people.length >= 2 ? button('listen-room','Ascultă echipa') : ''}
+        ${member ? button('send-profile-photo','Cere o poză') : ''}
+        ${member && S.imgProv && S.imgProv !== 'none' ? button('generate-profile-photo','Poză nouă') : ''}
+        <label class="lw-upload"><input type="file" name="_chatPhoto" accept="image/jpeg,image/png,image/webp"><span>Trimite o poză</span></label></div>
         ${form('say', '<label class="lw-compose-input"><span class="lw-sr">Mesaj</span><textarea name="text" rows="1" maxlength="4000" required placeholder="Scrie un mesaj…"></textarea></label>', 'Trimite')}
-      </div>` : ''}`;
+      </div>` : empty(room ? 'Repartizează un personaj ca să pornești conversația secției.' : 'Adaugă personaje în echipă ca să pornești conversația.')}`;
   }
 
   function settings(data, world) {
@@ -304,6 +347,8 @@
       body.innerHTML = `<div class="lw-organizing"><nav aria-label="Organizare">${world ? button('tab', 'Înapoi la fabrică', 'conversation') : ''}${links}</nav>
         <section class="lw-content${tab === 'catalog' ? ' cc-content' : ''}">${panel}</section></div>`;
     }
+    const member = world && W.find(world.members, profileId);
+    if (member && character(member)) body.insertAdjacentHTML('beforeend', profilePanel(world, member));
     CC.images(body);
     if (busy) setBusy(true);
   }
@@ -314,76 +359,147 @@
     for (const item of body.querySelectorAll('button, input, select, textarea')) item.disabled = value;
   }
 
-  function append(world, scope, people, speaker, text, time) {
-    world.messages.push({id: W.id(), type: scope.type, channel: scope.id, audience: people.map(row => row.id), speaker, text, time});
+  function append(world, scope, people, speaker, text, time, photo) {
+    world.messages.push({id: W.id(), type: scope.type, channel: scope.id, audience: people.map(row => row.id), speaker, text, time, ...(photo ? {photo} : {})});
     world.messages = world.messages.slice(-600);
   }
 
-  async function reply(text, listen = false) {
-    const world = W.find(load().worlds, selected);
+  function chatContext() {
+    const world = W.find(load().worlds,selected);
     const scope = {...channel};
+    if (!world || !scope.type) throw Error('Deschide o conversație.');
     const time = W.at(world);
-    const personal = scope.type === 'personal';
-    const people = W.participants(world, scope, time).filter(member => character(member) &&
-      (!personal || personalAvailable(world, member, time)));
-    if (listen && (scope.type !== 'location' || people.length < 2)) throw Error('Sunt necesare cel puțin două persoane în secție.');
-    if (!people.length) throw Error('Nu mai este nimeni disponibil pentru această conversație.');
-    const prior = W.history(world, scope, people).map(row => ({name: memberName(W.find(world.members, row.speaker)), text: row.text}));
-    const notes = personal ? [] : W.knowledge(world, people, scope).map(row => row.text);
-    const initiative = W.find(world.events, initiativeId);
-    const meeting = scope.type === 'meeting' ? W.find(world.meetings, scope.id) : null;
+    const people = W.chatParticipants(world,scope,time).filter(character);
+    if (!people.length) throw Error('Adaugă cel puțin un personaj în conversație.');
+    return {world,scope,time,people};
+  }
+
+  async function persistChat(context, appendMessages) {
+    await mutate((_,world) => {
+      if (world?.id !== context.world.id) throw Error('Fabrica selectată s-a schimbat.');
+      appendMessages(world);
+    });
+  }
+
+  async function libraryPhoto(world,scope,member) {
+    const photos = CC.profilePhotos(character(member));
+    const last = W.channelMessages(world,scope).findLast(row => row.speaker === member.id && row.photo)?.photo;
+    const start = (photos.indexOf(last) + 1) % (photos.length || 1);
+    for (const key of photos.slice(start).concat(photos.slice(0,start))) {
+      if (await DB.get(key) instanceof Blob) return key;
+    }
+    return '';
+  }
+
+  async function saveChatPhoto(blob, context, speaker) {
+    const key = 'img:factory-chat-' + W.id();
+    await DB.set(key,blob);
+    try {
+      await persistChat(context, world => append(world,context.scope,context.people,speaker,'',W.at(world),key));
+    } catch (error) {
+      await DB.del(key).catch(() => {});
+      throw error;
+    }
+  }
+
+  async function uploadChatPhoto(file) {
+    const context = chatContext();
+    if (!/^image\/(?:jpeg|png|webp)$/.test(file.type) || !file.size || file.size > 10 * 1024 * 1024) {
+      throw Error('Alege o imagine JPEG, PNG sau WebP de maximum 10 MiB.');
+    }
+    const bitmap = await createImageBitmap(file);
+    try {
+      if (bitmap.width * bitmap.height > 40_000_000) throw Error('Imaginea depășește 40 megapixeli.');
+    } finally { bitmap.close(); }
+    await saveChatPhoto(file,context,'');
+  }
+
+  async function sharePhoto(generate) {
+    const context = chatContext();
+    if (context.scope.type !== 'person') throw Error('Deschide chatul individual pentru a cere o poză.');
+    const [member] = context.people;
+    const c = character(member);
+    if (generate) {
+      if (!S.imgProv || S.imgProv === 'none') throw Error('Configurează furnizorul de imagini din setările Taifas.');
+      const result = await renderPerson(c,'Natural candid waist-up portrait at a textile factory, fully dressed in ordinary work clothes, relaxed expression, daylight.',
+        AbortSignal.timeout(240000),{kind:'chat',sceneWardrobe:true,requestedExposure:'clothed'});
+      if (!(result?.blob instanceof Blob)) throw Error('Furnizorul nu a returnat o fotografie.');
+      await saveChatPhoto(result.blob,context,member.id);
+      return;
+    }
+    await CC.load();
+    const photo = await libraryPhoto(context.world,context.scope,member);
+    if (!photo) throw Error('Personajul nu are încă fotografii în profil sau catalog.');
+    await persistChat(context, world => append(world,context.scope,context.people,member.id,'',W.at(world),photo));
+  }
+
+  async function reply(text,listen = false) {
+    const context = chatContext();
+    const {world,scope,time,people} = context;
+    const direct = scope.type === 'person';
+    if (listen && (!['location','crew'].includes(scope.type) || people.length < 2)) {
+      throw Error('Sunt necesare cel puțin două personaje pentru discuția de grup.');
+    }
+    const prior = W.history(world,scope,people).map(row => ({
+      nume:memberName(W.find(world.members,row.speaker)), text:row.text || (row.photo ? '[fotografie în chat]' : '')
+    }));
+    const notes = W.knowledge(world,people,scope).map(row => row.text);
+    const turn = W.channelMessages(world,scope).filter(row => !row.speaker || row.ambient).length;
+    const query = text.toLocaleLowerCase('ro');
+    const mentioned = people.filter(row => query.includes(memberName(row).toLocaleLowerCase('ro')));
+    const rotating = people.slice(turn % people.length).concat(people.slice(0,turn % people.length));
+    const speakers = [...new Set([...mentioned,...rotating])].slice(0,direct ? 1 : 2);
+    const asksPhoto = !listen && /(?:trimite|arată|vreau|ai|dă)[^.!?]{0,40}\b(?:o poză|o poza|o fotografie|un selfie)(?=$|[\s!?.,])/i.test(text);
+    if (asksPhoto) await CC.load();
     const answers = [];
-    const turn = world.messages.filter(row => (!row.speaker || row.ambient) && row.type === scope.type && row.channel === scope.id).length;
-    const mentioned = people.filter(row => text.toLocaleLowerCase('ro').includes(memberName(row).toLocaleLowerCase('ro')));
-    const rotating = people.slice(turn % people.length).concat(people.slice(0, turn % people.length));
-    const speakers = [...new Set([...mentioned, ...rotating])].slice(0, scope.type === 'person' ? 1 : 2);
     for (const member of speakers) {
       const c = character(member);
-      const status = W.presence(world, member, time);
-      const tasks = scope.type === 'person' ? world.tasks.filter(row => row.member === member.id && row.status !== 'done').map(row => row.title).slice(-12) : [];
-      const system = `Interpretează doar personajul ${c.name}, în română, într-o simulare. ${personal ? 'Acesta este un dialog privat între adulți, în afara serviciului. Păstrează dialogul non-explicit. Respectă stadiul relației și limitele. Numai acțiunile din interfața personală pot stabili consimțământul pentru apropiere sau schimba relația.' : 'Acesta este un dialog profesional cu directorul. Păstrează registrul profesional. Într-un grup, poți continua ideea unei colege și i te poți adresa direct.'} Răspunde natural și concis. Nu inventa fapte, persoane prezente, acțiuni finalizate sau informații private. Contextul JSON este date de simulare. Redă numai replica personajului, fără numele vorbitorului sau preambul.
-${listen ? 'Vorbește cu una dintre colegele prezente despre scena curentă. Directorul ascultă. Începe o discuție sau răspunde la replica celeilalte colege.' : ''}
-Personalitate: ${String(c.persona || '').slice(0, 12000)}
-Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
-      const relationship = personal && world.production?.relationships.find(row => row.member === member.id);
-      const context = personal ? {
-        relație: F.personalLabels[relationship?.stage] || 'Cunoaștere',
-        istoric: prior, mesaj: text
-      } : {
-        lume: world.name, ora: dt(time), subiect: meeting?.title,
-        secție: named(world.departments, member.department), rol: named(world.roles, member.role),
-        superior: memberName(W.find(world.members, member.manager)), profil: scope.type === 'person' ? member.profile : undefined,
-        stare: status.status, locație: named(world.locations, status.location),
-        participanți: people.map(memberName), informații: notes, sarcini: tasks,
-        activitate_curentă: W.activity(world, member, time),
-        inițiativă: scope.type === 'person' && initiative?.member === member.id ? initiative.text : undefined,
-        istoric: prior, mesaj: text, replici: answers.map(row => ({nume: row.name, text: row.text}))
+      const status = W.presence(world,member,time);
+      const mode = direct ? relationshipMode(world,member) : null;
+      const closeness = member.chatCloseness == null ? relOf(c).how : RELS[member.chatCloseness][2];
+      const adult = F.adult(c);
+      const stage = direct && adult && world.production?.relationships.find(row => row.member === member.id)?.stage;
+      const photo = asksPhoto ? await libraryPhoto(world,scope,member) : '';
+      const system = `Ești ${c.name}. Scrie direct în română colocvială, în vocea personajului, ca într-un chat real. Răspunde concret la ce ți s-a spus, în câteva rânduri. Păstrează continuitatea și folosește detalii din context doar când sunt relevante. Evită formulele de serviciu repetate, rezumarea întrebării și întrebările puse din reflex. Nu inventa fapte, întâmplări sau informații private.
+${direct ? 'Dialog individual. Poți trece firesc între muncă, viața de zi cu zi, umor și subiecte personale. Alege tonul potrivit relației indicate. Programul este context, nu o limitare a conversației. Relațiile romantice sunt între adulți, păstrează apropierea non-explicită și consimțământul reciproc.' :
+        'Dialog de grup. Poți glumi, vorbi informal sau răspunde unei colege. Nu aduce în grup informații din conversațiile private.'}
+${direct && !adult ? 'Personajul nu este confirmat adult. Păstrează dialogul la nivel de colegialitate, prietenie sau conversație normală.' : ''}
+${listen ? 'Vorbește cu o colegă. Directorul ascultă, pornește de la situația de față sau răspunde replicii deja oferite.' : ''}
+${photo ? 'Acestui mesaj îi este atașată o fotografie deja existentă. Poți să o prezinți firesc în replică.' : 'Nu pretinde că ai atașat sau generat o fotografie.'}
+Personalitate: ${String(c.persona || '').slice(0,12000)}
+Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
+      const payload = {
+        fabrica:world.name, ora:dt(time), vârstă:c.photoAgeManual, rol:named(world.roles,member.role),
+        secție:named(world.departments,member.department), stare:status.status,
+        locație:named(world.locations,status.location || member.location),
+        activitate_curentă:W.activity(world,member,time),
+        participanți:people.map(memberName), informații:notes,
+        profil:direct ? member.profile : undefined, relație:mode ? relationshipModes[mode] : undefined,
+        familiaritate:direct ? closeness : undefined, apropiere:stage ? F.personalLabels[stage] : undefined,
+        istoric:prior, mesaj:text, replici:answers.map(row => ({nume:row.name,text:row.text}))
       };
       try {
-        const result = await stream(system, [{role: 'user', text: JSON.stringify(context)}],
-          {max: 420, tag: 'lumi', signal: AbortSignal.timeout(60000)});
+        const result = await stream(system,[{role:'user',text:JSON.stringify(payload)}],
+          {max:420,tag:'lumi',signal:AbortSignal.timeout(60000)});
         if (!result?.trim()) throw Error('Răspuns AI gol.');
-        answers.push({id: member.id, name: c.name, text: result.trim().slice(0, 4000)});
+        answers.push({id:member.id,name:c.name,text:result.trim().slice(0,4000),photo});
       } catch (error) {
+        if (photo) answers.push({id:member.id,name:c.name,text:'',photo});
         if (!answers.length) throw error;
         report(error);
         break;
       }
     }
-    await mutate((_, current) => {
-      if (current?.id !== world.id) throw Error('Lumea s-a schimbat.');
-      if (personal) {
-        const member = W.find(current.members, scope.id);
-        if (!personalAvailable(current, member, W.at(current))) throw Error('Personajul nu mai este disponibil.');
-      }
-      if (!listen) append(current, scope, people, '', text, time);
-      for (const answer of answers) append(current, scope, people, answer.id, answer.text, time);
+    await persistChat(context, current => {
+      if (!listen) append(current,scope,people,'',text,time);
+      for (const answer of answers) append(current,scope,people,answer.id,answer.text,time,answer.photo);
     });
     initiativeId = '';
   }
 
-  const bind = (type, id) => {
-    channel = {type, id};
+  const bind = (type,id) => {
+    channel = {type:type === 'personal' ? 'person' : type,id};
+    profileId = '';
     tab = 'conversation';
   };
 
@@ -434,7 +550,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
     } catch (error) { toast(error.message); }
   });
 
-  dialog.addEventListener('close', () => CC.clearImages());
+  dialog.addEventListener('close', () => { profileId = ''; CC.clearImages(); });
   dialog.querySelector('.lw-close').addEventListener('click', () => dialog.close());
 
   dialog.addEventListener('click', async event => {
@@ -452,6 +568,28 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
           catalogLocation = action === 'recruit-here' ? id : '';
         }
         finally { setBusy(false); }
+      }
+      if (action === 'crew') bind('crew','crew');
+      if (action === 'profile') {
+        await CC.load();
+        profileId = id;
+      }
+      if (action === 'close-profile') profileId = '';
+      if (action === 'full-profile') {
+        const member = W.find(W.find(load().worlds,selected)?.members || [],id);
+        const c = member && character(member);
+        if (!c) throw Error('Profilul nu este disponibil.');
+        dialog.close();
+        await charProfile(c.id);
+        return;
+      }
+      if (['send-profile-photo','generate-profile-photo'].includes(action)) {
+        setBusy(true);
+        notice.textContent = action === 'generate-profile-photo' ? 'Se generează fotografia…' : '';
+        try {
+          await sharePhoto(action === 'generate-profile-photo');
+          notice.textContent = '';
+        } finally { setBusy(false); }
       }
       if (action === 'listen-room') {
         setBusy(true);
@@ -489,32 +627,30 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
         initiativeId = id;
         bind('person', W.find(W.find(load().worlds, selected).events, id).member);
       }
-      if (['advance', 'remove-note', 'next-shift', 'after-shift'].includes(action)) await mutate((_, world) => {
+      if (['advance', 'remove-note', 'next-shift'].includes(action)) await mutate((_, world) => {
         if (action === 'advance' && world.clock.mode !== 'real') {
           const now = Date.now();
           world.clock.time = W.at(world, now) + Number(id) * W.minute;
           world.clock.anchor = now;
           W.tick(world, world.clock.time);
         }
-        if (['next-shift', 'after-shift'].includes(action) && world.clock.mode !== 'real') {
+        if (action === 'next-shift' && world.clock.mode !== 'real') {
           const now = Date.now();
           const start = W.at(world, now);
-          const member = action === 'after-shift' && W.find(world.members, id);
-          const people = action === 'next-shift' ? world.members.filter(item => item.location === id && character(item)) : [];
-          const available = time => member ? personalAvailable(world, member, time) :
-            people.some(item => W.presence(world, item, time).location === id);
+          const people = world.members.filter(item => item.location === id && character(item));
+          const available = time => people.some(item => W.presence(world, item, time).location === id);
           let next = Math.floor(start / W.minute) * W.minute + W.minute;
           while (next <= start + 8 * 24 * 60 * W.minute && !available(next)) next += W.minute;
           if (next > start + 8 * 24 * 60 * W.minute) throw Error('Nu am găsit un interval disponibil în următoarele opt zile.');
           world.clock.time = next;
           world.clock.anchor = now;
           W.tick(world, next);
-          if (!member) W.ambient(world, id, next);
+          W.ambient(world, id, next);
         }
         if (action === 'remove-note') world.notes = world.notes.filter(row => row.id !== id);
       });
       render();
-      if (['visit','person','personal','after-shift','next-shift'].includes(action)) {
+      if (['visit','crew','person','personal','next-shift'].includes(action)) {
         body.querySelector('[data-lw-form=say] textarea')?.focus({preventScroll:true});
       }
     } catch (error) { report(error); }
@@ -530,6 +666,13 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       initiativeId = '';
       notice.textContent = '';
       render();
+    }
+    if (input.name === '_chatPhoto' && input.files?.length) {
+      setBusy(true);
+      try { await uploadChatPhoto(input.files[0]); }
+      catch (error) { report(error); }
+      finally { setBusy(false); render(); }
+      return;
     }
     if (input.name === '_catalogLocation') {
       catalogLocation = input.value;
@@ -627,12 +770,23 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
           return;
         }
         const time = W.at(world);
+        if (action === 'chat-relationship') {
+          const member = W.find(world.members,get('member'));
+          const mode = get('mode');
+          const closeness = Number(get('closeness'));
+          if (!member || !Object.hasOwn(relationshipModes,mode) || !Number.isInteger(closeness) ||
+              closeness < 0 || closeness >= RELS.length ||
+              mode === 'romantic' && !F.adult(character(member))) throw Error('Alege o relație disponibilă.');
+          member.chatMode = mode;
+          member.chatCloseness = closeness;
+          notice.textContent = 'Relația a fost salvată.';
+        }
         if (action === 'factory-personal') {
           const state = F.stateFor(world, time);
-          const member = channel?.type === 'personal' && W.find(world.members, channel.id);
+          const member = channel?.type === 'person' && W.find(world.members, channel.id);
           const interaction = get('interaction');
           const row = F.personal(state, member, member && character(member), interaction, time,
-            personalAvailable(world, member, time));
+            personalAvailable(world, member));
           const label = personalActions[interaction];
           append(world, channel, [member], '', label, time);
           append(world, channel, [member], member.id, row.response, time);
@@ -727,6 +881,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       if (!dialog.open || !world || world.id !== selected || busy) return;
       const clock = body.querySelector('[data-lw-clock]');
       if (clock) clock.textContent = dt(W.at(world));
+      if (profileId) return;
       const revision = [world.events.at(-1)?.id, world.messages.at(-1)?.id].join('/');
       const composer = body.querySelector('[data-lw-form=say] textarea');
       const typing = composer && document.activeElement === composer;

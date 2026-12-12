@@ -200,6 +200,12 @@
       ${previewMarkup()}${picker(world, role, helpers, location)}`;
   }
 
+  function profilePhotos(character) {
+    const entry = Object.values(state.entries).find(row => row.characterId === character?.id);
+    return [...new Set([...(entry?.gallery || []).map(photo => photo.photo), entry?.photo, character?.photo]
+      .filter(key => typeof key === 'string' && /^(?:img|catalog-photo):[a-zA-Z0-9._-]+$/.test(key)))];
+  }
+
   function clearImages() {
     paint++;
     for (const url of urls) URL.revokeObjectURL(url);
@@ -274,5 +280,5 @@
     for (const key of keys) place(world,key,role,location,department,W);
   }
 
-  globalThis.TaifasCatalogUI = {load, stage, apply, review, markup, images, clearImages, clearPreview, recruit, assignProfile};
+  globalThis.TaifasCatalogUI = {load, stage, apply, review, markup, images, clearImages, clearPreview, recruit, assignProfile, profilePhotos};
 })();
