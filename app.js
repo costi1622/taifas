@@ -8335,6 +8335,7 @@ async function openChat(id, push = true, tid, dir){
   if(cur.unread){ cur.unread = 0; saveChars(); }
   renderMsgs(true);
   hydrate($('#vChat'));
+  window.TaifasCommunity?.visitUI(cur);
   // 9.15: după animație, restul ferestrei (până la 60 de mesaje) se adaugă deasupra; ce vezi rămâne pe loc
   if(msgStart > full0){ const ch0 = chat; afterShow(() => { msgLight = false; if(chat !== ch0 || $('#vChat').hidden || msgStart <= full0) return;
     const box = $('#msgs'), fromBottom = box.scrollHeight - box.scrollTop; msgStart = full0; renderMsgs(false, true); box.scrollTop = box.scrollHeight - fromBottom; }); }
@@ -12530,6 +12531,7 @@ function systemFor(c, ch){
     c.persona && `## Cine ești\n${c.persona}`,
     c.speech && `## Cum vorbești\n${c.speech}`]),
     (S.userAbout.trim() || S.userBday) && `## Despre ${u}\n${S.userAbout.trim()}${S.userBday ? (S.userAbout.trim() ? '\n' : '') + 'Ziua lui de naștere: ' + mdLabel(mdOf(S.userBday)) + '.' : ''}`,
+    window.TaifasCommunity?.privateContext(c),
     agendaFor(c),
     circleFor(c),
     groupsRecapFor(c),   // 9.45
