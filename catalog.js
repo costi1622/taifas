@@ -115,29 +115,55 @@
       <button>Salvează fișa</button></form></details>`;
   };
 
+  const roleRoutes = [
+    {department:'d1', keyword:/\b(calitate|inspector|inspectoare|laborator|metrolog|mostre)\b/},
+    {department:'d2', keyword:/depozit|gestionar|magazion|mercerie|logistic|aprovizion|expedit/},
+    {department:'d3', keyword:/electron|electric|mentenant|mecanic|service|reparatii/},
+    {department:'design', keyword:/proiectare|modelist|designer|tipare/},
+    {department:'d0', keyword:/croitor|textil|cusat|tesut|confect|operator|asambl|productie/},
+    {department:'d4', keyword:/arhiv|traducat|secretar|notar|audit|protocol|administr|dactil|contabil|juridic|resurse umane/}
+  ];
+  const designRoom = {department:'design', name:'Proiectare tehnică'};
+
+  function placementFor(world, entry, char, preferred) {
+    const title = String(char?.tag || entry.values.tag || '').trim();
+    const plain = title.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+    const route = roleRoutes.find(row => row.keyword.test(plain))?.department;
+    const available = route && world.locations.find(room => room.department === route);
+    return {title:route ? title : '', location:preferred || available || (!preferred && route === 'design' ? designRoom : null)};
+  }
+
   function picker(world, role, helpers, location) {
-    const entries = Object.entries(state.entries).sort((a, b) => a[1].values.name.localeCompare(b[1].values.name, 'ro'));
-    const placement = world ? `<form id="cc-recruit" data-lw-form="catalog-recruit">
+    const entries = Object.entries(state.entries).sort((a,b) => {
+      const priority = Number(!!C.linked(state,b[0],chars)) - Number(!!C.linked(state,a[0],chars));
+      return priority || a[1].values.name.localeCompare(b[1].values.name,'ro');
+    });
+    const placement = world ? `<details class="cc-bulk"><summary>Repartizare în grup</summary><form id="cc-recruit" data-lw-form="catalog-recruit">
       ${helpers.select('Funcție', 'role', helpers.options(world.roles, role, 'Alege funcția'), 'required')}
       ${helpers.select('Secție', 'department', helpers.options(world.departments, location?.department, 'Fără secție'))}
       ${helpers.select('Loc de lucru', 'location', helpers.options(world.locations, location?.id), 'required')}
-      <button>Repartizează selecția</button></form>` : '';
-    return `<label>Caută personaje<input type="search" name="_catalogSearch"></label>${placement}
-      <div class="cc-grid">${entries.map(([key, entry]) => {
-        const char = C.linked(state, key, chars);
-        const assigned = world?.members.some(member => member.catalogId === char?.id);
-        return `<article data-cc-card><div class="cc-portrait">${image(entry.photo)}</div>
-          <h3 data-cc-name>${h(entry.values.name)}${char && char.name !== entry.values.name ? ' · ' + h(char.name) : ''}</h3>
-          <small>${h(key)}${entry.values.photoAgeManual ? ' · ' + entry.values.photoAgeManual + ' ani' : ''}</small>
-          ${entry.variantOf ? '<small>Variantă a ' + h(entry.variantOf) + '</small>' : ''}
-          ${entry.collection ? '<p class="lw-muted">' + h(entry.collection) + '</p>' : ''}
+      <button>Repartizează selecția</button></form></details>` : '';
+    return `<div class="cc-tools"><label><span class="lw-sr">Caută personaje</span><input type="search" name="_catalogSearch" placeholder="Caută personaje"></label>
+      ${world ? helpers.select('Secție pentru repartizare', '_catalogLocation', helpers.options(world.locations, location?.id, 'După fișa personajului')) : ''}
+      ${placement}</div>
+      <div class="cc-grid">${entries.map(([key,entry]) => {
+        const char = C.linked(state,key,chars);
+        const assigned = world?.members.find(member => member.catalogId === char?.id);
+        const suggestion = world && char && placementFor(world,entry,char,location);
+        const room = assigned ? world.locations.find(item => item.id === assigned.location) : suggestion?.location;
+        const photo = typeof char?.photo === 'string' && char.photo.startsWith('img:') ? char.photo : entry.photo;
+        return `<article data-cc-card><div class="cc-portrait">${photo ? image(photo) : h(entry.values.name.slice(0,1))}</div>
+          <h3 data-cc-name>${h(char?.name || entry.values.name)}</h3>
+          <small class="cc-key">${h(key)}${entry.values.photoAgeManual ? ' · ' + entry.values.photoAgeManual + ' ani' : ''}</small>
+          ${room ? `<p>${h(room.name)}</p>` : ''}
+          ${entry.values.tag ? `<p class="lw-muted">${h(entry.values.tag)}</p>` : ''}
+          ${assigned ? `<button type="button" data-lw="person" data-id="${h(assigned.id)}">Vorbește</button>` :
+            char && world ? `<button type="button" data-lw="assign-profile" data-id="${h(key)}">Repartizează</button>
+              <label class="lw-check cc-bulk-choice"><input type="checkbox" name="entry" form="cc-recruit" value="${h(key)}"> Selectează</label>` :
+            char ? '<p>Disponibil în Taifas</p>' : '<p>Necesită verificare</p>' + reviewName(key,entry)}
           ${entry.gallery?.length ? `<details class="cc-gallery"><summary>Galerie (${entry.gallery.length})</summary>
             ${entry.gallery.map(item => `<figure>${image(item.photo)}<figcaption>${h(item.role || item.name)}</figcaption></figure>`).join('')}</details>` : ''}
-          ${entry.values.tag ? '<p>' + h(entry.values.tag) + '</p>' : ''}
-          ${entry.values.persona ? '<details><summary>Fișa personajului</summary><p>' + h(entry.values.persona) + '</p></details>' : ''}
-          ${char ? (world ? assigned ? '<p>Deja repartizat</p>' :
-            `<label class="lw-check"><input type="checkbox" name="entry" form="cc-recruit" value="${h(key)}"> Selectează</label>` : '<p>Disponibil în Taifas</p>') :
-            '<p>Necesită verificare</p>' + reviewName(key, entry)}</article>`;
+        </article>`;
       }).join('')}</div>${entries.length ? '' : '<p>Încarcă un catalog pentru a vedea personajele.</p>'}`;
   }
 
@@ -166,8 +192,11 @@
 
   function markup(world, role, helpers, location) {
     const versions = Object.entries(state.catalogs).map(([id, row]) => h(id.slice(1)) + ' · revizia ' + row.revision);
-    return `<h3>Catalog de personaje</h3>${versions.length ? '<p>' + versions.join(' / ') + '</p>' : ''}
-      <label>Importă catalogul (inclusiv JSON V10/V11, max. 64 MiB)<input type="file" name="_catalogFile" accept=".json,.zip"></label>
+    return `<div class="cc-heading"><h3>Catalog de personaje</h3>
+      <details class="cc-import"><summary>Importă catalog</summary>
+      ${versions.length ? '<p>' + versions.join(' / ') + '</p>' : ''}
+      <label>JSON sau ZIP, inclusiv V10/V11, max. 64 MiB<input type="file" name="_catalogFile" accept=".json,.zip"></label>
+      </details></div>
       ${previewMarkup()}${picker(world, role, helpers, location)}`;
   }
 
@@ -195,24 +224,55 @@
     }
   }
 
-  function recruit(world, data, W) {
+  function place(world, key, role, location, department, W) {
+    const char = C.linked(state,key,chars);
+    if (!char || world.members.some(member => member.catalogId === char.id)) {
+      throw Error('Un personaj necesită verificare sau este deja repartizat.');
+    }
+    const breakRoom = W.find(world.locations,'l5');
+    const row = {id:W.id(), catalogId:char.id, role, location, department, manager:'', profile:'',
+      start:'08:00', end:'16:00', days:[1,2,3,4,5], breakLocation:breakRoom?.id || '', breakAt:'12:00', breakLength:breakRoom ? 30 : 0};
+    world.members.push(row);
+    W.event(world,'Personal','Repartizare în fabrică.',W.at(world),row.id);
+  }
+
+  function assignProfile(world,key,locationId,W) {
+    if (!world) throw Error('Alege mai întâi o fabrică.');
+    const entry = state.entries[key];
+    const char = entry && C.linked(state,key,chars);
+    if (!char) throw Error('Verifică fișa personajului înainte de repartizare.');
+    const preferred = W.find(world.locations,locationId);
+    if (locationId && !preferred) throw Error('Secția aleasă nu mai este disponibilă.');
+    const plan = placementFor(world,entry,char,preferred);
+    if (!plan.location) throw Error('Alege secția de repartizare din selectorul de deasupra catalogului.');
+    let location = plan.location;
+    if (location === designRoom) {
+      let cell = 0;
+      while (cell < 144 && world.locations.some(item => item.x === cell % 12 + 1 && item.y === Math.floor(cell / 12) + 1)) cell++;
+      if (cell >= 144 || world.locations.length >= 100 || world.departments.length >= 100) throw Error('Nu mai este loc pentru o secție nouă.');
+      if (!W.find(world.departments,designRoom.department)) world.departments.push({id:designRoom.department,name:designRoom.name});
+      location = {id:W.id(),name:designRoom.name,department:designRoom.department,x:cell % 12 + 1,y:Math.floor(cell / 12) + 1};
+      world.locations.push(location);
+    }
+    const title = plan.title && plan.title.length <= 120 ? plan.title : '';
+    let role = world.roles.find(item => title && item.name.localeCompare(title,'ro',{sensitivity:'base'}) === 0);
+    if (title && !role) {
+      if (world.roles.length >= 100) throw Error('Alege o funcție existentă din repartizarea în grup.');
+      role = {id:W.id(),name:title};
+      world.roles.push(role);
+    }
+    place(world,key,role?.id || '',location.id,location.department,W);
+  }
+
+  function recruit(world,data,W) {
     const keys = [...new Set(data.getAll('entry'))];
     if (!keys.length) throw Error('Selectează cel puțin un personaj.');
     const role = String(data.get('role') || ''), location = String(data.get('location') || '');
     const department = String(data.get('department') || '');
-    if (!W.find(world.roles, role) || !W.find(world.locations, location) ||
-      (department && !W.find(world.departments, department))) throw Error('Funcția sau locul de lucru nu mai este disponibil.');
-    for (const key of keys) {
-      const char = C.linked(state, key, chars);
-      if (!char || world.members.some(member => member.catalogId === char.id)) {
-        throw Error('Un personaj necesită verificare sau este deja repartizat.');
-      }
-      const row = {id:W.id(), catalogId:char.id, role, location, department, manager:'', profile:'',
-        start:'08:00', end:'16:00', days:[1, 2, 3, 4, 5], breakLocation:'', breakAt:'12:00', breakLength:0};
-      world.members.push(row);
-      W.event(world, 'Personal', 'Repartizare în fabrică.', W.at(world), row.id);
-    }
+    if (!W.find(world.roles,role) || !W.find(world.locations,location) ||
+      (department && !W.find(world.departments,department))) throw Error('Funcția sau locul de lucru nu mai este disponibil.');
+    for (const key of keys) place(world,key,role,location,department,W);
   }
 
-  globalThis.TaifasCatalogUI = {load, stage, apply, review, markup, images, clearImages, clearPreview, recruit};
+  globalThis.TaifasCatalogUI = {load, stage, apply, review, markup, images, clearImages, clearPreview, recruit, assignProfile};
 })();

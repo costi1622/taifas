@@ -10,6 +10,8 @@
   const launcher = document.getElementById('btnWorlds');
   const dialog = document.getElementById('livingWorlds');
   const body = dialog.querySelector('.lw-body');
+  const brand = dialog.querySelector('.lw-brand');
+  const organize = dialog.querySelector('.lw-organize');
   const notice = dialog.querySelector('[role=status]');
   let selected = '';
   let tab = 'dashboard';
@@ -81,44 +83,63 @@
   }
 
   function portrait(item) {
-    const profile = character(item);
-    const photo = profile?.photo;
-    return `<span class="lw-avatar" aria-hidden="true">${h(memberName(item).slice(0, 1))}${typeof photo === 'string' &&
-      photo.startsWith('img:') ? `<img alt="" data-cc-photo="${h(photo)}">` : ''}</span>`;
+    const photo = character(item)?.photo;
+    const source = typeof photo === 'string' && photo.startsWith('img:') ? `data-cc-photo="${h(photo)}"` :
+      typeof photo === 'string' && /^data:image\/(?:png|jpeg|webp);base64,/.test(photo) ? `src="${h(photo)}"` : '';
+    return `<span class="lw-avatar" aria-hidden="true">${h(memberName(item).slice(0, 1))}${source ?
+      `<img alt="" ${source}>` : ''}</span>`;
   }
 
-  function dashboard(world, time) {
-    const rooms = [...world.locations].sort((a, b) => a.y - b.y || a.x - b.x);
-    return `<div class="lw-overview">
-      <div class="lw-hero"><div><h3>${h(world.name)}</h3><p>${h(dt(time))}</p></div>
-        <div class="lw-actions">${world.visitLocation ? button('visit', 'Continuă vizita', world.visitLocation) : ''}
-        ${button('catalog-open', 'Recrutează din catalog')}</div></div>
+  function roomPhoto(room) {
+    if (room.id === 'l5' || /pauz|cafenea/i.test(room.name)) return 'break';
+    if (room.id === 'l6') return 'office';
+    return {d0:'floor', d1:'lab', d2:'warehouse', d3:'workshop', d4:'office'}[room.department] || 'office';
+  }
+
+  function personButton(item, compact = false) {
+    const name = memberName(item);
+    return `<button type="button" class="lw-person-link${compact ? ' lw-person-icon' : ''}" data-lw="person"
+      data-id="${h(item.id)}" aria-label="Vorbește cu ${h(name)}" title="${h(name)}">${portrait(item)}${compact ? '' : h(name)}</button>`;
+  }
+
+  function roomRoster(world, room, time) {
+    return W.participants(world, {type:'location', id:room.id}, time).filter(character);
+  }
+
+  function roomRail(world, time) {
+    const priority = {l0:0, l1:1, l5:2};
+    const rooms = [...world.locations].sort((a,b) => (priority[a.id] ?? 3) - (priority[b.id] ?? 3) ||
+      a.y - b.y || a.x - b.x);
+    const currentMember = channel && ['person', 'personal'].includes(channel.type) && W.find(world.members, channel.id);
+    const currentRoom = currentMember ? W.presence(world, currentMember, time).location || currentMember.location : channel?.id;
+    return `<aside class="lw-room-rail" aria-label="Secțiile fabricii"><h3>Secții</h3>
       <div class="lw-rooms">${rooms.map(room => {
-        const people = W.participants(world, {type:'location', id:room.id}, time).filter(character);
-        return `<article class="lw-room" data-dept="${h(room.department)}"><small>${h(W.find(world.departments, room.department)?.name || 'Spațiu comun')}</small>
-          <h3>${h(room.name)}</h3>
-          <p>${people.length ? h(people.slice(0, 3).map(memberName).join(', ')) + (people.length > 3 ? ' +' + (people.length - 3) : '') : 'Momentan liberă'}</p>
-          ${button('visit', 'Intră în ' + room.name, room.id)}</article>`;
-      }).join('')}</div>
-      ${world.members.length ? '' : empty('Recrutează din catalog și alege o secție ca să întâlnești echipa.')}</div>`;
+        const people = roomRoster(world, room, time);
+        return `<article class="lw-room" data-active="${room.id === currentRoom}">
+          <button type="button" class="lw-room-link" data-lw="visit" data-id="${h(room.id)}"
+            aria-current="${room.id === currentRoom ? 'location' : 'false'}">
+            <span class="lw-room-photo" data-photo="${roomPhoto(room)}"></span><strong>${h(room.name)}</strong>
+          </button>
+          ${people.length ? `<div class="lw-room-people">${people.slice(0, 3).map(item => personButton(item, true)).join('')}
+            ${people.length > 3 ? `<span class="lw-room-more">+${people.length - 3}</span>` : ''}</div>` : ''}
+        </article>`;
+      }).join('')}</div></aside>`;
   }
 
   function visitHeader(world, room, time, people) {
     const canJoinShift = world.clock.mode !== 'real' && world.members.some(member =>
       member.location === room.id && member.days.length && character(member));
-    const places = world.locations.filter(location => location.id !== room.id);
-    return `<section class="lw-visit">
-      <div class="lw-visit-head"><div><small>${h(named(world.departments, room.department))}</small>
-        <h3>${h(room.name)}</h3></div>${button('tab', 'Toate secțiile', 'dashboard')}</div>
-      <div class="lw-visit-nav" aria-label="Mergi în altă secție">${places.map(place => button('visit', place.name, place.id)).join('')}</div>
-      ${button('recruit-here', 'Recrutează aici', room.id)}
-      <div class="lw-present">${people.map(item => `<article class="lw-person-card">${portrait(item)}<div>
-          <h3>${h(memberName(item))}</h3><small>${h(named(world.roles, item.role))}</small>
-          <p>${h(W.activity(world, item, time))}</p>
-          ${button('person', 'Vorbește individual', item.id)}
-          ${F.adult(character(item)) ? button('personal', 'Întâlnire personală', item.id) : ''}
-        </div></article>`).join('') || empty('Momentan nu e nimeni aici.') + (canJoinShift ? button('next-shift', 'Revino în timpul schimbului', room.id) : '')}</div>
-    </section>`;
+    const set = people.map(memberName);
+    const scene = people.length ? people.slice(0,2).map(member => {
+      const status = W.presence(world,member,time).status;
+      const activity = status === 'La lucru' ? W.activity(world,member,time) : 'este ' + status.toLocaleLowerCase('ro');
+      return memberName(member) + ' ' + activity;
+    }).join('; ') + '.' : 'Momentan nu e nimeni aici.';
+    return `<div class="lw-room-banner lw-room-photo" data-photo="${roomPhoto(room)}"></div>
+      <div class="lw-chat-heading"><h3>${h(room.name)}</h3><div class="lw-present">${people.map(item => personButton(item)).join('')}</div></div>
+      <p class="lw-scene" data-lw-audience="${h(set.join(', '))}">${h(scene)}</p>
+      ${people.length ? '' : `<div class="lw-empty-actions">${canJoinShift ? button('next-shift', 'Revino în timpul schimbului', room.id) : ''}
+        ${button('recruit-here', 'Recrutează aici', room.id)}</div>`}`;
   }
 
   function staff(world, time) {
@@ -215,55 +236,81 @@
   function conversation(world, time) {
     if (!channel) return empty('Alege o secție sau un personaj.');
     const personal = channel.type === 'personal';
-    const member = personal ? W.find(world.members, channel.id) : null;
+    const member = ['person', 'personal'].includes(channel.type) ? W.find(world.members, channel.id) : null;
     const people = personal && !personalAvailable(world, member, time) ? [] : W.participants(world, channel, time).filter(character);
-    const name = ['person', 'personal'].includes(channel.type) ? memberName(W.find(world.members, channel.id)) :
-      channel.type === 'meeting' ? W.find(world.meetings, channel.id)?.title : named(world.locations, channel.id);
-    const rows = world.messages.filter(row => row.type === channel.type && row.channel === channel.id).slice(-80);
-    const initiative = W.find(world.events, initiativeId);
     const room = channel.type === 'location' && W.find(world.locations, channel.id);
-    return `${room ? visitHeader(world, room, time, people) : '<h3>' + h(name) + '</h3>'}<p data-lw-audience>${h(people.map(memberName).join(', ') || 'Niciun participant activ')}</p>
+    const name = member ? memberName(member) : channel.type === 'meeting' ? W.find(world.meetings, channel.id)?.title : '';
+    const subtitle = member && (named(world.locations, W.presence(world, member, time).location || member.location));
+    const messages = world.messages.filter(row => row.type === channel.type && row.channel === channel.id).slice(-80);
+    const initiative = W.find(world.events, initiativeId);
+    return `<div class="lw-chat-context">${room ? visitHeader(world, room, time, people) : `<div class="lw-identity">
+        ${member ? portrait(member) : ''}<div><h3>${h(name)}</h3>${subtitle ? `<p>${h(subtitle)}</p>` : ''}</div>
+        ${!personal && member && F.adult(character(member)) ? button('personal', 'Conversație personală', member.id) : ''}
+        ${personal ? button('person', 'Conversație la lucru', member.id) : ''}
+      </div>`}
       ${personal ? personalPanel(world, member, time) : ''}
-      ${room && people.length >= 2 ? button('listen-room', 'Ascultă conversația echipei') : ''}
-      ${!personal && initiative ? `<p>${h(initiative.text)}</p>` : ''}
-      <div class="lw-messages" aria-label="Istoric">${rows.map(row => `<article>
-        <small>${h(memberName(W.find(world.members, row.speaker)))} · ${row.ambient ? 'Discuție în secție · ' : ''}${h(dt(row.time))}</small>
-        <p>${h(row.text)}</p>${row.speaker ? button('voice', 'Ascultă', row.id) : ''}</article>`).join('')}</div>
-      ${people.length ? form('say', area(personal ? 'Mesaj personal' : room ? 'Intră în discuție' : 'Mesajul directorului', 'text', '', 'maxlength="4000" required'), 'Trimite') : ''}`;
+      ${!personal && initiative ? `<p>${h(initiative.text)}</p>` : ''}</div>
+      <div class="lw-messages" aria-label="Istoric">${messages.map(row => {
+        const speaker = W.find(world.members, row.speaker);
+        return `<article class="lw-message${speaker ? '' : ' lw-director'}">${speaker ? portrait(speaker) : ''}
+          <div class="lw-message-content"><div class="lw-message-meta"><strong>${h(memberName(speaker))}</strong>
+          ${speaker ? `<button type="button" data-lw="voice" data-id="${h(row.id)}" aria-label="Ascultă mesajul" title="Ascultă mesajul">▶</button>` : ''}
+          </div><p title="${h(dt(row.time))}">${h(row.text)}</p></div></article>`;
+      }).join('')}</div>
+      ${people.length ? `<div class="lw-compose">
+        ${room && people.length >= 2 ? button('listen-room', 'Ascultă echipa') : ''}
+        ${form('say', '<label class="lw-compose-input"><span class="lw-sr">Mesaj</span><textarea name="text" rows="1" maxlength="4000" required placeholder="Scrie un mesaj…"></textarea></label>', 'Trimite')}
+      </div>` : ''}`;
+  }
+
+  function settings(data, world) {
+    return `<section class="lw-worlds">${select('Fabrică', '_world', options(data.worlds, selected, 'Alege o fabrică'))}
+      <details${world ? '' : ' open'}><summary>Creează o fabrică</summary>${form('create', field('Numele fabricii', 'name', '', 'text', 'required maxlength="120" placeholder="Fabrica mea"'), 'Creează')}</details>
+      <label>Importă catalog sau fabrică<input type="file" name="_import" accept=".json,.zip"></label>
+      ${world ? button('export', 'Exportă fabrica') +
+        `<details><summary>Redenumește fabrica</summary>${form('rename', field('Nume', 'name', world.name, 'text', 'required maxlength="120"'))}</details>` : ''}</section>
+      ${world ? `<section class="lw-settings-clock"><h3>Ora fabricii</h3>${controls(world, W.at(world))}</section>` : ''}`;
   }
 
   function render() {
     let data;
     try { data = load(); } catch (error) { report(error); return; }
     const world = W.find(data.worlds, selected);
-    const clockOpen = body.querySelector('.lw-sim-clock')?.open;
+    const time = world && W.at(world);
+    brand.textContent = world ? world.name.replace(/^fabrica de textile\s+/i, '') : 'Living Factory';
+    const railScroll = body.querySelector('.lw-room-rail')?.scrollTop || 0;
+    const roomsScroll = body.querySelector('.lw-rooms')?.scrollLeft || 0;
     CC.clearImages();
-    body.innerHTML = `<section class="lw-worlds">${select('Fabrică', '_world', options(data.worlds, selected, 'Alege o fabrică'))}
-      <details${data.worlds.length ? '' : ' open'}><summary>Creează o fabrică</summary>${form('create', field('Numele fabricii', 'name', 'Fabrica mea', 'text', 'required maxlength="120"'), 'Creează')}</details>
-      <label>Importă catalog sau fabrică<input type="file" name="_import" accept=".json,.zip"></label>
-      ${button('catalog-open', 'Catalog de personaje')}
-      ${world ? button('export', 'Exportă fabrica') +
-        `<details><summary>Redenumește lumea</summary>${form('rename', field('Nume', 'name', world.name, 'text', 'required maxlength="120"'))}</details>` : ''}</section>`;
-    if (tab === 'catalog') {
-      body.insertAdjacentHTML('beforeend', '<section class="lw-content cc-content">' +
-        (world ? button('tab', 'Înapoi la personal', 'staff') : '') + CC.markup(world, catalogRole, {select, options}, W.find(world?.locations || [], catalogLocation)) + '</section>');
-      CC.images(body);
-    } else if (world) {
-      const time = W.at(world);
-      const tabs = {dashboard: 'Secții', conversation: 'Conversație', staff: 'Echipă', structure: 'Organizare', notes: 'Memorie'};
-      const sections = {dashboard, staff, structure, notes: notebook, conversation};
-      body.insertAdjacentHTML('beforeend', `<details class="lw-sim-clock"${clockOpen ? ' open' : ''}><summary>Ora fabricii</summary>` + controls(world,time) + '</details><nav aria-label="Fabrica Taifas">' +
-        Object.entries(tabs).map(([id, label]) => `<button type="button" data-lw="tab" data-id="${id}" aria-pressed="${tab === id}">${label}</button>`).join('') +
-        '</nav><section class="lw-content">' + sections[tab](world, time) + '</section>');
+    const chatting = ['dashboard','conversation'].includes(tab) && world;
+    body.classList.toggle('lw-chatting', !!chatting);
+    if (chatting) {
+      if (!channel) {
+        const room = W.find(world.locations, world.visitLocation) ||
+          world.locations.find(item => roomRoster(world, item, time).length) || world.locations[0];
+        if (room) channel = {type:'location', id:room.id};
+      }
+      body.innerHTML = `${roomRail(world, time)}<section class="lw-chat" aria-label="Conversație">${conversation(world, time)}</section>`;
+      body.querySelector('.lw-room-rail').scrollTop = railScroll;
+      body.querySelector('.lw-rooms').scrollLeft = roomsScroll;
       const messages = body.querySelector('.lw-messages');
       if (messages) messages.scrollTop = messages.scrollHeight;
-      CC.images(body);
+    } else {
+      const tabs = {catalog:'Catalog', staff:'Echipă', structure:'Secții și funcții', notes:'Memorie', settings:'Setări'};
+      const sections = {staff, structure, notes:notebook};
+      const links = Object.entries(tabs).filter(([id]) => world || ['catalog','settings'].includes(id)).map(([id,label]) =>
+        id === 'catalog' ? button('catalog-open', label) : button('tab', label, id)).join('');
+      const panel = tab === 'catalog' ? CC.markup(world, catalogRole, {select, options}, W.find(world?.locations || [], catalogLocation)) :
+        world && sections[tab] ? sections[tab](world, time) : settings(data,world);
+      body.innerHTML = `<div class="lw-organizing"><nav aria-label="Organizare">${world ? button('tab', 'Înapoi la fabrică', 'conversation') : ''}${links}</nav>
+        <section class="lw-content${tab === 'catalog' ? ' cc-content' : ''}">${panel}</section></div>`;
     }
+    CC.images(body);
     if (busy) setBusy(true);
   }
 
   function setBusy(value) {
     busy = value;
+    organize.disabled = value;
     for (const item of body.querySelectorAll('button, input, select, textarea')) item.disabled = value;
   }
 
@@ -372,19 +419,25 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
     } finally { playing = false; }
   }
 
-  launcher.addEventListener('click', () => {
+  launcher.addEventListener('click', async () => {
     notice.textContent = '';
     try {
       if (!selected) selected = load().worlds[0]?.id || '';
       render();
       if (!dialog.open) dialog.showModal();
+      if (['dashboard','conversation'].includes(tab) && channel?.type === 'location') {
+        const room = channel.id;
+        await mutate((_,world) => W.ambient(world,room,W.at(world)));
+        if (dialog.open && !busy && channel?.type === 'location' && channel.id === room &&
+            !body.querySelector('[data-lw-form=say] textarea')?.value) render();
+      }
     } catch (error) { toast(error.message); }
   });
 
   dialog.addEventListener('close', () => CC.clearImages());
   dialog.querySelector('.lw-close').addEventListener('click', () => dialog.close());
 
-  body.addEventListener('click', async event => {
+  dialog.addEventListener('click', async event => {
     const btn = event.target.closest('[data-lw]');
     if (!btn || busy) return;
     const {lw: action, id} = btn.dataset;
@@ -406,6 +459,14 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
         try {
           await reply('', true);
           if (notice.textContent === 'Se pregătește conversația echipei…') notice.textContent = '';
+        } finally { setBusy(false); }
+      }
+      if (action === 'assign-profile') {
+        setBusy(true);
+        try {
+          await CC.load();
+          await mutate((_, world) => CC.assignProfile(world, id, catalogLocation, W));
+          notice.textContent = 'Personajul a fost repartizat.';
         } finally { setBusy(false); }
       }
       if (action === 'catalog-cancel') CC.clearPreview();
@@ -453,6 +514,9 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
         if (action === 'remove-note') world.notes = world.notes.filter(row => row.id !== id);
       });
       render();
+      if (['visit','person','personal','after-shift','next-shift'].includes(action)) {
+        body.querySelector('[data-lw-form=say] textarea')?.focus({preventScroll:true});
+      }
     } catch (error) { report(error); }
   });
 
@@ -466,6 +530,17 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       initiativeId = '';
       notice.textContent = '';
       render();
+    }
+    if (input.name === '_catalogLocation') {
+      catalogLocation = input.value;
+      const query = body.querySelector('[name=_catalogSearch]')?.value || '';
+      render();
+      const search = body.querySelector('[name=_catalogSearch]');
+      if (search && query) {
+        search.value = query;
+        search.dispatchEvent(new Event('input', {bubbles:true}));
+      }
+      return;
     }
     if (!['_catalogFile', '_import'].includes(input.name) || !input.files?.length) return;
     notice.textContent = '';
@@ -500,6 +575,13 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
     finally { setBusy(false); render(); }
   });
 
+  body.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || busy ||
+        !event.target.matches('[data-lw-form=say] textarea')) return;
+    event.preventDefault();
+    event.target.form.requestSubmit();
+  });
+
   body.addEventListener('input', event => {
     if (event.target.name !== '_catalogSearch') return;
     const query = event.target.value.trim().toLocaleLowerCase('ro');
@@ -510,11 +592,12 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
 
   body.addEventListener('submit', async event => {
     const target = event.target;
+    const action = target.dataset.lwForm;
+    if (!action) return;
     event.preventDefault();
     if (busy) return;
     const data = new FormData(target);
     const get = name => String(data.get(name) || '').trim();
-    const action = target.dataset.lwForm;
     const name = get('name');
     const title = get('title');
     const requireText = value => { if (!value) throw Error('Completează câmpul de text.'); return value; };
@@ -641,18 +724,20 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
         return W.find(store.worlds, selected);
       };
       const world = navigator.locks ? await navigator.locks.request(key, run) : run();
-      const clock = dialog.open && body.querySelector('[data-lw-clock]');
-      if (!clock || !world || world.id !== selected || busy) return;
-      clock.textContent = dt(W.at(world));
+      if (!dialog.open || !world || world.id !== selected || busy) return;
+      const clock = body.querySelector('[data-lw-clock]');
+      if (clock) clock.textContent = dt(W.at(world));
       const revision = [world.events.at(-1)?.id, world.messages.at(-1)?.id].join('/');
+      const composer = body.querySelector('[data-lw-form=say] textarea');
+      const typing = composer && document.activeElement === composer;
       if (['dashboard', 'conversation'].includes(tab) &&
-          !body.contains(document.activeElement) &&
-          (clock.dataset.revision !== revision || clock.dataset.presence !== String(Math.floor(W.at(world) / W.minute)))) {
-        if (tab === 'conversation' && body.querySelector('[data-lw-form=say] textarea')?.value) return;
+          (!body.contains(document.activeElement) || typing) &&
+          (body.dataset.revision !== revision || body.dataset.presence !== String(Math.floor(W.at(world) / W.minute)))) {
+        if (composer?.value) return;
         render();
-        const current = body.querySelector('[data-lw-clock]');
-        current.dataset.revision = revision;
-        current.dataset.presence = Math.floor(W.at(world) / W.minute);
+        if (typing) body.querySelector('[data-lw-form=say] textarea')?.focus({preventScroll:true});
+        body.dataset.revision = revision;
+        body.dataset.presence = Math.floor(W.at(world) / W.minute);
       }
     } catch (error) { if (dialog.open) report(error); }
     finally { updating = false; }

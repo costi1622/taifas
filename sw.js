@@ -1,8 +1,8 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const CACHE = 'taifas2-16.3.0-living-factory-visits';   // ↑ crește la fiecare versiune
-const SHELL = ['./', './index.html', './app.js', './app.js?v=16.3.0-visits', './factory-core.js?v=16.3.0-visits', './worlds-core.js?v=16.3.0-visits', './worlds.js?v=16.3.0-visits', './catalog-core.js?v=16.3.0-visits', './catalog.js?v=16.3.0-visits', './worlds.css?v=16.3.0-visits', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png', './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2'];
+const CACHE = 'taifas2-16.3.0-living-factory-acrano';   // ↑ crește la fiecare versiune
+const SHELL = ['./', './index.html', './app.js', './app.js?v=16.3.0-acrano', './factory-core.js?v=16.3.0-acrano', './worlds-core.js?v=16.3.0-acrano', './worlds.js?v=16.3.0-acrano', './catalog-core.js?v=16.3.0-acrano', './catalog.js?v=16.3.0-acrano', './worlds.css?v=16.3.0-acrano', './assets/acrano/rooms.png', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png', './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))));
