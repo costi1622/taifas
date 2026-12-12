@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.0';
+const APP_VER = '17.7.1';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -7657,7 +7657,8 @@ function gSharedSys(g, gc = gchat, speaker = null){
     giPrompt(g),
     ...ms.map(c => { const facts = ''; 
       return [`## ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}${c.city ? ', din ' + c.city : ''}`, !speaker && c.persona && `Cine e: ${c.persona}`, !speaker && c.speech && `Cum vorbește: ${c.speech}`, !speaker && c.aspect && `Cum arată: ${String(c.aspect).slice(0, 700)}`,
-        `Relația cu ${u}: ${relOf(c).name}. ${g.communityKey ? String(relOf(c).how || '').replace(/;?\s*pui întrebări[^.;]*/gi, '').trim() : relOf(c).how}.`, facts && `Ce știe ${c.name} despre ${u} (din conversațiile lor):\n${facts}`].filter(Boolean).join('\n'); }),
+        `Relația cu ${u}: ${relOf(c).name}. ${g.communityKey ? String(relOf(c).how || '').replace(/;?\s*pui întrebări[^.;]*/gi, '').trim() : relOf(c).how}.`,
+        g.communityKey && window.TaifasCommunity?.canon?.(c, 'group'), facts && `Ce știe ${c.name} despre ${u} (din conversațiile lor):\n${facts}`].filter(Boolean).join('\n'); }),
     `## Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}: cum se cunosc între ele\n${pairs.join('\n') || '-'}\nSe vorbesc ca oameni care se știu: pe nume (sau cum se alintă), știu cum e fiecare, fac aluzie la ce au trăit împreună; nu vă prezentați și nu vă întrebați lucruri pe care le-ați ști deja.`,
     T.sys && `## Tonul grupului\n${T.sys}`,
     `## Reguli în grup
@@ -12609,6 +12610,7 @@ function systemFor(c, ch){
     c.persona && `## Cine ești\n${c.persona}`,
     c.speech && `## Cum vorbești\n${c.speech}`]),
     (S.userAbout.trim() || S.userBday) && `## Despre ${u}\n${S.userAbout.trim()}${S.userBday ? (S.userAbout.trim() ? '\n' : '') + 'Ziua lui de naștere: ' + mdLabel(mdOf(S.userBday)) + '.' : ''}`,
+    window.TaifasCommunity?.privateContext(c) ? '' : window.TaifasCommunity?.canon?.(c, 'private'),   // 17.7.1: fișa din bloc, mereu (în vizită vine din privateContext)
     window.TaifasCommunity?.privateContext(c),
     agendaFor(c),
     circleFor(c),

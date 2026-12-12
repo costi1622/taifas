@@ -155,7 +155,7 @@
   /* ───────── relațiile ───────── */
   const DIMS = ['Familiaritate', 'Încredere', 'Prietenie', 'Afecțiune', 'Confort', 'Respect', 'Atracție', 'Tensiune'];
   const BASE = {Familiaritate:20, Încredere:40, Prietenie:30, Afecțiune:25, Confort:35, Respect:50, Atracție:0, Tensiune:10};
-  function bond(rel, a, b){ const k = a + '>' + b; const r = rel[k] = Object.assign({kind:'Vecini'}, BASE, rel[k] || {}); for(const d of DIMS) r[d] = clamp(Number(r[d]) || 0); return r; }
+  function bond(rel, a, b){ const k = a + '>' + b, back = rel[b + '>' + a]; const r = rel[k] = Object.assign({kind:(back && back.kind) || 'Vecini'}, BASE, rel[k] || {}); if(r.kind === 'Vecini' && back && back.kind && back.kind !== 'Vecini') r.kind = back.kind; for(const d of DIMS) r[d] = clamp(Number(r[d]) || 0); return r; }
   /* schimbare treptată: randament descrescător spre capete, plafon zilnic per pereche și dimensiune, motiv salvat */
   function nudge(state, a, b, deltas, reason, t, opt = {}){
     state.relations ||= {}; state.relLog ||= []; state.relDay ||= {};
@@ -255,18 +255,24 @@
       if(free.length >= 2 && hr >= 10 && hr < 20){
         const r = rng('meet:' + sl);
         if(r() < .06 * (PRESET[state.preset] || 1)){
-          const a = free[Math.floor(r() * free.length)], others = free.filter(x => x !== a), b = others[Math.floor(r() * others.length)];
-          const rel = bond(state.relations ||= {}, a.id, b.id);
-          const tense = rel.Tensiune > 55 || r() < .12;
-          const kind = tense ? 'tension' : pickR(r, ['coffee', 'stairs', 'help']);
+          const R0 = state.relations || {}, close = free.filter(x => free.some(y => y !== x && /prieten|famil|romant|discret|rival/i.test(String((R0[x.id + '>' + y.id] || {}).kind || '') + String((R0[y.id + '>' + x.id] || {}).kind || ''))));
+          const a = close.length && r() < .6 ? close[Math.floor(r() * close.length)] : free[Math.floor(r() * free.length)], others = free.filter(x => x !== a);
+          // relațiile stabilite contează: prietenii, familia și cuplurile se văd mai des; rivalii se ciocnesc mai des
+          const kindOf = o => { const R = state.relations || {}, k1 = (R[a.id + '>' + o.id] || {}).kind, k2 = (R[o.id + '>' + a.id] || {}).kind; return String(k1 && k1 !== 'Vecini' ? k1 : k2 || k1 || ''); };
+          const wts = others.map(o => /prieten|famil|romant|discret/i.test(kindOf(o)) ? 6 : /rival/i.test(kindOf(o)) ? 3 : 1), tot = wts.reduce((x, y) => x + y, 0);
+          let pickW = r() * tot, b = others[others.length - 1]; for(let q = 0; q < others.length; q++){ pickW -= wts[q]; if(pickW <= 0){ b = others[q]; break; } }
+          const rk = kindOf(b), rel = bond(state.relations ||= {}, a.id, b.id);
+          const tense = rel.Tensiune > 55 || (/rival/i.test(rk) && r() < .5) || r() < .08;
+          const kind = tense ? 'tension' : /famil|romant|discret/i.test(rk) ? 'together' : pickR(r, ['coffee', 'stairs', 'help']);
+          const secret = /discret/i.test(rk);
           const id = 'ev:' + sl + ':' + kind + ':' + a.id + ':' + b.id;
           if(!state.seen[id]){
             state.seen[id] = 1;
-            const txt = {coffee:'au băut o cafea împreună', stairs:'au stat de vorbă pe scară', help:'s-au ajutat la cumpărături', tension:'s-au certat puțin pe scară, din cauza gunoiului'}[kind];
-            const d = kind === 'tension' ? {Tensiune:4, Confort:-2} : kind === 'help' ? {Încredere:3, Prietenie:2, Familiaritate:1} : {Prietenie:2, Familiaritate:2, Confort:1};
+            const txt = {coffee:'au băut o cafea împreună', stairs:'au stat de vorbă pe scară', help:'s-au ajutat la cumpărături', together:secret ? 'au stat de vorbă' : 'au petrecut timp împreună', tension:/rival/i.test(rk) ? 's-au înțepat iar pe scară' : 's-au certat puțin pe scară, din cauza gunoiului'}[kind];
+            const d = kind === 'tension' ? {Tensiune:4, Confort:-2} : kind === 'help' ? {Încredere:3, Prietenie:2, Familiaritate:1} : kind === 'together' ? {Afecțiune:2, Confort:2, Familiaritate:1} : {Prietenie:2, Familiaritate:2, Confort:1};
             nudge(state, a.id, b.id, d, txt, t); nudge(state, b.id, a.id, d, txt, t);
             state.res[a.id] = socialized(state.res[a.id], t, 25); state.res[b.id] = socialized(state.res[b.id], t, 25);
-            report.events.push({id, ts:t, kind:'neighbors', a:a.id, b:b.id, text:txt, public:true});
+            report.events.push({id, ts:t, kind:'neighbors', a:a.id, b:b.id, text:txt, public:!secret});   // relațiile discrete nu ajung în „ce se știe pe scară”
           }
         }
       }

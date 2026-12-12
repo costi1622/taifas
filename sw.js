@@ -1,7 +1,7 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const VER = '17.7.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
+const VER = '17.7.1';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
 const CACHE = 'taifas2-' + VER;
 const SHELL = ['./', './index.html', './version.json', './community.html?v=' + VER,
   ...['living-core.js', 'conversation-core.js', 'app.js', 'factory-core.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'worlds.css', 'bloc.css', 'fabrica.css'].map(f => './' + f + '?v=' + VER),
