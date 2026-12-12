@@ -139,7 +139,7 @@
   }
   const isManifest = value => object(value) && value.format === 'taifas-character-catalog';
 
-  const isInteractiveCatalog = value => object(value) && [10, 11].includes(value.version) && Array.isArray(value.characters);
+  const isInteractiveCatalog = value => object(value) && Number.isSafeInteger(Number(value.version)) && Number(value.version) >= 10 && Array.isArray(value.characters);
 
   function fromInteractiveCatalog(data) {
     check(data.characters.length <= 1000, 'Catalogul de catalog interactiv depășește 1.000 de fișe.');
@@ -156,7 +156,7 @@
       return character;
     });
     return {format:'taifas-character-catalog', schemaVersion:1, catalogId:'taifas-catalog-interactiv',
-      revision:data.version, characters};
+      revision:Number(data.version), characters};
   }
 
   async function parse(file, json) {
@@ -170,7 +170,7 @@
     const metadata = legacy ? ['collection', 'gallery', 'variantOf', 'proposedFields'] : [];
     check(isManifest(manifest) && manifest.schemaVersion === 1 &&
       identifier(manifest.catalogId) && Number.isSafeInteger(manifest.revision) && manifest.revision > 0 &&
-      Array.isArray(manifest.characters) && manifest.characters.length <= 1000, 'Manifest de catalog invalid.');
+      Array.isArray(manifest.characters) && manifest.characters.length <= 1000, 'Manifest de catalog invalid. Exportul trebuie să conțină formatul Taifas sau version și characters.');
     const entries = [];
     const photos = new Map(), paths = new Map(), ids = new Set();
     for (const raw of manifest.characters) {
