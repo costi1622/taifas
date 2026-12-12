@@ -7347,6 +7347,7 @@ function renderGroup(toEnd){
   if(!grp) return;
   const ms = gMembers(grp);
   $('#gName').textContent = '👥 ' + grp.name;
+  $('#gCommunity').hidden = !grp.communityKey;
   const sp = gSpect && gSpect.g === grp;
   $('#gTag').textContent = gbusy && gbusy.typing && gbusy.typing.length ? gbusy.typing.map(c => c.name).join(' și ') + (gbusy.typing.length > 1 ? ' scriu…' : ' scrie…') : sp ? '👀 mod spectator · ' + ms.map(c => c.name).join(', ') : (grp.tone && grp.tone !== 'normal' ? gTone(grp).e + ' ' : '') + ms.map(c => c.name).join(', ') + (grp.topic ? ' · ' + grp.topic : '');
   $('#gTag').classList.toggle('typing', !!(gbusy && gbusy.typing && gbusy.typing.length));
