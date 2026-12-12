@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.3.0">
+<meta name="taifas-version" content="17.4.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos + adresa Worker-ului tău. */
@@ -2186,7 +2186,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .bc-now .bc-more{flex:none;min-width:44px;justify-content:center}
 @media(max-width:600px){.bc-building{grid-template-columns:repeat(var(--cols,4),10px);gap:4px}.bc-building i{height:9px}}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.3.0">
+<link rel="stylesheet" href="worlds.css?v=17.4.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2197,6 +2197,81 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .bub .pic{display:block;width:auto;max-width:100%;height:auto!important;max-height:70dvh;border-radius:14px;background:transparent}
 .community-live #gChips{max-height:66px;display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;align-items:center;gap:8px}.community-live #gChips .bc-person-chip{display:inline-flex;align-items:center;gap:6px;flex:none;padding:5px 9px;border-radius:24px}.bc-person-chip .av{width:28px;height:28px;flex:none}.bc-person-chip span{white-space:nowrap}
 @media(max-width:600px){#vProf .profileOverview .pfHero{height:clamp(220px,43dvh,400px)}.community-live #gChips{max-height:56px}}
+
+/* ===== 17.4 · Etapa 2: prezentarea fotografiilor =====
+   Un singur strat de reguli, la final, peste straturile 16.x–17.2.
+   Principii: poza întreagă (contain), raport de aspect original, fundal ambiental din aceeași poză,
+   tranziții graduale, nimic peste fața personajului. */
+
+/* Chat, modul „clar”: poza e fundalul, ambientul e un strat separat SUB ea.
+   Cauza pozei „încețoșate/tăiate”: ::before cu z-index:-1 într-un element cu isolation se picta PESTE fundalul ascuțit. */
+#vChat .bgAmb{display:none}
+#vChat.bg-clar .bgAmb{display:block;position:absolute;inset:-48px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(38px) saturate(1.15) brightness(.58);transform:scale(1.06);pointer-events:none}
+#vChat.bg-clar .bg::before{content:none!important}
+#vChat.bg-clar .bg{isolation:auto;background-color:transparent!important;box-sizing:border-box;padding-top:var(--chtop,64px);background-origin:content-box;background-repeat:no-repeat;background-position:center top!important;background-size:contain!important;transition:background-image .35s ease}
+#vChat.bg-clar #chSky{opacity:.38}
+/* Cardul de identitate din capul conversației (104 px, fundal închis) stătea exact peste fața din fundal.
+   În modul clar devine un spațiu transparent cât să se vadă fața; numele stă jos, sub față. */
+#vChat.bg-clar #msgs .hero.clear{height:calc(var(--chtop,64px) + min(30vh,300px));margin:0 0 10px;border-radius:0;background:transparent}
+#vChat.bg-clar #msgs .hero.clear::before{content:none}
+#vChat.bg-clar #msgs .hero.clear .ov b,#vChat.bg-clar #msgs .hero.clear .ov small{text-shadow:0 1px 3px #000c,0 2px 16px #000a}
+@media(min-width:900px){#vChat.bg-clar #msgs .hero.clear{height:calc(var(--chtop,64px) + min(42vh,440px))}}
+
+/* Bara de vizită: un indicator discret, pe un rând, care nu acoperă numele sau poza */
+#bcPrivate:not([hidden]){display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 20px);margin:2px auto 0;padding:4px 4px 4px 12px;border-radius:999px;background:#0f1c1bd1;color:#e8f3ef;border:1px solid #9fd6c22e;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-size:.82rem;line-height:1.2;box-shadow:0 4px 18px #0004}
+#bcPrivate span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bcPrivate button{flex:none;font:inherit;font-weight:600;color:inherit;background:#ffffff14;border:1px solid #ffffff1f;border-radius:999px;padding:6px 12px;min-height:30px;cursor:pointer}
+#bcPrivate button:hover{background:#ffffff26}
+#bcPrivate [data-visit-end]{background:transparent}
+
+/* Fotografiile din conversație: întregi, fără benzi, fără salturi de layout */
+.bub .pic{object-fit:contain!important;max-width:100%;height:auto!important;max-height:min(72dvh,820px);background:transparent}
+/* Pozele mari din chat (.picbox): cutia are exact raportul pozei. Lățimea = min(spațiu, 480px, înălțimea maximă × raport),
+   deci o poză înaltă nu depășește ecranul, iar una lată nu e strivită. Fără benzi negre, fără decupaj. */
+.picbox{--ph:min(70dvh,640px);width:min(100%,480px,calc(var(--ph) * var(--ar,.75)));max-width:100%;background:#ffffff08}
+.picbox .pic.big{width:100%;height:auto;aspect-ratio:var(--ar,3/4);object-fit:contain!important;object-position:center}
+@media(max-width:600px){.picbox{--ph:min(66dvh,600px)}}
+
+/* Profil: fără mască pe partea de jos (tăia ~11% din poză); benzile laterale se topesc gradual în ambient */
+#vProf .profileOverview .pfHero img,.prof .hero img,.hero:not(.clear) img{-webkit-mask-image:none!important;mask-image:none!important}
+#vProf .profileOverview .pfHero[data-fit="pillar"] img,.hero:not(.clear)[data-fit="pillar"] img,.prof .hero[data-fit="pillar"] img{-webkit-mask-image:linear-gradient(to right,transparent var(--fa,0px),#000 var(--fb,0px),#000 calc(100% - var(--fb,0px)),transparent calc(100% - var(--fa,0px)))!important;mask-image:linear-gradient(to right,transparent var(--fa,0px),#000 var(--fb,0px),#000 calc(100% - var(--fb,0px)),transparent calc(100% - var(--fa,0px)))!important}
+#vProf .profileOverview .pfHero[data-fit="letter"] img,.hero:not(.clear)[data-fit="letter"] img,.prof .hero[data-fit="letter"] img{-webkit-mask-image:linear-gradient(to bottom,transparent var(--fa,0px),#000 var(--fb,0px),#000 calc(100% - var(--fb,0px)),transparent calc(100% - var(--fa,0px)))!important;mask-image:linear-gradient(to bottom,transparent var(--fa,0px),#000 var(--fb,0px),#000 calc(100% - var(--fb,0px)),transparent calc(100% - var(--fa,0px)))!important}
+#vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{filter:blur(34px) saturate(1.15) brightness(.66)!important;inset:-60px!important}
+#vProf .profileOverview .pfHero::after{background:linear-gradient(transparent 78%,#0e0c1233)!important}
+#vProf .profileOverview .pfHero{height:clamp(240px,52dvh,560px)}
+@media(min-width:900px){#vProf .profileOverview .pfHero{height:clamp(320px,62dvh,720px)}}
+@media(max-width:600px){#vProf .profileOverview .pfHero{height:clamp(240px,50dvh,460px)}}
+
+
+/* Grile de poze: poza întreagă + ambient din ea, fără benzi plate */
+.profileAlbumTiles button,.mediaTile,.pfGal>*{position:relative;isolation:isolate;overflow:hidden}
+.profileAlbumTiles button::before,.mediaTile::before,.pfGal>*::before{content:"";position:absolute;inset:-16px;background:var(--tile-amb,none) center/cover no-repeat;filter:blur(16px) saturate(1.1) brightness(.62);z-index:-1;pointer-events:none}
+.profileAlbumTiles img,.mediaTile img,.pfGal img{object-fit:contain!important;width:100%;height:100%}
+
+/* Caruselul locatarilor (Viața la Bloc) */
+#bcLive .bc-now{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;margin-top:10px;padding:2px 2px 6px;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain}
+#bcLive .bc-now::-webkit-scrollbar{display:none}
+#bcLive .bc-now .bc-p{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;width:70px;padding:0;margin:0;border:0;background:none;color:inherit;text-align:center;cursor:pointer;scroll-snap-align:start;font:inherit}
+#bcLive .bc-now .bc-ph{position:relative;display:block;width:58px;height:72px;border-radius:18px;padding:2px;background:linear-gradient(160deg,#ffffff2e,#ffffff0d);transition:transform .2s ease}
+#bcLive .bc-now .bc-p:hover .bc-ph,#bcLive .bc-now .bc-p:focus-visible .bc-ph{transform:translateY(-2px)}
+#bcLive .bc-now .bc-p.here .bc-ph{background:linear-gradient(160deg,#f2c27a,#d97ab0)}
+#bcLive .bc-now .bc-img{display:block;width:100%;height:100%;border-radius:16px;object-fit:cover;object-position:50% 22%;background:#ffffff10;font-size:1.4rem;font-weight:800;display:grid;place-items:center;color:#fff}
+#bcLive .bc-now img.bc-img{display:block}
+#bcLive .bc-now .bc-p.away .bc-img{filter:saturate(.55) brightness(.8)}
+#bcLive .bc-now .bc-dot{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;background:#5fd08f;border:2px solid #171b20}
+#bcLive .bc-now .bc-p.away .bc-dot{background:#7b8288}
+#bcLive .bc-now .bc-p.here .bc-dot{background:#f2c27a}
+#bcLive .bc-now .bc-un{position:absolute;top:-4px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--acc,#e0569b);color:#fff;font-size:.68rem;font-weight:800;line-height:19px;border:2px solid #171b20}
+#bcLive .bc-now .bc-nm{max-width:100%;font-size:.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bcLive .bc-now .bc-p small{display:block;max-width:100%;color:#c5bba9;font-size:.64rem;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bcLive .bc-now .bc-more{flex:none;align-self:flex-start;width:58px;height:72px;border-radius:18px}
+@media(max-width:600px){#bcLive .bc-now .bc-p{width:62px}#bcLive .bc-now .bc-ph{width:52px;height:64px}}
+@media(prefers-reduced-motion:reduce){#bcLive .bc-now .bc-ph{transition:none}}
+
+/* Catalog (Acrano): galeria profilului arată pozele întregi, la raportul lor */
+#livingWorlds .lw-profile-gallery{align-items:start}
+#livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
+@media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style></head>
 <body>
 
@@ -2250,6 +2325,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 
 <!-- CONVERSAȚIE -->
 <section id="vChat" class="view" hidden>
+  <div class="bgAmb" id="chatAmb" aria-hidden="true"></div>
   <div class="bg" id="chatBg"></div>
   <div class="sky" id="chSky" hidden><i class="sun"></i><i class="stars"></i><i class="clouds"></i></div>
   <div id="chTop">
@@ -2260,7 +2336,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     <button class="ib" id="chMenu" aria-label="Meniu">⋯</button>
   </header>
   <button id="sceneBar" hidden></button>
-  <div id="bcPrivate" hidden style="padding:8px;background:#273e3d;color:#fff"><span></span> <button class="btn" data-visit-actions>Acțiuni</button> <button class="btn" data-visit-end>Încheie vizita</button></div>
+  <div id="bcPrivate" hidden><span></span><button type="button" data-visit-actions>Acțiuni</button><button type="button" data-visit-end aria-label="Încheie vizita">Încheie</button></div>
   </div>
   <div id="msgs"></div>
   <button id="jumpDown" hidden aria-label="Mergi jos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg><b id="jumpN" hidden></b></button>
@@ -2855,11 +2931,11 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </dialog>
-<script src="app.js?v=17.3.0"></script>
-<script src="factory-core.js?v=17.3.0"></script>
-<script src="worlds-core.js?v=17.3.0"></script>
-<script src="catalog-core.js?v=17.3.0"></script>
-<script src="catalog.js?v=17.3.0"></script>
-<script src="worlds.js?v=17.3.0"></script>
-<script src="community.js?v=17.3.0"></script></body>
+<script src="app.js?v=17.4.0"></script>
+<script src="factory-core.js?v=17.4.0"></script>
+<script src="worlds-core.js?v=17.4.0"></script>
+<script src="catalog-core.js?v=17.4.0"></script>
+<script src="catalog.js?v=17.4.0"></script>
+<script src="worlds.js?v=17.4.0"></script>
+<script src="community.js?v=17.4.0"></script></body>
 </html>

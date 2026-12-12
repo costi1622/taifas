@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.3.0';
+const APP_VER = '17.4.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -280,6 +280,32 @@ async function delPhotoIfUnused(c, k){
 }
 // când se șterg mesaje de dinaintea rezumatului, rezumatul nu mai e valabil
 function cutAt(ch, i){ if((ch.sumUpTo || 0) > i){ ch.sumUpTo = 0; ch.summary = ''; } if((ch.sumNextTo || 0) > i){ delete ch.sumNext; delete ch.sumNextTo; } }
+/* 17.4: poza din cadru e întreagă (contain). Când rămân benzi (pillar = laterale, letter = sus/jos),
+   marginea pozei se topește gradual în ambient, cu o bandă de cel mult ~3% din poză. Recalculat la redimensionare. */
+const fitFrames = new Set();
+function frameFitNow(frame, img){
+  if(!frame.isConnected || !img.naturalWidth){ return; }
+  const fw = frame.clientWidth, fh = frame.clientHeight; if(!fw || !fh) return;
+  const ir = img.naturalWidth / img.naturalHeight, fr = fw / fh;
+  // img ocupă tot cadrul (object-fit:contain), deci masca trebuie să înceapă la marginea pozei afișate, nu a cadrului
+  let fit = 'exact', off = 0, feather = 0;
+  if(ir < fr * .985){ const pw = fh * ir; fit = 'pillar'; off = (fw - pw) / 2; feather = Math.min(36, Math.max(8, pw * .045)); }
+  else if(ir > fr * 1.015){ const ph = fw / ir; fit = 'letter'; off = (fh - ph) / 2; feather = Math.min(36, Math.max(8, ph * .045)); }
+  frame.dataset.fit = fit; frame.style.setProperty('--fa', Math.round(off) + 'px'); frame.style.setProperty('--fb', Math.round(off + feather) + 'px');
+}
+function frameFit(frame, img){
+  const go = () => frameFitNow(frame, img);
+  if(img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, {once:true});
+  fitFrames.add([frame, img]);
+}
+addEventListener('resize', () => { for(const it of fitFrames){ if(!it[0].isConnected){ fitFrames.delete(it); continue; } frameFitNow(it[0], it[1]); } }, {passive:true});
+/* 17.4: înălțimea reală a barei de sus din chat (header + scenă + vizită) → --chtop; poza de fundal începe sub ea */
+(() => { const top = document.getElementById('chTop'), v = document.getElementById('vChat'); if(!top || !v || !('ResizeObserver' in window)) return;
+  new ResizeObserver(() => { const h = Math.round(top.getBoundingClientRect().height); if(h) v.style.setProperty('--chtop', h + 'px'); }).observe(top); })();
+/* 17.4: în grilele de poze (album, „Vezi tot albumul”) poza rămâne întreagă (contain), iar spațiul liber din pătrat
+   primește un fundal ambiental din aceeași poză, în loc de benzi plate. */
+document.addEventListener('load', e => { const i = e.target; if(!(i instanceof HTMLImageElement) || !i.currentSrc) return;
+  const t = i.parentElement; if(t && t.matches('.profileAlbumTiles button, .mediaTile, .pfGal > *')) t.style.setProperty('--tile-amb', `url(${JSON.stringify(i.currentSrc)})`); }, true);
 async function hydrate(root = document){
   await pool([...root.querySelectorAll('img[data-k]')], 6, async el => {   // 11.7: în paralel
     const k = el.dataset.k, t = el.dataset.t; if(!k) return; let u = '';
@@ -288,14 +314,15 @@ async function hydrate(root = document){
     if(t && !(imeta[k] && imeta[k][t] && imeta[k].lq)) el.addEventListener('load', () => makeThumbs(k, el), {once:true});
     if(el.classList.contains('dev')){ el.onload = () => el.classList.add('go'); }
     el.decoding = 'async';   // 9.4: decodarea pozei nu mai blochează animațiile
-    if(el.classList.contains('pic')) el.loading = 'lazy';   // 9.13.1: pozele din chat din afara ecranului se încarcă doar când ajungi la ele
-    if(u) { el.src = u; const frame=el.closest('.pfHero,.hero'); if(frame && !el.closest('.pfDuoHero')) frame.style.setProperty('--portrait-ambient', `url(${JSON.stringify(u)})`); } el.removeAttribute('data-k');
+    if(el.classList.contains('pic')) el.loading = 'lazy';
+    if(el.classList.contains('big')) el.addEventListener('load', () => { const b = el.closest('.picbox'); if(b && el.naturalWidth && !b.style.getPropertyValue('--ar')){ b.style.setProperty('--ar', (el.naturalWidth / el.naturalHeight).toFixed(4)); el.style.aspectRatio = el.naturalWidth + '/' + el.naturalHeight; } }, {once:true});   // 17.4   // 9.13.1: pozele din chat din afara ecranului se încarcă doar când ajungi la ele
+    if(u) { el.src = u; const frame=el.closest('.pfHero,.hero'); if(frame && !el.closest('.pfDuoHero')){ frame.style.setProperty('--portrait-ambient', `url(${JSON.stringify(u)})`); frameFit(frame, el); } } el.removeAttribute('data-k');
   });
   await pool([...root.querySelectorAll('[data-bgk]')], 4, async el => {
     const k = el.dataset.bgk; if(!k) return; let u = '';
     if(imeta[k] && imeta[k].m === 1){ u = await imgUrl(thKey('m', k)); if(!u){ delete imeta[k].m; imetaSave(); } }   // 9.15: fundal din miniatură
     if(!u){ u = await imgUrl(k); if(!(imeta[k] && imeta[k].m)) thumbsFor(k); }
-    el.style.backgroundImage = u ? `url("${u}")` : ''; if(el.id==='chatBg') el.style.setProperty('--portrait-ambient',u?`url(${JSON.stringify(u)})`:'none'); el.removeAttribute('data-bgk');
+    el.style.backgroundImage = u ? `url("${u}")` : ''; if(el.id==='chatBg'){ const amb = u ? `url(${JSON.stringify(u)})` : 'none'; el.style.setProperty('--portrait-ambient', amb); $('#chatAmb')?.style.setProperty('--portrait-ambient', amb); } el.removeAttribute('data-bgk');
   });
   if(root.querySelector && root.querySelector('video.avclip')) avVideos(root);   // 12.3
   if(root.querySelector && root.querySelector('video.pvid[data-vk]')) vidHydrate(root);   // 13.5
@@ -8332,7 +8359,7 @@ async function openChat(id, push = true, tid, dir){
   $('#chAv').outerHTML = avatarHTML(cur, 'av" id="chAv');
   $('#chName').textContent = cur.name;
   $('#chTag').innerHTML = statusLine();
-  $('#chatBg').style.backgroundImage = ''; $('#chatBg').style.removeProperty('--portrait-ambient');
+  $('#chatBg').style.backgroundImage = ''; $('#chatBg').style.removeProperty('--portrait-ambient'); $('#chatAmb')?.style.removeProperty('--portrait-ambient');
   if(cur.photo && !duoOn(cur) && ['clar', 'poza'].includes(cur.bg || 'clar')) $('#chatBg').dataset.bgk = cur.photoFull || photoNow(cur);
   applyLook(cur);
   renderScene();
@@ -11433,9 +11460,11 @@ function syncTyping(){
   else if(want && has && !!has.querySelector('.rec') !== !!live.rec){ has.outerHTML = typingHTML(); hydrate(box); }
 }
 // 9.13: locul pozei, rezervat dinainte la dimensiunea ei, cu o versiune mică estompată până vine poza
+// 17.4: raportul de aspect al pozei pentru cutia din chat (lățimea cutiei urmează poza; fără benzi, fără decupaj)
+function picAR(k){ const mt = imeta[k]; return mt && mt.w && mt.h ? ` style="--ar:${(mt.w / mt.h).toFixed(4)}"` : ''; }
 function picAttr(k, own){
   const mt = imeta[k]; if(!mt) return ' data-t="m"';
-  const st = [mt.lq ? `background-image:url(${mt.lq});background-size:cover` : '', own && mt.w && mt.h ? `aspect-ratio:${mt.w}/${mt.h}` : ''].filter(Boolean).join(';');
+  const st = [mt.lq ? `background-image:url(${mt.lq});background-size:cover` : '', mt.w && mt.h ? `aspect-ratio:${mt.w}/${mt.h}` : ''].filter(Boolean).join(';');   // 17.4: mereu raportul real (înainte: 3/4 fix, decupa)
   return ' data-t="m"' + (st ? ` style="${st}"` : '');
 }
 function msgHTML(m, i, lastAi, anim, g = ''){
@@ -11451,7 +11480,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
     cls += ' picm';
     const fresh = !devDone.has(m.img) && m.ts && Date.now() - m.ts < 3 * 60e3;   // poza abia sosită „se developează”
     const loc = whereIn(m.where);
-    inner = `<div class="picbox${fresh ? ' flash' : ''}"><img class="pic big${fresh ? ' dev' : ''}" data-k="${esc(m.img)}"${picAttr(m.img, false)} data-view="${esc(m.img)}" alt="">${m.vid ? '<button type="button" class="chatMediaPlay" data-chat-media="video" aria-label="Redă clipul">▶</button>' : ''}<button type="button" class="chatMediaInfo" data-chat-media="${m.vid ? 'video' : 'photo'}" aria-label="Detalii media">ⓘ</button>${m.vidPending ? `<span class="vload"><span class="spin"></span> 🎬 ${esc(cur.name)} filmează…${m.vidStage ? ' · ' + esc(m.vidStage) : ''}</span>` : ''}${loc ? `<span class="ploc">📍 ${esc(loc)}</span>` : ''}${tm}${reactHTML(m)}</div>${m.text ? `<div class="bub">${fmtMsg(m.text)}</div>` : ''}`;   // 9.85 (6)
+    inner = `<div class="picbox${fresh ? ' flash' : ''}"${picAR(m.img)}><img class="pic big${fresh ? ' dev' : ''}" data-k="${esc(m.img)}"${picAttr(m.img, false)} data-view="${esc(m.img)}" alt="">${m.vid ? '<button type="button" class="chatMediaPlay" data-chat-media="video" aria-label="Redă clipul">▶</button>' : ''}<button type="button" class="chatMediaInfo" data-chat-media="${m.vid ? 'video' : 'photo'}" aria-label="Detalii media">ⓘ</button>${m.vidPending ? `<span class="vload"><span class="spin"></span> 🎬 ${esc(cur.name)} filmează…${m.vidStage ? ' · ' + esc(m.vidStage) : ''}</span>` : ''}${loc ? `<span class="ploc">📍 ${esc(loc)}</span>` : ''}${tm}${reactHTML(m)}</div>${m.text ? `<div class="bub">${fmtMsg(m.text)}</div>` : ''}`;   // 9.85 (6)
     if(fresh) devDone.add(m.img);
   }
   else if(m.img) inner = `<div class="bub picwrap">${quoteHTML(m)}<img class="pic" data-k="${esc(m.img)}"${picAttr(m.img, true)} data-view="${esc(m.img)}" alt="">${m.text ? `<div class="cap">${fmtMsg(m.text)}</div>` : ''}${tm}${reactHTML(m)}</div>`;
