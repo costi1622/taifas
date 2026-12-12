@@ -151,7 +151,7 @@
   };
 
   function personal(state, member, character, action, time, eligible) {
-    if (!adult(character) || !eligible) throw Error('Interacțiunea personală este disponibilă între adulți, în afara programului.');
+    if (!adult(character) || !eligible) throw Error('Interacțiunea personală este disponibilă între adulți care doresc să se apropie.');
     let row = state.relationships.find(item => item.member === member.id);
     if (!row) {
       if (action !== 'talk') throw Error('Începe cu o conversație personală.');
@@ -196,6 +196,25 @@
     return row;
   }
 
+  function acceptOffer(world, member, character, kind, time) {
+    if (!adult(character)) throw Error('Apropierea romantică este disponibilă între adulți.');
+    const state = stateFor(world,time);
+    let row = state.relationships.find(item => item.member === member.id);
+    const stage = row?.stage || 'friendly';
+    const allowed = kind === 'date' ? stage === 'friendly' :
+      kind === 'hug' ? ['dating','close','affectionate'].includes(stage) :
+      kind === 'kiss' && ['close','affectionate'].includes(stage);
+    if (!allowed) throw Error('Propunerea nu mai este disponibilă în acest moment.');
+    if (!row) {
+      row = {member:member.id, meetings:0, lastTalk:null, response:''};
+      state.relationships.push(row);
+    }
+    row.stage = kind === 'date' ? 'dating' : 'affectionate';
+    row.changed = time;
+    row.response = {date:'Mi-ar plăcea. Hai să alegem împreună când ne vedem.', hug:'Se apropie și te îmbrățișează.', kiss:'Se apropie și vă sărutați.'}[kind];
+    return row.response;
+  }
+
   function validate(world) {
     const s = world.production;
     if (s === undefined) return;
@@ -233,7 +252,7 @@
       (row.lastTalk === null || time(row.lastTalk)) && typeof row.response === 'string' && row.response.length <= 300));
   }
 
-  const api = {labels, stages, personalLabels, stateFor, order, receive, decide, advance, adult, personal, validate};
+  const api = {labels, stages, personalLabels, stateFor, order, receive, decide, advance, adult, personal, acceptOffer, validate};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TaifasFactory = api;
 })(globalThis);

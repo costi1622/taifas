@@ -414,3 +414,16 @@
   #livingWorlds .lw-crew-entry > button { padding: 4px 7px; font-size: .76rem; }
   #livingWorlds .lw-rooms { clear: both; }
 }
+
+#livingWorlds .lw-inbox {
+  display: grid; gap: 5px; margin-bottom: 8px;
+}
+#livingWorlds .lw-inbox button {
+  text-align: start; font-size: .83rem; background: #25413d; border-color: #709b8e;
+}
+#livingWorlds .lw-story-label { color: #b6d2c8; font-size: .72rem; }
+#livingWorlds .lw-story-status { display: block; font-size: .77rem; margin-top: 3px; }
+#livingWorlds .lw-story-choice { margin: 4px 0 0; }
+#livingWorlds .lw-story-choice button { font-size: .82rem; padding: 5px 8px; }
+#livingWorlds .lw-story-choice button[value=decline] { color: #e9f4f3; background: #263b40; }
+#livingWorlds .lw-remember[aria-pressed=true] { color: #f5d992; border-color: #8d7e58; }

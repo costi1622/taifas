@@ -85,8 +85,15 @@
       ['După ce terminăm aici, bem o cafea?', 'Sigur. Ne vedem în pauză.'],
       ['Ai timp să trecem împreună peste ce urmează?', 'Da, sunt aici. Cu ce începem?']
     ];
+    const differingViews = {
+      d0:['Eu aș păstra materialul mai moale pentru piesa asta.', 'La atingere, da. Dar celălalt ține mai bine forma. Le punem alături?'],
+      d1:['După măsurătoarea asta, eu aș verifica încă o mostră.', 'Mă gândeam să repetăm mai întâi aici. Poate n-am așezat-o drept prima oară.'],
+      d2:['Eu aș pune rolele astea lângă ieșire.', 'Acolo ne stau în drum. Pe raftul din capăt le găsim și mâine.'],
+      d3:['Cred că putem încerca încă o dată.', 'Eu aș asculta puțin înainte. Sunetul ăla nu era acolo ieri.'],
+      d4:['Hai să discutăm acum cu toată lumea, să lămurim.', 'Eu aș vorbi întâi cu cele din hală. S-ar putea să vedem problema altfel după.']
+    };
     const used = world.messages.filter(row => row.ambient && row.channel === location).slice(-4).map(row => row.text);
-    const candidates = [style[room?.department], ...greetings].filter(Boolean);
+    const candidates = [style[room?.department], differingViews[room?.department], ...greetings].filter(Boolean);
     const ordered = candidates.map((_, i) => candidates[((slot + i) % candidates.length + candidates.length) % candidates.length]);
     const lines = ordered.find(pair => pair.every(text => !used.includes(text))) || ordered[0];
     for (const [i, speaker] of [first, second].entries()) {
@@ -177,6 +184,127 @@
       (note.scope === 'meeting' && channel.type === 'meeting' && channel.id === note.target)).slice(-20);
   }
 
+  const hour = 60 * minute;
+  const unfinished = /[?]|\b(?:promit|rămâne|mâine|data viitoare|mai vorbim|revin|verific|interviu)\b/i;
+
+  function conversationThreads(world, channel, people, time) {
+    const rows = channelMessages(world,channel);
+    const recalled = new Set(rows.filter(row => row.story?.ref).map(row => row.story.ref));
+    return rows.filter(row => !row.ambient && !row.story && row.text.trim().length >= 12 &&
+      time - row.time >= 30 * minute && time - row.time <= 14 * 24 * hour &&
+      (row.remember || unfinished.test(row.text)) && !recalled.has(row.id) &&
+      people.every(member => row.audience.includes(member.id))).slice(-3).reverse();
+  }
+
+  function storyMessage(world, channel, people, speaker, text, time, story) {
+    const message = {id:id(), type:channel.type, channel:channel.id, audience:people.map(member => member.id),
+      speaker, text, time, ...(story ? {story} : {})};
+    world.messages.push(message);
+    world.messages = world.messages.slice(-600);
+    return message;
+  }
+
+  const excerpt = text => text.replace(/\s+/g,' ').trim().slice(0,125);
+  const quoted = text => '„' + excerpt(text) + (text.trim().length > 125 ? '…' : '') + '”';
+
+  function welcome(world, roomId, time) {
+    ambient(world,roomId,time);
+    if (!world.initiative) return;
+    const channel = {type:'location', id:roomId};
+    const people = participants(world,channel,time);
+    if (!people.length) return;
+    const rows = channelMessages(world,channel);
+    const previous = rows.findLast(row => row.story?.kind === 'arrival');
+    if (previous && time - previous.time < 3 * hour) return;
+    const followup = conversationThreads(world,channel,people,time)[0];
+    const speaker = followup && find(people,followup.speaker) ||
+      people[((Math.floor(time / sceneInterval) % people.length) + people.length) % people.length];
+    const openings = {
+      d0:['Bine că ai trecut pe aici. Ai un minut să te uiți cu noi la mostra asta?', 'Noi încă ne contrazicem pe materialul ăsta. Tu pe care l-ai alege?'],
+      d1:['Hei. Am mostra pe masă acum. Vrei să te uiți cu mine?', 'Dacă tot ai trecut, mai am o observație despre mostra de aici.'],
+      d2:['Ai un minut? Voiam să-ți arăt cum am pregătit materialele pentru hală.', 'Abia te prind. Unde ți-ar fi mai ușor să găsești materialele mâine?'],
+      d3:['Ești prin atelier? Vino puțin, vreau să-ți arăt ceva la utilaj.', 'Am două idei pentru utilaj. Ai chef să le auzi?'],
+      d4:['Ce bine că te prind. Ai timp să ne uităm puțin peste program?', 'Voiam să te caut mai târziu. Ai un minut acum?']
+    };
+    const candidates = openings[find(world.locations,roomId)?.department] ||
+      ['Hei, ai câteva minute să stăm de vorbă?', 'A, ai ajuns. Cum îți merge ziua?'];
+    const text = followup ? 'Apropo de discuția de aici: ' + quoted(followup.text) + ' Mai revenim la asta?' :
+      candidates.find(line => line !== previous?.text) || candidates[0];
+    return storyMessage(world,channel,people,speaker.id,text,time,
+      {kind:'arrival', ...(followup ? {ref:followup.id} : {})});
+  }
+
+  const offers = {
+    date:'Mi-ar plăcea să ieșim cândva doar noi doi. Ce zici?',
+    hug:'Mi-ar plăcea să te îmbrățișez. Vrei și tu?',
+    kiss:'Aș vrea să te sărut. Îți dorești și tu?'
+  };
+
+  function proactive(world,time,preferences) {
+    if (!world.initiative) return;
+    const latest = world.messages.findLast(row => row.type === 'person' && row.story);
+    if (latest && time - latest.time < 3 * hour) return;
+    for (const member of world.members) {
+      const preference = preferences(member);
+      if (!preference || preference.mode === 'work') continue;
+      const scope = {type:'person',id:member.id};
+      const rows = channelMessages(world,scope);
+      const last = rows.at(-1);
+      const priorInitiative = rows.findLast(row => row.story);
+      if (!last || time - last.time < 2 * hour || time - last.time > 14 * 24 * hour ||
+          priorInitiative && (priorInitiative.story.unread || time - priorInitiative.time < 18 * hour) ||
+          rows.filter(row => !row.speaker && row.text.trim()).length < 2 ||
+          !rows.some(row => row.speaker && !row.story && row.text.trim())) continue;
+      const relationship = world.production?.relationships.find(row => row.member === member.id);
+      if (relationship?.stage === 'ended') continue;
+      const thread = conversationThreads(world,scope,[member],time).find(row => time - row.time >= 6 * hour);
+      const previousOffer = rows.findLast(row => row.story?.kind === 'offer');
+      const offerBlocked = previousOffer && time - previousOffer.time < (previousOffer.story.state === 'declined' ? 72 : 24) * hour;
+      const canOffer = preference.mode === 'romantic' && preference.adult && !offerBlocked;
+      if (thread && !(canOffer && priorInitiative?.story.kind === 'memory')) {
+        return storyMessage(world,scope,[member],member.id,
+          'Mi-a rămas în minte ce vorbeam: ' + quoted(thread.text) + ' Cum mai stă treaba?',
+          time,{kind:'memory',ref:thread.id,unread:true});
+      }
+      if (canOffer) {
+        const stage = relationship?.stage || 'friendly';
+        const justHugged = previousOffer?.story.offer === 'hug' && previousOffer.story.state === 'accepted';
+        const kind = stage === 'friendly' ? 'date' : stage === 'close' || stage === 'affectionate' && justHugged ? 'kiss' : 'hug';
+        return storyMessage(world,scope,[member],member.id,offers[kind],time,
+          {kind:'offer',offer:kind,state:'open',unread:true});
+      }
+      const greetings = preference.mode === 'romantic' && preference.adult ?
+        ['Mi-a făcut bine să vorbesc cu tine. Mai ai un pic de timp azi?', 'M-am gândit la tine. Cum ți-a mers ziua?'] :
+        ['Mi-a plăcut că am apucat să vorbim. Ce mai faci?', 'Hei, te prind într-un moment bun? Voiam să mai stăm de vorbă.'];
+      const text = greetings.find(line => line !== priorInitiative?.text) || greetings[0];
+      return storyMessage(world,scope,[member],member.id,text,time,{kind:'hello',unread:true});
+    }
+  }
+
+  function markRead(world,memberId) {
+    let changed = false;
+    for (const row of channelMessages(world,{type:'person',id:memberId})) {
+      if (row.story?.unread) { row.story.unread = false; changed = true; }
+    }
+    return changed;
+  }
+
+  function answerOffer(world,messageId,member,character,answer,time,mode) {
+    const row = find(world.messages,messageId);
+    if (!member || row?.type !== 'person' || row.channel !== member.id || row.story?.kind !== 'offer' ||
+        row.story.state !== 'open' || !['accept','decline'].includes(answer)) throw Error('Propunerea nu mai este disponibilă.');
+    if (time < row.time || time - row.time >= 24 * hour) throw Error('Propunerea a expirat.');
+    if (mode !== 'romantic' || !F.adult(character)) throw Error('Relația romantică nu este disponibilă.');
+    const acceptance = answer === 'accept';
+    const response = acceptance ? F.acceptOffer(world,member,character,row.story.offer,time) :
+      'Sigur. E în regulă, putem vorbi despre altceva.';
+    row.story.state = acceptance ? 'accepted' : 'declined';
+    row.story.unread = false;
+    const scope = {type:'person',id:member.id};
+    storyMessage(world,scope,[member],'',acceptance ? 'Da, și eu aș vrea.' : 'Prefer să nu, acum.',time);
+    storyMessage(world,scope,[member],member.id,response,time);
+  }
+
   function checkManager(world, member, manager) {
     const seen = new Set([member]);
     while (manager) {
@@ -236,6 +364,14 @@
     need(rows('notes', 500).every(row => str(row.text, 2000) &&
       ((row.scope === 'world' && row.target === '') || ref({person: members, department: departments, meeting: meetings}[row.scope] || [], row.target))));
     need(rows('messages', 600).every(row => str(row.text, 4000) && date(row.time) && roster(row.audience) &&
+      (row.remember === undefined || typeof row.remember === 'boolean') &&
+      (row.story === undefined || (row.story && !!row.speaker &&
+        ((row.type === 'location' && row.story.kind === 'arrival') ||
+         (row.type === 'person' && one(row.story.kind, ['memory','hello','offer'])))) &&
+        (row.story.ref === undefined || key(row.story.ref)) &&
+        (row.story.unread === undefined || row.type === 'person' && typeof row.story.unread === 'boolean') &&
+        (row.story.kind === 'offer' ? one(row.story.offer, ['date','hug','kiss']) &&
+          one(row.story.state, ['open','accepted','declined']) : row.story.offer === undefined && row.story.state === undefined)) &&
       (row.ambient === undefined || row.ambient === true && row.type === 'location' && !!row.speaker) &&
       (row.type === 'crew' ? row.channel === 'crew' :
         ref({person: members, personal: members, meeting: meetings, location: locations}[row.type] || [], row.channel)) &&
@@ -247,7 +383,7 @@
     return world;
   }
 
-  const api = {minute, id, find, at, factory, event, tick, presence, participants, chatParticipants, channelMessages, history, knowledge, checkManager, validate, activity, ambient};
+  const api = {minute, id, find, at, factory, event, tick, presence, participants, chatParticipants, channelMessages, history, knowledge, checkManager, validate, activity, ambient, welcome, proactive, markRead, answerOffer, conversationThreads};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TaifasWorldsCore = api;
 })(globalThis);

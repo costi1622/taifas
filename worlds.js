@@ -113,7 +113,11 @@
       a.y - b.y || a.x - b.x);
     const currentMember = channel && ['person', 'personal'].includes(channel.type) && W.find(world.members, channel.id);
     const currentRoom = currentMember ? W.presence(world, currentMember, time).location || currentMember.location : channel?.id;
+    const unread = [...new Set(world.messages.filter(row => row.story?.unread && row.channel !== currentMember?.id)
+      .map(row => row.channel))].map(id => W.find(world.members,id)).filter(member => member && character(member));
     return `<aside class="lw-room-rail" aria-label="Secțiile fabricii"><h3>Secții</h3>
+      ${unread.length ? `<div class="lw-inbox" aria-label="Mesaje noi">${unread.map(member =>
+        button('person','Mesaj de la ' + memberName(member),member.id)).join('')}</div>` : ''}
       <div class="lw-crew-entry">${button('crew', 'Chat de grup · Toată echipa')}</div>
       <div class="lw-rooms">${rooms.map(room => {
         const people = roomRoster(world, room, time);
@@ -273,6 +277,27 @@
     return F.adult(c) && ['dating','close','affectionate'].includes(stage) ? 'romantic' : stage === 'friendly' ? 'friends' : 'normal';
   }
 
+  const storyLabels = {arrival:'În secție',memory:'A revenit la discuție',hello:'Ți-a scris',offer:'Propunere'};
+  const storyResponses = {open:'',accepted:'Acceptată',declined:'Refuzată'};
+
+  function storyPreference(world,member) {
+    const c = character(member);
+    return c ? {mode:relationshipMode(world,member), adult:F.adult(c)} : null;
+  }
+
+  function offerChoices(row, member, world, time) {
+    if (!member || row.story?.kind !== 'offer') return '';
+    const status = storyResponses[row.story.state];
+    if (status) return `<small class="lw-story-status">${status}</small>`;
+    if (time < row.time || time - row.time >= 24 * 60 * W.minute || !F.adult(character(member)) ||
+        relationshipMode(world,member) !== 'romantic') return '<small class="lw-story-status">Propunerea nu mai este activă</small>';
+    return `<form class="lw-story-choice" data-lw-form="story-answer">
+      <input type="hidden" name="message" value="${h(row.id)}">
+      <button name="answer" value="accept">Da, mi-ar plăcea</button>
+      <button name="answer" value="decline">Nu acum</button>
+    </form>`;
+  }
+
   function conversation(world,time) {
     if (!channel) return empty('Alege o secție sau un personaj.');
     const member = channel.type === 'person' && W.find(world.members,channel.id);
@@ -294,8 +319,12 @@
         const speaker = W.find(world.members,row.speaker);
         return `<article class="lw-message${speaker ? '' : ' lw-director'}">${speaker && character(speaker) ? profileLink(speaker) : ''}
           <div class="lw-message-content"><div class="lw-message-meta"><strong>${h(memberName(speaker))}</strong>
+          ${row.story ? '<span class="lw-story-label">' + storyLabels[row.story.kind] + '</span>' : ''}
+          ${row.text && !row.ambient && !row.story && ['person','location'].includes(channel.type) ?
+            `<button class="lw-remember" type="button" data-lw="remember" data-id="${h(row.id)}"
+               aria-pressed="${!!row.remember}" aria-label="Păstrează firul discuției" title="Păstrează firul discuției">${row.remember ? '★' : '☆'}</button>` : ''}
           ${speaker && row.text ? `<button type="button" data-lw="voice" data-id="${h(row.id)}" aria-label="Ascultă mesajul" title="Ascultă mesajul">▶</button>` : ''}
-          </div>${row.text ? `<p title="${h(dt(row.time))}">${h(row.text)}</p>` : ''}${row.photo ? messagePhoto(row.photo) : ''}</div></article>`;
+          </div>${row.text ? `<p title="${h(dt(row.time))}">${h(row.text)}</p>` : ''}${row.photo ? messagePhoto(row.photo) : ''}${offerChoices(row,member,world,time)}</div></article>`;
       }).join('')}</div>
       ${people.length ? `<div class="lw-compose"><div class="lw-chat-tools">
         ${!member && people.length >= 2 ? button('listen-room','Ascultă echipa') : ''}
@@ -337,6 +366,10 @@
       body.querySelector('.lw-rooms').scrollLeft = roomsScroll;
       const messages = body.querySelector('.lw-messages');
       if (messages) messages.scrollTop = messages.scrollHeight;
+      if (channel?.type === 'person' && W.channelMessages(world,channel).some(row => row.story?.unread)) {
+        const id = channel.id;
+        mutate((_,current) => { if (current?.id === world.id) W.markRead(current,id); }).catch(report);
+      }
     } else {
       const tabs = {catalog:'Catalog', staff:'Echipă', structure:'Secții și funcții', notes:'Memorie', settings:'Setări'};
       const sections = {staff, structure, notes:notebook};
@@ -440,6 +473,7 @@
     if (listen && (!['location','crew'].includes(scope.type) || people.length < 2)) {
       throw Error('Sunt necesare cel puțin două personaje pentru discuția de grup.');
     }
+    const threads = W.conversationThreads(world,scope,people,time).map(row => row.text.slice(0,200));
     const prior = W.history(world,scope,people).map(row => ({
       nume:memberName(W.find(world.members,row.speaker)), text:row.text || (row.photo ? '[fotografie în chat]' : '')
     }));
@@ -459,10 +493,12 @@
       const closeness = member.chatCloseness == null ? relOf(c).how : RELS[member.chatCloseness][2];
       const adult = F.adult(c);
       const stage = direct && adult && world.production?.relationships.find(row => row.member === member.id)?.stage;
+      const declinedAt = direct ? W.channelMessages(world,scope).findLast(row => row.story?.state === 'declined')?.time : null;
+      const recentlyDeclined = declinedAt != null && time - declinedAt >= 0 && time - declinedAt < 72 * 60 * W.minute;
       const photo = asksPhoto ? await libraryPhoto(world,scope,member) : '';
-      const system = `Ești ${c.name}. Scrie direct în română colocvială, în vocea personajului, ca într-un chat real. Răspunde concret la ce ți s-a spus, în câteva rânduri. Păstrează continuitatea și folosește detalii din context doar când sunt relevante. Evită formulele de serviciu repetate, rezumarea întrebării și întrebările puse din reflex. Nu inventa fapte, întâmplări sau informații private.
+      const system = `Ești ${c.name}. Scrie direct în română colocvială, în vocea personajului, ca într-un chat real. Răspunde concret la ce ți s-a spus, în câteva rânduri. Păstrează continuitatea și folosește detalii din context doar când sunt relevante. Poți relua un fir rămas deschis dacă se potrivește, fără să presupui că s-a întâmplat ceva între timp. Poți fi în dezacord sau refuza firesc un subiect. Evită formulele de serviciu repetate, rezumarea întrebării și întrebările puse din reflex. Nu inventa fapte, întâmplări sau informații private.
 ${direct ? 'Dialog individual. Poți trece firesc între muncă, viața de zi cu zi, umor și subiecte personale. Alege tonul potrivit relației indicate. Programul este context, nu o limitare a conversației. Relațiile romantice sunt între adulți, păstrează apropierea non-explicită și consimțământul reciproc.' :
-        'Dialog de grup. Poți glumi, vorbi informal sau răspunde unei colege. Nu aduce în grup informații din conversațiile private.'}
+        'Dialog de grup. Poți glumi, vorbi informal, continua ideea unei colege ori s-o contrazici cu tact și un motiv concret. Nu repeta părerea ei din politețe. Nu aduce în grup informații din conversațiile private.'}
 ${direct && !adult ? 'Personajul nu este confirmat adult. Păstrează dialogul la nivel de colegialitate, prietenie sau conversație normală.' : ''}
 ${listen ? 'Vorbește cu o colegă. Directorul ascultă, pornește de la situația de față sau răspunde replicii deja oferite.' : ''}
 ${photo ? 'Acestui mesaj îi este atașată o fotografie deja existentă. Poți să o prezinți firesc în replică.' : 'Nu pretinde că ai atașat sau generat o fotografie.'}
@@ -476,7 +512,8 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
         participanți:people.map(memberName), informații:notes,
         profil:direct ? member.profile : undefined, relație:mode ? relationshipModes[mode] : undefined,
         familiaritate:direct ? closeness : undefined, apropiere:stage ? F.personalLabels[stage] : undefined,
-        istoric:prior, mesaj:text, replici:answers.map(row => ({nume:row.name,text:row.text}))
+        limită:recentlyDeclined ? 'Directorul a refuzat recent o invitație. Respectă ritmul și nu relansa tu aceeași propunere.' : undefined,
+        istoric:prior, fire_de_reluat:threads, mesaj:text, replici:answers.map(row => ({nume:row.name,text:row.text}))
       };
       try {
         const result = await stream(system,[{role:'user',text:JSON.stringify(payload)}],
@@ -543,7 +580,11 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
       if (!dialog.open) dialog.showModal();
       if (['dashboard','conversation'].includes(tab) && channel?.type === 'location') {
         const room = channel.id;
-        await mutate((_,world) => W.ambient(world,room,W.at(world)));
+        await mutate((_,world) => {
+          const time = W.at(world);
+          W.welcome(world,room,time);
+          W.proactive(world,time,member => storyPreference(world,member));
+        });
         if (dialog.open && !busy && channel?.type === 'location' && channel.id === room &&
             !body.querySelector('[data-lw-form=say] textarea')?.value) render();
       }
@@ -570,6 +611,13 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
         finally { setBusy(false); }
       }
       if (action === 'crew') bind('crew','crew');
+      if (action === 'remember') {
+        await mutate((_,world) => {
+          const message = channel && W.find(W.channelMessages(world,channel),id);
+          if (!message?.text || message.story || message.ambient) throw Error('Mesajul nu mai este disponibil.');
+          message.remember = !message.remember;
+        });
+      }
       if (action === 'profile') {
         await CC.load();
         profileId = id;
@@ -617,7 +665,9 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
         await mutate((_, world) => {
           if (!W.find(world.locations, id)) throw Error('Locația nu mai este disponibilă.');
           world.visitLocation = id;
-          W.ambient(world, id, W.at(world));
+          const time = W.at(world);
+          W.welcome(world,id,time);
+          W.proactive(world,time,member => storyPreference(world,member));
         });
         bind('location', id);
         initiativeId = '';
@@ -633,6 +683,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
           world.clock.time = W.at(world, now) + Number(id) * W.minute;
           world.clock.anchor = now;
           W.tick(world, world.clock.time);
+          W.proactive(world,world.clock.time,member => storyPreference(world,member));
         }
         if (action === 'next-shift' && world.clock.mode !== 'real') {
           const now = Date.now();
@@ -739,7 +790,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     if (!action) return;
     event.preventDefault();
     if (busy) return;
-    const data = new FormData(target);
+    const data = new FormData(target,event.submitter);
     const get = name => String(data.get(name) || '').trim();
     const name = get('name');
     const title = get('title');
@@ -781,6 +832,11 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
           member.chatCloseness = closeness;
           notice.textContent = 'Relația a fost salvată.';
         }
+        if (action === 'story-answer') {
+          const member = channel?.type === 'person' && W.find(world.members,channel.id);
+          W.answerOffer(world,get('message'),member,member && character(member),get('answer'),time,
+            member && relationshipMode(world,member));
+        }
         if (action === 'factory-personal') {
           const state = F.stateFor(world, time);
           const member = channel?.type === 'person' && W.find(world.members, channel.id);
@@ -798,7 +854,10 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
           world.clock.time = next;
           world.clock.anchor = Date.now();
           if (next < world.lastTick) world.lastTick = next;
-          else W.tick(world, next);
+          else {
+            W.tick(world,next);
+            W.proactive(world,next,member => storyPreference(world,member));
+          }
         }
         if (action === 'clock') {
           const now = Date.now();
@@ -872,7 +931,14 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
         for (const world of store.worlds) {
           const time = W.at(world, now);
           if (!world.sceneMode) { world.sceneMode = true; changed = true; }
-          if (time - world.lastTick >= W.minute) changed = W.tick(world, time) || changed;
+          if (time - world.lastTick >= W.minute) {
+            changed = W.tick(world,time) || changed;
+            if (dialog.open && world.id === selected) changed = !!W.proactive(world,time,
+              member => storyPreference(world,member)) || changed;
+          }
+          if (dialog.open && world.id === selected && channel?.type === 'person' && tab === 'conversation') {
+            changed = W.markRead(world,channel.id) || changed;
+          }
         }
         if (changed) save(store);
         return W.find(store.worlds, selected);
