@@ -2178,6 +2178,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .profileFold .pfSec {margin:0 9px 9px}
 #vProf .profileLatest {width:calc(100% - 28px);margin:0 14px 10px}
 .group-photo-editor{display:flex;align-items:center;gap:12px;margin-bottom:12px}.group-photo-editor>div:last-child{flex:1;min-width:0}.group-photo-editor input{max-width:100%}.group-photo-editor .av{width:76px;height:76px;object-fit:cover;border-radius:50%}.chathead .gstack .group-profile-photo{width:40px;height:40px;object-fit:cover;margin:0}.cav.gstack .group-profile-photo{width:48px;height:48px;object-fit:cover;margin:0}
+
+#bcLive[hidden]{display:none!important}.community-live #bcLive{padding:10px 16px;background:#171b20;color:#f5ead9;border-bottom:1px solid #77664d;flex:none}.bc-hero{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-radius:16px;background:linear-gradient(115deg,#273e3d,#69513c);gap:12px}.bc-hero small,.bc-hero span{display:block;font-size:11px;letter-spacing:.06em}.bc-hero strong{display:block;font-size:25px;margin:5px 0}.bc-building{display:grid;grid-template-columns:repeat(4,14px);gap:5px;padding:8px;background:#20282b;border:1px solid #aa9274;border-radius:5px}.bc-building i{height:12px;background:#39474a;border-radius:2px}.bc-building i.lit{background:#ffcf80;box-shadow:0 0 7px #ffcf8066}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:none}}
 </style>
 <link rel="stylesheet" href="worlds.css?v=16.3.0-viata">
 </head>
@@ -2306,6 +2308,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     <button class="ib" id="gCommunity" hidden title="Viața la Bloc">🏘️</button>
     <button class="ib" id="gMenu" aria-label="Meniu">⋯</button>
   </header>
+  <div id="bcLive" hidden></div>
   <div id="gMsgs"></div>
   <div id="gReplyBar" hidden><div><b id="gRbName"></b><span id="gRbTxt"></span></div><button type="button" id="gRbX" aria-label="Anulează">✕</button></div>
   <div id="gChips"></div>
@@ -2836,11 +2839,11 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </dialog>
-<script src="app.js?v=16.5.0-living"></script>
+<script src="app.js?v=16.6.0-social"></script>
 <script src="factory-core.js?v=16.3.0-viata"></script>
 <script src="worlds-core.js?v=16.3.0-viata"></script>
 <script src="catalog-core.js?v=16.4.0-catalog-v17"></script>
 <script src="catalog.js?v=16.4.0-native-import"></script>
 <script src="worlds.js?v=16.3.0-viata"></script>
-<script src="community.js?v=16.5.0-living"></script></body>
+<script src="community.js?v=16.6.0-social"></script></body>
 </html>

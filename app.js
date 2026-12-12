@@ -7348,6 +7348,7 @@ function renderGroup(toEnd){
   const ms = gMembers(grp);
   $('#gName').textContent = '👥 ' + grp.name;
   $('#gCommunity').hidden = !grp.communityKey;
+  window.TaifasCommunity?.liveUI(grp);
   const sp = gSpect && gSpect.g === grp;
   $('#gTag').textContent = gbusy && gbusy.typing && gbusy.typing.length ? gbusy.typing.map(c => c.name).join(' și ') + (gbusy.typing.length > 1 ? ' scriu…' : ' scrie…') : sp ? '👀 mod spectator · ' + ms.map(c => c.name).join(', ') : (grp.tone && grp.tone !== 'normal' ? gTone(grp).e + ' ' : '') + ms.map(c => c.name).join(', ') + (grp.topic ? ' · ' + grp.topic : '');
   if(grp.communityKey && !gbusy && window.TaifasCommunity) $('#gTag').textContent=window.TaifasCommunity.status();
