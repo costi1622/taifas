@@ -7350,6 +7350,7 @@ function renderGroup(toEnd){
   $('#gCommunity').hidden = !grp.communityKey;
   const sp = gSpect && gSpect.g === grp;
   $('#gTag').textContent = gbusy && gbusy.typing && gbusy.typing.length ? gbusy.typing.map(c => c.name).join(' și ') + (gbusy.typing.length > 1 ? ' scriu…' : ' scrie…') : sp ? '👀 mod spectator · ' + ms.map(c => c.name).join(', ') : (grp.tone && grp.tone !== 'normal' ? gTone(grp).e + ' ' : '') + ms.map(c => c.name).join(', ') + (grp.topic ? ' · ' + grp.topic : '');
+  if(grp.communityKey && !gbusy && window.TaifasCommunity) $('#gTag').textContent=window.TaifasCommunity.status();
   $('#gTag').classList.toggle('typing', !!(gbusy && gbusy.typing && gbusy.typing.length));
   $('#gAvs').innerHTML = groupPhotoHTML(grp) || ms.slice(0, 3).map(c => avatarHTML(c)).join('') + (ms.length > 3 ? `<span class="gextra" title="${esc(ms.slice(3).map(c=>c.name).join(', '))}">+${ms.length-3}</span>` : ''); hydrate($('#gAvs'));   // 9.45: bulinele din antet (nu se încărcau)
   const box = $('#gMsgs'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 200;
