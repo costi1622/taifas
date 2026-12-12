@@ -2182,7 +2182,17 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #bcLive[hidden]{display:none!important}.community-live #bcLive{padding:10px 16px;background:#171b20;color:#f5ead9;border-bottom:1px solid #77664d;flex:none}.bc-hero{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-radius:16px;background:linear-gradient(115deg,#273e3d,#69513c);gap:12px}.bc-hero small,.bc-hero span{display:block;font-size:11px;letter-spacing:.06em}.bc-hero strong{display:block;font-size:25px;margin:5px 0}.bc-building{display:grid;grid-template-columns:repeat(4,14px);gap:5px;padding:8px;background:#20282b;border:1px solid #aa9274;border-radius:5px}.bc-building i{height:12px;background:#39474a;border-radius:2px}.bc-building i.lit{background:#ffcf80;box-shadow:0 0 7px #ffcf8066}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
 <link rel="stylesheet" href="worlds.css?v=16.3.0-viata">
-<style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style></head>
+<style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
+#vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
+#vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
+#vProf .profileOverview .pfHero img,.prof .hero img,.hero:not(.clear) img{height:100%;object-fit:contain!important;object-position:center!important;mask-image:linear-gradient(to bottom,#000 0%,#000 89%,transparent 100%);}
+#vProf .profileOverview .pfHero{height:clamp(240px,49dvh,520px)}
+#vChat.bg-clar .bg{isolation:isolate;background-color:var(--bg);background-size:contain!important;}
+#vChat.bg-clar .bg::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(32px) brightness(.72);transform:scale(1.12);z-index:-1;pointer-events:none}
+.bub .pic{display:block;width:auto;max-width:100%;height:auto!important;max-height:70dvh;border-radius:14px;background:transparent}
+.community-live #gChips{max-height:66px;display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;align-items:center;gap:8px}.community-live #gChips .bc-person-chip{display:inline-flex;align-items:center;gap:6px;flex:none;padding:5px 9px;border-radius:24px}.bc-person-chip .av{width:28px;height:28px;flex:none}.bc-person-chip span{white-space:nowrap}
+@media(max-width:600px){#vProf .profileOverview .pfHero{height:clamp(220px,43dvh,400px)}.community-live #gChips{max-height:56px}}
+</style></head>
 <body>
 
 <!-- ACASĂ -->
@@ -2840,11 +2850,11 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </dialog>
-<script src="app.js?v=17.1.1-hotfix"></script>
+<script src="app.js?v=17.2.0-polish"></script>
 <script src="factory-core.js?v=16.3.0-viata"></script>
 <script src="worlds-core.js?v=16.3.0-viata"></script>
 <script src="catalog-core.js?v=16.4.0-catalog-v17"></script>
 <script src="catalog.js?v=16.4.0-native-import"></script>
 <script src="worlds.js?v=16.3.0-viata"></script>
-<script src="community.js?v=17.1.1-hotfix"></script></body>
+<script src="community.js?v=17.2.0-polish"></script></body>
 </html>

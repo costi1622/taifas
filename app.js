@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.1.1';
+const APP_VER = '17.2.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -289,13 +289,13 @@ async function hydrate(root = document){
     if(el.classList.contains('dev')){ el.onload = () => el.classList.add('go'); }
     el.decoding = 'async';   // 9.4: decodarea pozei nu mai blochează animațiile
     if(el.classList.contains('pic')) el.loading = 'lazy';   // 9.13.1: pozele din chat din afara ecranului se încarcă doar când ajungi la ele
-    if(u) el.src = u; el.removeAttribute('data-k');
+    if(u) { el.src = u; const frame=el.closest('.pfHero,.hero'); if(frame && !el.closest('.pfDuoHero')) frame.style.setProperty('--portrait-ambient', `url(${JSON.stringify(u)})`); } el.removeAttribute('data-k');
   });
   await pool([...root.querySelectorAll('[data-bgk]')], 4, async el => {
     const k = el.dataset.bgk; if(!k) return; let u = '';
     if(imeta[k] && imeta[k].m === 1){ u = await imgUrl(thKey('m', k)); if(!u){ delete imeta[k].m; imetaSave(); } }   // 9.15: fundal din miniatură
     if(!u){ u = await imgUrl(k); if(!(imeta[k] && imeta[k].m)) thumbsFor(k); }
-    el.style.backgroundImage = u ? `url("${u}")` : ''; el.removeAttribute('data-bgk');
+    el.style.backgroundImage = u ? `url("${u}")` : ''; if(el.id==='chatBg') el.style.setProperty('--portrait-ambient',u?`url(${JSON.stringify(u)})`:'none'); el.removeAttribute('data-bgk');
   });
   if(root.querySelector && root.querySelector('video.avclip')) avVideos(root);   // 12.3
   if(root.querySelector && root.querySelector('video.pvid[data-vk]')) vidHydrate(root);   // 13.5
@@ -7246,7 +7246,7 @@ function groupsSheet(){
 const GI_DEFAULT = {initiative:85, interaction:95, emotion:90, spontaneity:85, realism:100, absence:65, reactions:75};
 const GI_LABEL = {initiative:'Inițiativă', interaction:'Conversații între personaje', emotion:'Expresivitate', spontaneity:'Spontaneitate', realism:'Realism', absence:'Activitate în absență', reactions:'Reacții'};
 function giSettings(g){ return Object.fromEntries(Object.entries(GI_DEFAULT).map(([k,v])=>[k, Number.isFinite(g?.intelligence?.[k]) ? Math.max(0,Math.min(100,g.intelligence[k])) : v])); }
-function giPrompt(g){ return `Group canon (fictional shared information): ${window.TaifasCommunity?.context(g)||""} ${g.masterPrompt || '(none)'}\nBehavior settings (0–100, not probabilities): ${JSON.stringify(giSettings(g))}. Preserve individual autonomy, private information and established relationships. Do not invent shared events or physical presence. Address other members naturally; never speak for them.`; }
+function giPrompt(g){ return `Group canon (fictional shared information): ${window.TaifasCommunity?.context(g)||""} ${g.masterPrompt || '(none)'}\nBehavior settings (0–100, not probabilities): ${JSON.stringify(giSettings(g))}. Preserve individual autonomy, private information and established relationships. Do not invent shared events or physical presence. Address other members naturally; never speak for them.${g.communityKey ? `\nNatural neighborhood dialogue: follow each character’s own vocabulary, dialect and temperament. React to the actual preceding utterance, not a generic daily activity. Vary length; a brief acknowledgment or silence is valid. Do not routinely end with questions, emojis, offers of help or summaries. Do not repeat greetings or announce routine activities without relevance. Address neighbors by name only when natural; allow replies between neighbors rather than always addressing the user. Distinguish phone messages from confirmed face-to-face visits. Never invent attendance or private knowledge.` : ""}`; }
 function giAliases(g,c){ return String(g?.aliases?.[c.id] || '').split(/[,;\n]/).map(pnorm).filter(Boolean); }
 function groupEditSheet(g){
   const maxMembers = g?.communityKey ? 20 : GROUP_MAX_MEMBERS;
@@ -7379,7 +7379,8 @@ function renderGroup(toEnd){
   if(toEnd || near){ box.scrollTop = box.scrollHeight; requestAnimationFrame(() => box.scrollTop = box.scrollHeight); }
   $('#gChips').innerHTML = sp
     ? `<button type="button" class="on" data-gspx>⏹ Oprește (${gSpect.left} intervenții)</button><button type="button" data-gsubj>🎬 Subiect</button><button type="button" data-gbomb>💣 Bombă</button>`
-    : '<button type="button" data-gspect>👀 Spectator</button>' + ms.map(c => { const m = gMeOf(gchat, c), sn = gShort(c, ms); return `<button type="button" data-gto="${esc(sn)}">@${esc(sn)} <small class="gmei" style="--mc:${gMeCol(m.care)}" data-gmei="${c.id}" title="cât ține la tine / cât te ajută">💗${m.care}·🤝${m.help}</small></button>`; }).join('') + (S.imgProv !== 'none' ? '<button type="button" data-gpic>📸 Poză cu voi</button>' : '');
+    : '<button type="button" data-gspect>👀 Spectator</button>' + ms.map(c => { const m = gMeOf(gchat, c), sn = gShort(c, ms); return grp.communityKey ? `<button type="button" class="bc-person-chip" data-gto="${esc(sn)}">${avatarHTML(c)}<span>${esc(sn)}</span></button>` : `<button type="button" data-gto="${esc(sn)}">@${esc(sn)} <small class="gmei" style="--mc:${gMeCol(m.care)}" data-gmei="${c.id}" title="cât ține la tine / cât te ajută">💗${m.care}·🤝${m.help}</small></button>`; }).join('') + (S.imgProv !== 'none' ? '<button type="button" data-gpic>📸 Poză cu voi</button>' : '');
+  if(grp.communityKey) hydrate($('#gChips'));
   gSendBtn();
 }
 // 9.48: salvează exact grupul dat (înainte salva „grupul deschis”, deci un răspuns întârziat putea ajunge în alt grup)
@@ -8330,7 +8331,7 @@ async function openChat(id, push = true, tid, dir){
   $('#chAv').outerHTML = avatarHTML(cur, 'av" id="chAv');
   $('#chName').textContent = cur.name;
   $('#chTag').innerHTML = statusLine();
-  $('#chatBg').style.backgroundImage = '';
+  $('#chatBg').style.backgroundImage = ''; $('#chatBg').style.removeProperty('--portrait-ambient');
   if(cur.photo && !duoOn(cur) && ['clar', 'poza'].includes(cur.bg || 'clar')) $('#chatBg').dataset.bgk = cur.photoFull || photoNow(cur);
   applyLook(cur);
   renderScene();
