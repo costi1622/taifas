@@ -170,8 +170,8 @@
       ${member ? button('cancel-edit', 'Renunță') : ''}</details>
       ${world.members.map(item => {
         const state = W.presence(world, item, time);
-        return `<article><h3>${h(memberName(item))}</h3><p>${h(named(world.roles, item.role))} · ${h(named(world.departments, item.department))} · superior: ${h(memberName(W.find(world.members, item.manager)))}</p>
-          <p>${h(state.status)} · ${h(named(world.locations, state.location))}</p>
+        return `<article class="fx-punch"><span class="fx-stamp" data-s="${h(state.status)}">${h(state.status)}</span><h3>${h(memberName(item))}</h3><p>${[named(world.roles, item.role), named(world.departments, item.department)].filter(x => x !== '—').map(h).join(' · ') || 'Fără funcție'} · superior: ${h(memberName(W.find(world.members, item.manager)))}</p>
+          <p>${h((item.days || [1,2,3,4,5]).length)} zile · ${h(item.start || '08:00')}–${h(item.end || '16:00')}${state.location ? ' · ' + h(named(world.locations, state.location)) : ''}</p>
           ${character(item) ? button('person', 'Discută individual', item.id) : ''}${F.adult(character(item)) ? button('personal', 'Conversație personală', item.id) : ''}${button('edit-member', 'Editează', item.id)}
           <details><summary>Deplasează temporar</summary>${form('move', `<input type="hidden" name="member" value="${h(item.id)}">` +
           select('Locație', 'location', options(world.locations)) + field('Minute', 'duration', 30, 'number', 'min="1" max="480" required'), 'Mută')}</details>
@@ -336,6 +336,11 @@
   }
 
   function settings(data, world) {
+    // 17.6: prima deschidere — un singur pas clar, nu un formular înghesuit
+    if (!data.worlds.length) return `<section class="fx-start"><h3>Nicio fabrică încă</h3>
+      <p>Dă-i un nume și o pornim: secțiile, locurile de muncă și ceasul fabricii vin gata făcute. Echipa o aduci apoi din catalogul Taifas.</p>
+      ${form('create', field('Numele fabricii', 'name', '', 'text', 'required maxlength="120" placeholder="Fabrica de textile Acrano"'), 'Pornește fabrica')}
+      <label class="fx-import">Ai deja o fabrică sau un catalog exportat?<input type="file" name="_import" accept=".json,.zip"></label></section>`;
     return `<section class="lw-worlds">${select('Fabrică', '_world', options(data.worlds, selected, 'Alege o fabrică'))}
       <details${world ? '' : ' open'}><summary>Creează o fabrică</summary>${form('create', field('Numele fabricii', 'name', '', 'text', 'required maxlength="120" placeholder="Fabrica mea"'), 'Creează')}</details>
       <label>Importă catalog sau fabrică<input type="file" name="_import" accept=".json,.zip"></label>
@@ -349,7 +354,8 @@
     try { data = load(); } catch (error) { report(error); return; }
     const world = W.find(data.worlds, selected);
     const time = world && W.at(world);
-    brand.textContent = world ? world.name.replace(/^fabrica de textile\s+/i, '') : 'Living Factory';
+    brand.textContent = world ? world.name.replace(/^fabrica de textile\s+/i, '') : 'Fabrică nouă';
+    clockPlate(world, time);   // 17.6: ceasul fabricii din antet
     const railScroll = body.querySelector('.lw-room-rail')?.scrollTop || 0;
     const roomsScroll = body.querySelector('.lw-rooms')?.scrollLeft || 0;
     CC.clearImages();
@@ -383,7 +389,16 @@
     const member = world && W.find(world.members, profileId);
     if (member && character(member)) body.insertAdjacentHTML('beforeend', profilePanel(world, member));
     CC.images(body);
+    body.querySelectorAll('[data-lw=tab]').forEach(b => { if (!chatting && b.dataset.id === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });   // 17.6: tabul activ
     if (busy) setBusy(true);
+  }
+
+  /* 17.6: ceasul de pontaj din antet — ora fabricii (simulată sau reală) și ziua. */
+  function clockPlate(world, time) {
+    const el = dialog.querySelector('.fx-clock'); if (!el) return;
+    if (!world || !Number.isFinite(time)) { el.textContent = ''; return; }
+    const d = new Date(time);
+    el.innerHTML = `${h(d.toLocaleTimeString('ro-RO', {hour: '2-digit', minute: '2-digit'}))}<small>${h(d.toLocaleDateString('ro-RO', {weekday: 'short'}))}</small>`;
   }
 
   function setBusy(value) {
