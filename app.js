@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.1';
+const APP_VER = '17.7.2';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -20379,41 +20379,62 @@ function decodeReferenceBackup(record){
     .map(image=>b64ToBlob(image.__blob,image.type)).filter(image=>image.size);
   return images.length ? {...task,images} : task.taskUUID ? task : null;
 }
+/* 17.7.2: backup ca arhivă ZIP (backup-zip.js). Înainte: un singur JSON cu toate pozele în base64; peste câteva sute de MB,
+   JSON.stringify arunca „Invalid string length” în afara blocului try, deci butonul părea că nu face nimic.
+   Acum: fiecare poză e un fișier separat, progres vizibil, orice eroare explicată, plus datele din Viața la Bloc
+   și Fabrica Taifas (care stau în localStorage și nu intrau deloc în backup). */
+const BK_LS = /^(taifas-community|taifas\.living-worlds)/;
+let bkBusy = false;
 async function exportAll(share){
-  toast('Pregătesc backup-ul…');
-  const out = {app:'taifas2',v:APP_VER,date:new Date().toISOString(),data:Object.create(null)};
+  if(bkBusy){ toast('Backup-ul e deja în lucru…'); return; }
+  if(!window.TaifasZip){ toast('Modulul de backup nu s-a încărcat. Reîncarcă aplicația și încearcă din nou.', 6000); return; }
+  bkBusy = true;
+  const prog = t => toast(t, 60000), tick = () => new Promise(r => setTimeout(r, 0));
   try{
+    prog('Pregătesc backup-ul…');
     if(scPend){ const pending = scPend.pr; scFlush(); await pending; }
     const snapshot = await DB.snapshot(), referenceKeys = referenceBackupKeys(snapshot.find(([key])=>key === 'chars')?.[1]);
-    for(let [k,v] of snapshot){
+    const w = TaifasZip.writer(), data = Object.create(null);
+    let nb = 0, done = 0, last = 0;
+    const addBlob = async b => { const n = 'b/' + (nb++); await w.add(n, b); return {__file:n, type:b.type || ''}; };
+    for(let [k, v] of snapshot){
+      done++;
+      if(Date.now() - last > 350){ last = Date.now(); prog(`Backup: ${done} / ${snapshot.length}…`); await tick(); }
       if(k === 'studio-draft' || /^(aud:|th[msxyzf]:)/.test(String(k))) continue;
       if(String(k).startsWith(REFERENCE_JOB_PREFIX)){
-        if(referenceKeys.has(k)){ const record = await encodeReferenceBackup(v); if(record) out.data[k] = record; }
+        if(!referenceKeys.has(k)) continue;
+        const task = referenceBackupTask(v), imgs = (Array.isArray(v?.images) ? v.images : []).filter(x => x instanceof Blob && x.size), files = [];
+        for(const img of imgs) files.push(await addBlob(img));
+        if(files.length || task.taskUUID) data[k] = files.length ? {...task, images:files} : task;
         continue;
       }
       if(k === 'settings'){ v = {...v}; for(const x of SECRET_SETTINGS) delete v[x]; }
-      if(k === 'chars') v = v.map(c => {
-        if(!c.referenceSetup) return c;
-        const copy = {...c,referenceAutoOff:true}; delete copy.referenceSetup; return copy;
-      });
-      if(v instanceof Blob) v = {__blob:await blobToB64(v),type:v.type};
-      out.data[k] = v;
+      if(k === 'chars') v = v.map(c => { if(!c.referenceSetup) return c; const copy = {...c, referenceAutoOff:true}; delete copy.referenceSetup; return copy; });
+      if(v instanceof Blob){ data[k] = await addBlob(v); continue; }
+      data[k] = v;
     }
+    const ls = {}; for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(BK_LS.test(k)) ls[k] = localStorage.getItem(k); }
+    prog('Închid arhiva…'); await tick();
+    await w.add('data.json', JSON.stringify(data));
+    await w.add('localstorage.json', JSON.stringify(ls));
+    const date = new Date().toISOString();
+    await w.add('manifest.json', JSON.stringify({app:'taifas2', format:2, v:APP_VER, date, keys:Object.keys(data).length, files:nb, local:Object.keys(ls)}));
+    const blob = w.finish(), name = `Taifas-backup-${date.slice(0, 10)}.zip`;
+    let sent = false;
+    if(share){
+      try{ const f = new File([blob], name, {type:'application/zip'});
+        if(navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:'Backup Taifas'}); sent = true; } }
+      catch(e){ if(e.name === 'AbortError'){ toast('Trimiterea a fost anulată. Backup-ul nu a fost salvat.', 4000); return; } }
+      if(!sent) toast('Telefonul nu permite trimiterea directă; descarc backup-ul în schimb.', 3500);
+    }
+    if(!sent) download(blob, name);
+    S.bkLast = Date.now(); delete S.bkSnooze; saveSettings();
+    toast(`💾 Backup gata: ${(blob.size / 1048576).toFixed(1)} MB, ${nb} ${nb === 1 ? 'fișier' : 'fișiere'} media${Object.keys(ls).length ? ', cu Viața la Bloc și Fabrica' : ''}.`, 5000);
+    drawBk(); if(!$('#vHome').hidden) renderHome();
   }catch(error){
-    toast('Backup-ul nu a putut fi pregătit: ' + String(error.message || error),5500);
-    return;
-  }
-  const name = `Taifas-backup-${new Date().toISOString().slice(0, 10)}.json`, blob = new Blob([JSON.stringify(out)], {type:'application/json'});
-  // 8.5: „Trimite” = meniul de partajare al telefonului (Google Drive, e-mail…); altfel descărcare în telefon
-  let done = false;
-  if(share){
-    try{ const f = new File([blob], name, {type:'application/json'});
-      if(navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:'Backup Taifas'}); done = true; } }
-    catch(e){ if(e.name === 'AbortError') return; }
-  }
-  if(!done) download(blob, name);
-  S.bkLast = Date.now(); delete S.bkSnooze; saveSettings();
-  toast('💾 Backup gata (' + (blob.size / 1048576).toFixed(1) + ' MB).'); drawBk(); if(!$('#vHome').hidden) renderHome();
+    console.error('Taifas backup:', error);
+    toast('Backup-ul nu a reușit: ' + String(error?.message || error) + '. Datele tale sunt neatinse.', 8000);
+  }finally{ bkBusy = false; }
 }
 // 8.5: amintirea de backup (pe Acasă) și starea din Setări
 const bkDue = () => S.bkEvery !== 'off' && chars.length && Date.now() - (S.bkLast || 0) > 7 * 864e5 && Date.now() > (S.bkSnooze || 0);
@@ -20421,6 +20442,7 @@ function bkAgo(){ if(!S.bkLast) return 'niciodată'; const d = Math.floor((Date.
 function drawBk(){ const el = $('#stBkInfo'); if(el) el.textContent = 'Ultimul backup: ' + bkAgo() + '.'; }
 async function importAll(file){
   try{
+    if(window.TaifasZip && await TaifasZip.isZip(file)) return await importZip(file);   // 17.7.2: arhiva nouă
     const j = JSON.parse(await file.text());
     if(!j || j.app !== 'taifas2' || !j.data || typeof j.data !== 'object' || Array.isArray(j.data) || !Object.keys(j.data).length) throw new Error('Nu e un backup Taifas 2 cu date.');
     const settings = j.data.settings ?? {};
@@ -20440,15 +20462,48 @@ async function importAll(file){
       }
       return [[key, value]];
     });
-    const restored = {...settings};
-    for(const key of SECRET_SETTINGS) delete restored[key];
-    confirmSheet('Restaurezi backup-ul din ' + (j.date || '').slice(0, 10) + '? Datele actuale se înlocuiesc (cheile tale rămân).', 'Restaurează', async () => {
-      const keep = Object.fromEntries(SECRET_SETTINGS.map(key => [key, S[key]]));
-      try { await DB.replaceAll([...decoded, ['settings', {...restored, ...keep}]]); }
-      catch(e){ toast('Restaurarea a eșuat. Datele actuale au fost păstrate.', 4500); return; }
-      location.reload();
-    });
-  }catch(e){ toast('Fișier invalid: ' + e.message, 4000); }
+    restoreConfirm(j.date, decoded, settings, {});
+  }catch(e){ toast('Fișier invalid: ' + e.message, 5000); }
+}
+async function importZip(file){
+  toast('Citesc backup-ul…', 60000);
+  const r = await TaifasZip.reader(file);
+  const man = JSON.parse(await r.text('manifest.json') || 'null');
+  if(!man || man.app !== 'taifas2' || !r.has('data.json')) throw new Error('Arhiva nu e un backup Taifas.');
+  const data = JSON.parse(await r.text('data.json'));
+  if(!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Datele din backup sunt invalide.');
+  for(const key of ['chars', 'groups', 'feed']) if(Object.hasOwn(data, key) && !Array.isArray(data[key])) throw new Error('Structură invalidă în backup: ' + key);
+  const settings = data.settings ?? {};
+  if(typeof settings !== 'object' || Array.isArray(settings)) throw new Error('Setările din backup sunt invalide.');
+  const referenceKeys = referenceBackupKeys(data.chars), file_ = async f => { const b = await r.blob(f.__file, f.type); if(!b) throw new Error('Lipsește un fișier din arhivă: ' + f.__file); return b; };
+  const decoded = [];
+  for(const [key, value] of Object.entries(data)){
+    if(key === 'settings') continue;
+    if(key.startsWith(REFERENCE_JOB_PREFIX)){
+      if(!referenceKeys.has(key)) continue;
+      const task = referenceBackupTask(value), images = [];
+      for(const f of Array.isArray(value?.images) ? value.images : []) if(f && typeof f.__file === 'string') images.push(await file_(f));
+      if(images.length || task.taskUUID) decoded.push([key, images.length ? {...task, images} : task]);
+      continue;
+    }
+    if(value && typeof value === 'object' && typeof value.__file === 'string'){ decoded.push([key, await file_(value)]); continue; }
+    decoded.push([key, value]);
+  }
+  const ls = JSON.parse(await r.text('localstorage.json') || '{}');
+  toast('', 1);
+  restoreConfirm(man.date, decoded, settings, ls && typeof ls === 'object' ? ls : {});
+}
+function restoreConfirm(date, decoded, settings, ls){
+  const restored = {...settings};
+  for(const key of SECRET_SETTINGS) delete restored[key];
+  const extra = Object.keys(ls).filter(k => BK_LS.test(k));
+  confirmSheet('Restaurezi backup-ul din ' + String(date || '').slice(0, 10) + '? Datele actuale se înlocuiesc (cheile tale rămân).' + (extra.length ? ' Include Viața la Bloc și Fabrica.' : ''), 'Restaurează', async () => {
+    const keep = Object.fromEntries(SECRET_SETTINGS.map(key => [key, S[key]]));
+    try { await DB.replaceAll([...decoded, ['settings', {...restored, ...keep}]]); }
+    catch(e){ toast('Restaurarea a eșuat. Datele actuale au fost păstrate.', 4500); return; }
+    try{ for(const k of extra) localStorage.setItem(k, String(ls[k])); }catch(e){ toast('Viața la Bloc / Fabrica nu au putut fi restaurate: ' + e.message, 5000); }
+    location.reload();
+  });
 }
 
 /* ───────── evenimente ───────── */
