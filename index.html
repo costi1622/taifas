@@ -10,7 +10,7 @@
   x = (Array.isArray(x) ? x : []).filter(function(o){ return /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o); });
   var c = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: https://vm.runware.ai https://im.runware.ai; font-src 'self'; "
     + "connect-src 'self' data: blob: https://api.anthropic.com https://api.elevenlabs.io https://api.runware.ai https://vm.runware.ai https://im.runware.ai https://geocoding-api.open-meteo.com https://api.open-meteo.com " + x.join(' ') + "; "
-    + "worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+    + "worker-src 'self'; manifest-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
   document.write('<meta http-equiv="Content-Security-Policy" content="' + c + '">');
   /* 8.20.1: dacă app.js lipsește sau pornirea dă eroare, spunem ce s-a întâmplat (în loc de ecranul de pornire blocat) */
   var errs = [];
@@ -2841,5 +2841,5 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 <script src="catalog-core.js?v=16.3.0-viata"></script>
 <script src="catalog.js?v=16.3.0-viata"></script>
 <script src="worlds.js?v=16.3.0-viata"></script>
-<dialog id="communityDialog" style="width:98vw;height:94vh;max-width:none;max-height:none;padding:0;background:#10171e;color:white;border:1px solid #405057"><button id="closeCommunity" type="button" style="display:block;margin:5px 12px">Închide Viața la Bloc ×</button><iframe id="communityFrame" title="Viața la Bloc" style="width:100%;height:calc(100% - 45px);border:0"></iframe></dialog><script src="community.js?v=16.4.0"></script></body>
+<dialog id="communityDialog" style="width:98vw;height:94vh;max-width:none;max-height:none;padding:0;background:#10171e;color:white;border:1px solid #405057"><button id="closeCommunity" type="button" style="display:block;margin:5px 12px">Închide Viața la Bloc ×</button><iframe id="communityFrame" title="Viața la Bloc" style="width:100%;height:calc(100% - 45px);border:0"></iframe></dialog><script src="community.js?v=16.4.0-cspfix"></script></body>
 </html>
