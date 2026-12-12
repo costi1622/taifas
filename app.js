@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.2.0';
+const APP_VER = '17.3.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -7768,6 +7768,7 @@ async function gRespond(text, more, forcePhoto, x = {}){
         if(targets.some(o=>o.id===repl[k+1]?.id)) followups.set(k+1,c.name);
       }
       ac.typing = [];
+      if(photo && c === photo.by && g.communityKey && window.TaifasCommunity?.visitPhotoRedirect?.(photo)) photo = null;   // 17.3: poza din vizită pleacă doar în privat
       if(photo && c === photo.by && !ac.signal.aborted){ ac.typing = [c]; ac.photo = true; if(grp === g) renderGroup(); await gPhoto(g, photo, ac.signal, gc).catch(e => { if(e.name !== 'AbortError') gc.msgs.push({id:uid(), role:'ai', cid:c.id, text:'', err:'Poza n-a mers: ' + (e.message || 'eroare'), ts:Date.now()}); }); ac.photo = false; ac.typing = []; await gSave(g, gc); photo = null; }
       if(k + 1 < repl.length && k+1<budget) await gWait(650 + Math.random() * 1450, ac, g);
     }
@@ -14020,14 +14021,18 @@ async function charProfile(id, push = true){
 }
 
 // target = mesajul-poză de refăcut; mode: 'same' (aceeași scenă, altă variantă) sau 'new' (altă scenă)
-async function askPhoto(spont, target, mode, opt = {}){ return jobRun(`poza de la ${(cur && (duoOn(cur) ? duoNm(cur, opt.who || 0) : cur.name)) || 'ea'}`, async () => (await askPhoto0(spont,target,mode,opt)) === true); }
+async function askPhoto(spont, target, mode, opt = {}){ const pc = opt.dest?.c || cur; return jobRun(`poza de la ${(pc && (duoOn(pc) ? duoNm(pc, opt.who || 0) : pc.name)) || 'ea'}`, async () => (await askPhoto0(spont,target,mode,opt)) === true); }
 async function askPhoto0(spont, target, mode, opt = {}){
   if(target?.vid){ editVideoSheet(cur, chat, target); return false; }
   if(busy){ if(!spont) toast('Așteaptă să termine ' + (live ? live.c.name : '') + '.'); return; }
   if(spont && !rwFor(S.wkChat || S.wkModel) && capLeft() < (neurPerPhoto(S.imgProv === 'worker' ? (S.wkChat || S.wkModel) : undefined) || 5000)) return;   // limita zilnică atinsă: fără poze spontane
   if(S.imgProv === 'none'){ toast('Pornește pozele din Setări.'); return; }
-  if(opt.communityVisit && (!cur || !chat || String(cur.id)!==String(opt.visitHost) || $('#vChat').hidden)) throw Error("Destinație privată invalidă; fotografia nu a fost pornită.");
-  const c0 = cur, ch = chat, duo = duoOn(c0);   // 14.3: la duo, poza e a uneia (sau cu amândouă); conversația rămâne a duo-ului
+  // 17.3: destinația se fixează aici, la pornire (opt.dest = {c, ch} pentru o conversație care nu e deschisă).
+  // Rezultatul ajunge mereu în conversația de origine, indiferent ce e deschis când termină Runware.
+  const dest = opt.dest && opt.dest.c && opt.dest.ch ? opt.dest : {c:cur, ch:chat};
+  if(opt.communityVisit && (!dest.c || !dest.ch || String(dest.c.id)!==String(opt.visitHost))) throw Error("Destinație privată invalidă; fotografia nu a fost pornită.");
+  if(!dest.c || !dest.ch) return;
+  const c0 = dest.c, ch = dest.ch, duo = duoOn(c0);   // 14.3: la duo, poza e a uneia (sau cu amândouă); conversația rămâne a duo-ului
   const who = duo ? (opt.who != null ? opt.who : target && target.who != null ? target.who : duoWho(c0, ch, null)) : null;
   const duoUm = duo && !target && opt.who == null ? [...ch.msgs].reverse().find(x => x.role === 'user' && x.text) : null;
   const duoBoth = duo && !!(opt.duoBoth || (target && target.duoBoth) || (!target && ch.nextShot && ch.nextShot.both && ch.nextShot.who === who) || (duoUm && DUO_BOTH.test(duoUm.text) && PHOTO_ASK.test(duoUm.text)));
@@ -14039,9 +14044,9 @@ async function askPhoto0(spont, target, mode, opt = {}){
     m = {id:uid(), role:'ai', text:'', pendingImg:true, ts:Date.now(), ...(duo ? {who, ...(duoBoth ? {duoBoth:true} : {})} : {})};
     if(spont === true) m.spont = true;
     ch.sinceImg = 0;
-    ch.msgs.push(m); renderMsgs(true);
+    ch.msgs.push(m); if(chat === ch) renderMsgs(true);
   }
-  busy = new AbortController(); live = {c:c0, ch, photo:true, stage:{t:'✨ Se pregătește', p:8, pv:0}}; setBusyUI(true);
+  busy = new AbortController(); live = {c:c0, ch, photo:true, stage:{t:'✨ Se pregătește', p:8, pv:0}}; setBusyUI(chat === ch);
   $('#sugg').innerHTML = '';
   const rw0 = rwDay().usd, rwN0 = rwDay().n, rwC0 = rwCallN;   // 13.3: cererile Runware ale pozei   // 9.37: cât a costat poza asta pe Runware (toate generările ei)
   const pT = setInterval(pTick, 120);
@@ -19805,20 +19810,64 @@ let setPanel = null, setPanelPushed = false;
    asta prinde versiunile apărute cât aplicația a stat deschisă și forțează reîncărcarea curată. */
 let updLast = 0, updBusy = false;
 async function latestVer(){
-  const r = await fetch('app.js?u=' + Date.now(), {cache: 'no-store'});   // 8.20: codul stă în app.js
+  // 17.3: sursa unică e version.json (câțiva octeți), nu app.js (~2 MB) descărcat la fiecare verificare
+  try{
+    const r = await fetch('version.json?u=' + Date.now(), {cache: 'no-store'});
+    if(r.ok){ const j = await r.json(); if(j && j.version) return String(j.version); }
+  }catch(e){}
+  const r = await fetch('app.js?u=' + Date.now(), {cache: 'no-store'});   // rezervă: instalări fără version.json
   if(!r.ok) throw new Error('HTTP ' + r.status);
   const m = (await r.text()).match(/const APP_VER = '([^']+)'/);
   return m ? m[1] : null;
 }
-async function applyUpdate(){
+/* 17.3: actualizare cu progres vizibil și fără pierderi. Se șterg DOAR cache-urile de fișiere ale aplicației
+   (niciodată IndexedDB/localStorage și nici cache-ul de configurare 'taifas-cfg'). Dacă ceva eșuează, aplicația rămâne
+   pe versiunea curentă și utilizatorul poate reîncerca. Un marcaj în sessionStorage oprește buclele de reîncărcare. */
+function updProgress(t, p, err){
+  let bar = $('#updBar');
+  if(!bar){ bar = document.createElement('div'); bar.id = 'updBar'; document.body.appendChild(bar); }
+  bar.classList.toggle('err', !!err);
+  bar.innerHTML = `<span>${esc(t)}</span>` + (err ? '<button type="button">Reîncearcă</button>' : `<i class="updP" style="--p:${Math.round(p || 0)}%"></i>`);
+  const b = bar.querySelector('button'); if(b) b.onclick = () => applyUpdate();
+  requestAnimationFrame(() => bar.classList.add('on'));
+}
+async function applyUpdate(target){
   if(updBusy) return; updBusy = true;
-  toast('Se actualizează…', 4000);
   try{
+    if(!navigator.onLine) throw new Error('offline');
+    updProgress('Se descarcă versiunea nouă…', 15);
+    const v = target || await latestVer();
+    if(!v) throw new Error('versiune necunoscută');
+    try{ sessionStorage.setItem('taifasUpd', JSON.stringify({to:v, from:APP_VER, at:Date.now()})); }catch(e){}
+    updProgress('Se pregătește Taifas ' + v + '…', 45);
     const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
-    if(reg) await reg.update().catch(() => {});
+    if(reg) await Promise.race([reg.update(), new Promise(r => setTimeout(r, 6000))]).catch(() => {});
+    updProgress('Se curăță fișierele vechi (datele rămân)…', 75);
     if(window.caches) for(const k of await caches.keys()) if(k !== 'taifas-cfg') await caches.delete(k);
-  }catch(e){}
-  location.replace(location.pathname + '?upd=' + Date.now());
+    updProgress('Se repornește…', 100);
+    location.replace(location.pathname + '?upd=' + Date.now());
+  }catch(e){
+    updBusy = false;
+    updProgress(e.message === 'offline' ? 'Actualizarea are nevoie de internet.' : 'Actualizarea nu a reușit. Datele tale sunt neatinse.', 0, true);
+  }
+}
+/* 17.3: la pornire, HTML-ul, CSS-ul și JS-ul trebuie să fie din aceeași versiune. Dacă index.html (meta taifas-version)
+   și app.js diferă, înseamnă că o parte vine dintr-un cache vechi: o singură reîncărcare curată, fără bucle. */
+function versionGuard(){
+  const htmlV = document.querySelector('meta[name="taifas-version"]')?.content || '';
+  let last = null; try{ last = JSON.parse(sessionStorage.getItem('taifasUpd') || 'null'); }catch(e){}
+  window.TAIFAS_VERSION = {app:APP_VER, html:htmlV};
+  if(htmlV && htmlV !== APP_VER){
+    if(!last || last.guard !== APP_VER + '|' + htmlV){
+      try{ sessionStorage.setItem('taifasUpd', JSON.stringify({guard:APP_VER + '|' + htmlV, at:Date.now()})); }catch(e){}
+      (async () => { try{ if(window.caches) for(const k of await caches.keys()) if(k !== 'taifas-cfg') await caches.delete(k); }catch(e){} location.replace(location.pathname + '?upd=' + Date.now()); })();
+      return false;
+    }
+    console.warn('Taifas: versiuni diferite după reîncărcare', window.TAIFAS_VERSION);
+  }
+  if(last && last.to && last.to !== APP_VER) setTimeout(() => toast('Actualizarea la ' + last.to + ' nu s-a aplicat complet. Încearcă din Setări → Caută actualizare.', 6000), 2000);
+  try{ if(last && (!last.guard || htmlV === APP_VER)) sessionStorage.removeItem('taifasUpd'); }catch(e){}
+  return true;
 }
 async function checkUpdate(manual){
   if(!manual && (Date.now() - updLast < 30 * 60e3 || !navigator.onLine)) return;
@@ -19828,11 +19877,11 @@ async function checkUpdate(manual){
   try{
     const v = await latestVer();
     if(v && v !== APP_VER){
-      if(manual) return applyUpdate();
+      if(manual) return applyUpdate(v);
       let bar = $('#updBar');
       if(!bar){ bar = document.createElement('div'); bar.id = 'updBar'; document.body.appendChild(bar); }
       bar.innerHTML = `<span>✨ Taifas ${esc(v)} e gata</span><button>Actualizează</button>`;
-      bar.querySelector('button').onclick = applyUpdate;
+      bar.querySelector('button').onclick = () => applyUpdate(v);
       requestAnimationFrame(() => bar.classList.add('on'));
     } else if(manual) toast('Ai ultima versiune (' + APP_VER + ') ✓');
   }catch(e){ if(manual) toast('Nu pot verifica acum — ești online?'); }
@@ -20701,6 +20750,7 @@ function cspSync(boot){
   return true;
 }
 async function init(){
+  if(!versionGuard()) return;   // 17.3: HTML/JS din versiuni diferite → o reîncărcare curată
   try{ await DB.open(); }catch(e){ document.body.innerHTML = '<p class="empty">Browserul nu permite stocarea locală (IndexedDB). Ieși din modul privat.</p>'; return; }
   await imetaLoad();   // 9.13: dimensiunile pozelor și miniaturile
   setTimeout(() => { for(const c of chars) for(const k of [c.photo, ...Object.values(c.avs || {})]) thumbsFor(k); }, 4000);   // 9.15: miniaturile pozelor de profil, din timp
@@ -20768,7 +20818,7 @@ async function init(){
   setTimeout(jrnSweep, 6000); setInterval(jrnSweep, 30 * 60e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden){ setTimeout(runDueSched, 800); setTimeout(jrnSweep, 4000); } });
   if('serviceWorker' in navigator && location.protocol === 'https:'){
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js?v=' + APP_VER).catch(() => {});   // 17.3: worker legat de versiune
     navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.go) whenUnlocked(() => runShortcut(e.data.go)); });
     if(S.pushOn) pushCfgToSW().catch(() => {});
   }

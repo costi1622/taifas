@@ -1,8 +1,12 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const CACHE = 'taifas2-17.2.0-polish';   // ↑ crește la fiecare versiune
-const SHELL = ['./community.html?v=16.4.0-cspfix','./community.js?v=17.2.0-polish','./', './index.html', './app.js', './app.js?v=17.2.0-polish', './factory-core.js?v=16.3.0-viata', './worlds-core.js?v=16.3.0-viata', './worlds.js?v=16.3.0-viata', './catalog-core.js?v=16.4.0-catalog-v17', './catalog.js?v=16.4.0-native-import', './worlds.css?v=16.3.0-viata', './assets/acrano/rooms.png', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png', './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2'];
+const VER = '17.3.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
+const CACHE = 'taifas2-' + VER;
+const SHELL = ['./', './index.html', './version.json', './community.html?v=' + VER,
+  ...['app.js', 'factory-core.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'worlds.css'].map(f => './' + f + '?v=' + VER),
+  './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png',
+  './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))));

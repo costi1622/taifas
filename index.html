@@ -2,6 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
+<meta name="taifas-version" content="17.3.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos + adresa Worker-ului tău. */
@@ -923,6 +924,7 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 .updRow{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:18px;flex-wrap:wrap}
 #updBar{position:fixed;left:50%;top:calc(10px + var(--safe-t,0px));transform:translate(-50%,-140%);z-index:150;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:999px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(16px);border:1px solid var(--hair,var(--line));box-shadow:0 8px 28px #0006;font-size:.88rem;transition:transform .35s cubic-bezier(.2,.8,.3,1);max-width:92vw}
 #updBar.on{transform:translate(-50%,0)}
+#updBar .updP{display:block;width:70px;height:4px;border-radius:4px;background:color-mix(in srgb,var(--tx) 18%,transparent);overflow:hidden;margin-right:8px;position:relative}#updBar .updP::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--p,0%);background:var(--acc,#b46cff);transition:width .3s}#updBar.err{border-color:#d66}
 #updBar span{white-space:nowrap}
 #updBar button{border:0;border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;color:#fff;background:var(--grad);cursor:pointer}
 /* 8.8: stories + viața personajelor */
@@ -2179,9 +2181,12 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #vProf .profileLatest {width:calc(100% - 28px);margin:0 14px 10px}
 .group-photo-editor{display:flex;align-items:center;gap:12px;margin-bottom:12px}.group-photo-editor>div:last-child{flex:1;min-width:0}.group-photo-editor input{max-width:100%}.group-photo-editor .av{width:76px;height:76px;object-fit:cover;border-radius:50%}.chathead .gstack .group-profile-photo{width:40px;height:40px;object-fit:cover;margin:0}.cav.gstack .group-profile-photo{width:48px;height:48px;object-fit:cover;margin:0}
 
-#bcLive[hidden]{display:none!important}.community-live #bcLive{padding:10px 16px;background:#171b20;color:#f5ead9;border-bottom:1px solid #77664d;flex:none}.bc-hero{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-radius:16px;background:linear-gradient(115deg,#273e3d,#69513c);gap:12px}.bc-hero small,.bc-hero span{display:block;font-size:11px;letter-spacing:.06em}.bc-hero strong{display:block;font-size:25px;margin:5px 0}.bc-building{display:grid;grid-template-columns:repeat(4,14px);gap:5px;padding:8px;background:#20282b;border:1px solid #aa9274;border-radius:5px}.bc-building i{height:12px;background:#39474a;border-radius:2px}.bc-building i.lit{background:#ffcf80;box-shadow:0 0 7px #ffcf8066}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
+#bcLive[hidden]{display:none!important}.community-live #bcLive{padding:10px 16px;background:#171b20;color:#f5ead9;border-bottom:1px solid #77664d;flex:none}.bc-hero{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-radius:16px;background:linear-gradient(115deg,#273e3d,#69513c);gap:12px}.bc-hero small,.bc-hero span{display:block;font-size:11px;letter-spacing:.06em}.bc-hero strong{display:block;font-size:25px;margin:5px 0}.bc-building{display:grid;grid-template-columns:repeat(var(--cols,4),14px);gap:5px;padding:8px;background:#20282b;border:1px solid #aa9274;border-radius:5px}.bc-building i{height:12px;background:#39474a;border-radius:2px}.bc-building i.lit{background:#ffcf80;box-shadow:0 0 7px #ffcf8066}
+.bc-building i.occ{background:#4a5a5e}
+.bc-now .bc-more{flex:none;min-width:44px;justify-content:center}
+@media(max-width:600px){.bc-building{grid-template-columns:repeat(var(--cols,4),10px);gap:4px}.bc-building i{height:9px}}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
-<link rel="stylesheet" href="worlds.css?v=16.3.0-viata">
+<link rel="stylesheet" href="worlds.css?v=17.3.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2850,11 +2855,11 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </dialog>
-<script src="app.js?v=17.2.0-polish"></script>
-<script src="factory-core.js?v=16.3.0-viata"></script>
-<script src="worlds-core.js?v=16.3.0-viata"></script>
-<script src="catalog-core.js?v=16.4.0-catalog-v17"></script>
-<script src="catalog.js?v=16.4.0-native-import"></script>
-<script src="worlds.js?v=16.3.0-viata"></script>
-<script src="community.js?v=17.2.0-polish"></script></body>
+<script src="app.js?v=17.3.0"></script>
+<script src="factory-core.js?v=17.3.0"></script>
+<script src="worlds-core.js?v=17.3.0"></script>
+<script src="catalog-core.js?v=17.3.0"></script>
+<script src="catalog.js?v=17.3.0"></script>
+<script src="worlds.js?v=17.3.0"></script>
+<script src="community.js?v=17.3.0"></script></body>
 </html>
