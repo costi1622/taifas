@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.6.0';
+const APP_VER = '17.7.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -7454,6 +7454,7 @@ function groupMenu(){
     ['🧠', 'Memorie pe termen lung și planuri', () => setTimeout(life8Sheet,60)],
     ['🌍', 'Living World Inspector', () => setTimeout(lwSheet,60)],
     ['🔎', 'Group Intelligence Inspector', () => setTimeout(giInspector,60)],
+    ...(grp && grp.communityKey && window.TaifasCommunity?.simInspector ? [['🔎', 'Director Inspector (viața la bloc)', () => setTimeout(() => window.TaifasCommunity.simInspector(), 60)]] : []),
     ['🧹', 'Curăță erorile vechi de credit', () => setTimeout(giCleanErrors,60)],
     ['▶', 'Reia sesiunea întreruptă', () => gSpectStart(grp,true)],
     ['🧠', 'Ce știe grupul (dinamica și rezumatul)', () => setTimeout(() => openSheet(`<h4>🧠 ${esc(grp.name)}</h4><div class="pad"><p><b>Dinamica</b><br>${esc(gchat.dyn || 'Încă se formează, după câteva mesaje.')}</p><p><b>Ce s-a vorbit</b><br>${esc(gchat.recap || '—')}</p></div>`), 60)],
@@ -7724,8 +7725,9 @@ function natTurn(c, g, gc, x = {}){
   const lastAny = [...(gc.msgs || [])].reverse().find(m => m.role !== 'sys' && !m.err && m.text);
   const addressed = !!(x.task || x.followup || (lastU && lastAny === lastU && gMentioned(lastU.text, gMembers(g), true).includes(c)));
   const b = N.turnBlock(c, gc.msgs, S.userName, {addressed, question:!!(lastAny && N.endsQ(lastAny.text)), followup:!!x.followup});
+  const life = window.TaifasCommunity?.residentContext?.(c.id) || '';   // 17.7: starea proprie și ce simte pentru utilizator, fără fapte private
   const tr = gc.giTrace ||= {}; (tr.turns ||= {})[c.id] = {name:c.name, length:b.length, guard:b.guard, addressed, ts:Date.now()};
-  return b.text;
+  return b.text + (life ? '\n- ' + life : '');
 }
 // ce primește un personaj, întreg (pentru teste și depanare)
 function groupSystem(c, g, gc = gchat, x = {}){ return gSharedSys(g, gc) + '\n\n' + gTurn(c, g, gc, x); }
@@ -14120,7 +14122,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
   const pT = setInterval(pTick, 120);
   let reviewScene = '', published = false;
   try{
-    const promised = opt.communityVisit ? 'A fully clothed candid photograph of the character in her apartment during the current visit, natural light, original proportions.' : !target && (spont || opt.useShot) && ch.nextShot ? ch.nextShot.t : '';      // descrierea scrisă chiar de personaj când a trimis poza   // 13.8: sau scenariul video ales
+    const promised = opt.communityVisit ? 'A fully clothed candid photograph of the character in her apartment during the current visit' + (window.TaifasCommunity?.apartmentEn?.(opt.visitHost) ? ' (' + window.TaifasCommunity.apartmentEn(opt.visitHost) + ')' : '') + ', natural light, original proportions.' : !target && (spont || opt.useShot) && ch.nextShot ? ch.nextShot.t : '';      // descrierea scrisă chiar de personaj când a trimis poza   // 13.8: sau scenariul video ales
     if(promised && !opt.communityVisit) delete ch.nextShot;
     let shot, where = null, asked = [], together = !!(opt.together || (target && target.together)) && !!S.userPhoto; let sceneOpt = {};   // 10.1
     const tm = {t0:performance.now(), s:{}};   // 9.86 (g): cronometrul pașilor
