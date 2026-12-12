@@ -280,5 +280,35 @@
     for (const key of keys) place(world,key,role,location,department,W);
   }
 
-  globalThis.TaifasCatalogUI = {load, stage, apply, review, markup, images, clearImages, clearPreview, recruit, assignProfile, profilePhotos};
+  // Recruitment is independent of catalog revision installation: selected subsets do not replace the catalog.
+  async function communityImport(candidate, selected) {
+    const result = [];
+    await commit((catalog, disk, write) => {
+      const chosen = candidate.entries.filter(e => selected.has(e.id));
+      if (!chosen.length) throw Error('Selectează cel puțin o fișă.');
+      const norm = n => String(n || '').normalize('NFC').trim().toLocaleLowerCase('ro');
+      for (const e of chosen) {
+        const key = candidate.id + '/' + e.id;
+        let c = C.linked(catalog,key,disk);
+        if (!c) {
+          const matches = disk.filter(x => norm(x.name) === norm(e.values.name));
+          if (matches.length > 1) throw Error('Nume ambiguu: ' + e.values.name + '. Rezolvă asocierea în catalog.');
+          if (matches.length === 1) c = matches[0];
+          else {
+            if (!C.complete(e)) throw Error('Fișă incompletă: ' + e.values.name + '. Verifică în catalog.');
+            for (const k of [e.photo,...(e.gallery || []).map(x=>x.photo)]) if (candidate.photos.has(k)) write.photo(k,candidate.photos.get(k));
+            if (!catalog.entries[key]) catalog.entries[key] = {...e, characterId:'', applied:{}};
+            C.review(catalog,disk,key,{name:e.values.name,persona:e.values.persona,confirmed:true}, {
+              ...write, copyPhoto:(source,target)=>{const b=candidate.photos.get(source); if(b) write.photo(target,b); else write.copyPhoto(source,target);}
+            });
+            c = C.linked(catalog,key,disk);
+          }
+        }
+        if (!c) throw Error('Asociere imposibilă: '+e.values.name);
+        result.push({id:String(c.id),name:c.name});
+      }
+    });
+    return result;
+  }
+  globalThis.TaifasCatalogUI = {communityImport, load, stage, apply, review, markup, images, clearImages, clearPreview, recruit, assignProfile, profilePhotos};
 })();
