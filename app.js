@@ -642,8 +642,8 @@ function giProviderDiag(session,e,c,meta={}){const reason=giProviderKind(e);sess
 function giSnapshot(gc,s){gc.economyLast={...s.stats,spent:s.spent,left:s.left,sessionId:s.id,reason:s.reason||'',ts:Date.now()};}
 function giAccount(s,usage,model,reservation,cid,ended,full){const a=s.stats;const complete=ended&&Number.isFinite(usage?.output_tokens)&&Number.isFinite(usage?.input_tokens);const cost=complete?geCost(usage,model):Math.max(reservation,usage?geCost(usage,model):0);s.spent+=cost;const key=cid?'personaj:'+cid:'regizor';a.breakdown={...a.breakdown};const row=a.breakdown[key]||{cost:0,calls:0};a.breakdown[key]={cost:row.cost+cost,calls:row.calls+1};a.calls++;if(!String(full||'').trim()){a.empty=(a.empty||0)+1;const k=cid?'characterEmpty':'directorEmpty';a[k]=(a[k]||0)+1;}if(!complete)a.uncertain=(a.uncertain||0)+1;for(const [k,v] of Object.entries({inp:usage?.input_tokens,out:usage?.output_tokens,cw:usage?.cache_creation_input_tokens,cr:usage?.cache_read_input_tokens}))a[k]=(a[k]||0)+(v||0);}
 
-function giResponseSheet(){const stats=(gSpect?.g===grp?gSpect.stats:gchat?.economyLast)||{},r=stats.response;openSheet(`<h4>Response Inspector</h4><div class="pad">${r?`<p>Personaj: ${esc(r.speaker)}</p><p>Stop: ${esc(r.stop)} · caractere: ${r.chars} · bule: ${r.parts}</p><p>Model: ${esc(r.model||"—")} · limită: ${r.max||"—"} · ieșire: ${r.output??"—"}</p><p>Blocuri: ${esc((r.blocks||[]).join(", ")||"—")}</p><p>${esc(r.reason)} · recuperare: ${r.retry}/1</p>${r.detail?`<p>HTTP: ${r.http||'—'}</p><p>${esc(r.detail)}</p>`:''}`:'<p>Nicio replică diagnosticată încă.</p>'}<h4>Regizor · diagnostic separat</h4>${(stats.directorHistory||[]).slice().reverse().map(v=>`<p>${esc(v.status)} · ${esc(v.stop)} · ${esc(v.model)} · ${v.output??'—'}/${v.max||'—'}<br>${esc(v.blocks.join(', '))}</p>`).join('')||'—'}<h4>Istoric diagnostic (maximum 40)</h4>${(stats.responseHistory||[]).slice().reverse().map(v=>`<p>${esc(v.speaker)} · ${esc(v.stop)} · ${esc(v.reason)}<br>${esc(v.model||'—')} · ${v.output??'—'}/${v.max??'—'} · ${v.chars||0} caractere · recuperare ${v.retry||0}<br>${esc((v.blocks||[]).join(', '))}</p>`).join('')||'—'}</div>`);}
-function giContextSheet(){const t=(gSpect?.g===grp?gSpect.stats:gchat?.economyLast)||{},c=t.context;openSheet(`<h4>Context Inspector</h4><div class="pad">${c?`<p>Ultima cerere: ${esc(c.model)} · maximum ${c.max} tokeni ieșire</p><p>Prefix sistem: ${c.system} octeți · context dinamic: ${c.history} octeți</p><p>Blocuri statice: ${esc((c.blocks||[]).join(" / "))} octeți</p>`:'<p>Nu există încă o cerere de personaj în această sesiune.</p>'}<p>Cache citit: ${t.cr||0} · scris: ${t.cw||0}</p><p>Promptul master activ este păstrat integral; istoricul dinamic nu este marcat pentru cache în Spectator.</p></div>`);}
+function giResponseSheet(){const stats=(gSpect && gSpect.g===grp?gSpect.stats:gchat?.economyLast)||{},r=stats.response;openSheet(`<h4>Response Inspector</h4><div class="pad">${r?`<p>Personaj: ${esc(r.speaker)}</p><p>Stop: ${esc(r.stop)} · caractere: ${r.chars} · bule: ${r.parts}</p><p>Model: ${esc(r.model||"—")} · limită: ${r.max||"—"} · ieșire: ${r.output??"—"}</p><p>Blocuri: ${esc((r.blocks||[]).join(", ")||"—")}</p><p>${esc(r.reason)} · recuperare: ${r.retry}/1</p>${r.detail?`<p>HTTP: ${r.http||'—'}</p><p>${esc(r.detail)}</p>`:''}`:'<p>Nicio replică diagnosticată încă.</p>'}<h4>Regizor · diagnostic separat</h4>${(stats.directorHistory||[]).slice().reverse().map(v=>`<p>${esc(v.status)} · ${esc(v.stop)} · ${esc(v.model)} · ${v.output??'—'}/${v.max||'—'}<br>${esc(v.blocks.join(', '))}</p>`).join('')||'—'}<h4>Istoric diagnostic (maximum 40)</h4>${(stats.responseHistory||[]).slice().reverse().map(v=>`<p>${esc(v.speaker)} · ${esc(v.stop)} · ${esc(v.reason)}<br>${esc(v.model||'—')} · ${v.output??'—'}/${v.max??'—'} · ${v.chars||0} caractere · recuperare ${v.retry||0}<br>${esc((v.blocks||[]).join(', '))}</p>`).join('')||'—'}</div>`);}
+function giContextSheet(){const t=(gSpect && gSpect.g===grp?gSpect.stats:gchat?.economyLast)||{},c=t.context;openSheet(`<h4>Context Inspector</h4><div class="pad">${c?`<p>Ultima cerere: ${esc(c.model)} · maximum ${c.max} tokeni ieșire</p><p>Prefix sistem: ${c.system} octeți · context dinamic: ${c.history} octeți</p><p>Blocuri statice: ${esc((c.blocks||[]).join(" / "))} octeți</p>`:'<p>Nu există încă o cerere de personaj în această sesiune.</p>'}<p>Cache citit: ${t.cr||0} · scris: ${t.cw||0}</p><p>Promptul master activ este păstrat integral; istoricul dinamic nu este marcat pentru cache în Spectator.</p></div>`);}
 // 14.15.5 — local, group-scoped emotional state; no extra API calls.
 const EM_BASE={joy:50,energy:65,concern:20,tension:15,warmth:65};
 const EM_LABEL={joy:'Veselie',energy:'Energie',concern:'Grijă',tension:'Tensiune',warmth:'Căldură'};
@@ -7249,12 +7249,13 @@ function giSettings(g){ return Object.fromEntries(Object.entries(GI_DEFAULT).map
 function giPrompt(g){ return `Group canon (fictional shared information): ${window.TaifasCommunity?.context(g)||""} ${g.masterPrompt || '(none)'}\nBehavior settings (0–100, not probabilities): ${JSON.stringify(giSettings(g))}. Preserve individual autonomy, private information and established relationships. Do not invent shared events or physical presence. Address other members naturally; never speak for them.`; }
 function giAliases(g,c){ return String(g?.aliases?.[c.id] || '').split(/[,;\n]/).map(pnorm).filter(Boolean); }
 function groupEditSheet(g){
+  const maxMembers = g?.communityKey ? 20 : GROUP_MAX_MEMBERS;
   const sel = new Set(g ? g.members : []);
   if(chars.length < 2){ toast('Ai nevoie de cel puțin 2 personaje ca să faci un grup.'); return; }
   openSheet(`<h4>${g ? '👥 Grupul' : '👥 Grup nou'}</h4><div class="pad">
     <div class="group-photo-editor"><div id="gePhotoPreview">${groupPhotoHTML(g) || '👥'}</div><div><label for="gePhoto">Fotografie de grup</label><input id="gePhoto" type="file" accept="image/*"><button type="button" class="btn" id="gePhotoRemove">Șterge fotografia</button>${g?.photo ? '<button type="button" class="btn" id="gePhotoView">Vezi fotografia</button>' : ''}</div></div>
     <label for="geName">Numele grupului</label><input id="geName" maxlength="40" placeholder="ex. Fetele, Colegii, Familia" value="${esc(g ? g.name : '')}">
-    <label style="margin-top:10px">Cine e în grup (2-${GROUP_MAX_MEMBERS}) · <span id="geCount">${sel.size}/${GROUP_MAX_MEMBERS}</span></label>
+    <label style="margin-top:10px">Cine e în grup (2-${maxMembers}) · <span id="geCount">${sel.size}/${maxMembers}</span></label>
     <div class="gpick">${[...chars].filter(c => !duoOn(c)).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).map(c => `<button type="button" class="gpk${sel.has(c.id) ? ' on' : ''}" data-gc="${c.id}">${avatarHTML(c)}<span>${esc(c.name)}</span></button>`).join('')}</div>
     <label for="geTopic" style="margin-top:10px">Despre ce e grupul (opțional)</label><input id="geTopic" maxlength="160" placeholder="ex. plănuim o ieșire la munte" value="${esc(g && g.topic || '')}">
     <label for="geFirstSpeaker">Autorul primei replici</label><select id="geFirstSpeaker"></select>
@@ -7286,10 +7287,10 @@ function groupEditSheet(g){
   if($('#gePhotoView')) $('#gePhotoView').onclick=()=>viewImg(g.photo,[g.photo]);
   let tone = g && g.tone || 'normal';
   $('#geTone').onclick = e => { const b = e.target.closest('[data-v]'); if(!b) return; tone = b.dataset.v; $$('#geTone button').forEach(x => x.classList.toggle('on', x === b)); };
-  $('.gpick').onclick = e => { const b = e.target.closest('[data-gc]'); if(!b) return; const id = b.dataset.gc; if(sel.has(id)) sel.delete(id); else { if(sel.size >= GROUP_MAX_MEMBERS){ toast(`Cel mult ${GROUP_MAX_MEMBERS} personaje.`); return; } sel.add(id); } b.classList.toggle('on', sel.has(id)); $('#geCount').textContent = `${sel.size}/${GROUP_MAX_MEMBERS}`; syncSpeaker(); };
+  $('.gpick').onclick = e => { const b = e.target.closest('[data-gc]'); if(!b) return; const id = b.dataset.gc; if(sel.has(id)) sel.delete(id); else { if(sel.size >= maxMembers){ toast(`Cel mult ${maxMembers} personaje.`); return; } sel.add(id); } b.classList.toggle('on', sel.has(id)); $('#geCount').textContent = `${sel.size}/${maxMembers}`; syncSpeaker(); };
   $('#geGo').onclick = async () => {
     if(sel.size < 2){ toast('Alege cel puțin 2 personaje.'); return; }
-    if(sel.size > GROUP_MAX_MEMBERS){ toast(`Cel mult ${GROUP_MAX_MEMBERS} personaje.`); return; }
+    if(sel.size > maxMembers){ toast(`Cel mult ${maxMembers} personaje.`); return; }
     if(saving || photoBusy) return;
     const firstMessage = $('#geFirstMessage').value.trim(), firstSpeaker = speaker.value;
     if(firstMessage && !sel.has(firstSpeaker)){toast('Alege autorul primei replici.');return;}
@@ -7299,7 +7300,7 @@ function groupEditSheet(g){
     const ms = [...sel], name = $('#geName').value.trim() || ms.map(id => charById(id).name).join(', ');
     const gi = {photo,firstMessage,firstSpeaker,masterPrompt:$('#geMaster').value.trim(), intelligence:Object.fromEntries(Object.keys(GI_DEFAULT).map(k=>[k,Math.max(0,Math.min(100,Number($('#gi_'+k).value)||0))])), aliases:Object.fromEntries($$('.sheet [data-gi-alias]').filter(e=>sel.has(e.dataset.giAlias)).map(e=>[e.dataset.giAlias,e.value.trim()]))};
     try {
-    if(g){ Object.assign(g,gi); const t0 = g.tone || 'normal'; g.members = ms; g.name = name; g.topic = $('#geTopic').value.trim(); g.life = $('#geLife').checked; g.lead = $('#geLead').checked; g.tone = tone; await saveGroups(); if(oldPhoto && oldPhoto!==photo) await delImg(oldPhoto).catch(()=>{}); closeSheet();
+    if(g){ Object.assign(g,gi); const t0 = g.tone || 'normal'; g.members = ms; if(g.communityKey) g.communityRoster = [...new Set([...(g.communityRoster||[]), ...ms])]; g.name = name; g.topic = $('#geTopic').value.trim(); g.life = $('#geLife').checked; g.lead = $('#geLead').checked; g.tone = tone; await saveGroups(); if(oldPhoto && oldPhoto!==photo) await delImg(oldPhoto).catch(()=>{}); closeSheet();
       if(grp === g && t0 !== tone && gchat){ gchat.msgs.push({id:uid(), role:'sys', text:`${gTone(g).e} Tonul grupului: ${gTone(g).n}`, ts:Date.now()}); await gSave(); }
       if(grp === g){ renderGroup(); gKnow(g, gchat, true).catch(() => {}); } renderHome(); return; }
     const ng = {...gi,id:uid(), name, members:ms, topic:$('#geTopic').value.trim(), life:$('#geLife').checked, lead:$('#geLead').checked, tone, created:Date.now(), lastAt:Date.now()};
@@ -14039,8 +14040,8 @@ async function askPhoto0(spont, target, mode, opt = {}){
   const pT = setInterval(pTick, 120);
   let reviewScene = '', published = false;
   try{
-    const promised = !target && (spont || opt.useShot) && ch.nextShot ? ch.nextShot.t : '';      // descrierea scrisă chiar de personaj când a trimis poza   // 13.8: sau scenariul video ales
-    if(promised) delete ch.nextShot;
+    const promised = opt.communityVisit ? 'A fully clothed candid photograph of the character in her apartment during the current visit, natural light, original proportions.' : !target && (spont || opt.useShot) && ch.nextShot ? ch.nextShot.t : '';      // descrierea scrisă chiar de personaj când a trimis poza   // 13.8: sau scenariul video ales
+    if(promised && !opt.communityVisit) delete ch.nextShot;
     let shot, where = null, asked = [], together = !!(opt.together || (target && target.together)) && !!S.userPhoto; let sceneOpt = {};   // 10.1
     const tm = {t0:performance.now(), s:{}};   // 9.86 (g): cronometrul pașilor
     let edited = null, editLog = null, peopleIn = null;
