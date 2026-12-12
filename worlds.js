@@ -8,7 +8,8 @@
   let catalogLocation = '';
   const key = 'taifas.living-worlds.v1';
   const launcher = document.getElementById('btnWorlds');
-  const dialog = document.getElementById('livingWorlds');
+  const dialog = document.getElementById('livingWorlds');   // 17.8: ecran nativ Taifas (section.view), nu fereastră modală
+  const isOpen = () => !dialog.hidden;
   const body = dialog.querySelector('.lw-body');
   const brand = dialog.querySelector('.lw-brand');
   const organize = dialog.querySelector('.lw-organize');
@@ -367,15 +368,8 @@
           world.locations.find(item => roomRoster(world, item, time).length) || world.locations[0];
         if (room) channel = {type:'location', id:room.id};
       }
-      body.innerHTML = `${roomRail(world, time)}<section class="lw-chat" aria-label="Conversație">${conversation(world, time)}</section>`;
-      body.querySelector('.lw-room-rail').scrollTop = railScroll;
-      body.querySelector('.lw-rooms').scrollLeft = roomsScroll;
-      const messages = body.querySelector('.lw-messages');
-      if (messages) messages.scrollTop = messages.scrollHeight;
-      if (channel?.type === 'person' && W.channelMessages(world,channel).some(row => row.story?.unread)) {
-        const id = channel.id;
-        mutate((_,current) => { if (current?.id === world.id) W.markRead(current,id); }).catch(report);
-      }
+      body.classList.remove('lw-chatting');
+      body.innerHTML = hallsBoard(world, time);   // 17.8: secțiile sunt locuri; conversațiile sunt în grupul echipei
     } else {
       const tabs = {catalog:'Catalog', staff:'Echipă', structure:'Secții și funcții', notes:'Memorie', settings:'Setări'};
       const sections = {staff, structure, notes:notebook};
@@ -383,7 +377,7 @@
         id === 'catalog' ? button('catalog-open', label) : button('tab', label, id)).join('');
       const panel = tab === 'catalog' ? CC.markup(world, catalogRole, {select, options}, W.find(world?.locations || [], catalogLocation)) :
         world && sections[tab] ? sections[tab](world, time) : settings(data,world);
-      body.innerHTML = `<div class="lw-organizing"><nav aria-label="Organizare">${world ? button('tab', 'Înapoi la fabrică', 'conversation') : ''}${links}</nav>
+      body.innerHTML = `<div class="lw-organizing"><nav aria-label="Organizare">${world ? button('tab', 'Halele', 'conversation') : ''}${links}</nav>
         <section class="lw-content${tab === 'catalog' ? ' cc-content' : ''}">${panel}</section></div>`;
     }
     const member = world && W.find(world.members, profileId);
@@ -592,8 +586,8 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     try {
       if (!selected) selected = load().worlds[0]?.id || '';
       render();
-      if (!dialog.open) dialog.showModal();
-      if (['dashboard','conversation'].includes(tab) && channel?.type === 'location') {
+      if (dialog.hidden) show('livingWorlds');
+      if (false) {   // 17.8: hala nu mai are chat propriu; conversațiile sunt în grupul echipei
         const room = channel.id;
         await mutate((_,world) => {
           const time = W.at(world);
@@ -606,8 +600,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     } catch (error) { toast(error.message); }
   });
 
-  dialog.addEventListener('close', () => { profileId = ''; CC.clearImages(); });
-  dialog.querySelector('.lw-close').addEventListener('click', () => dialog.close());
+  new MutationObserver(() => { if (dialog.hidden) { profileId = ''; CC.clearImages(); } }).observe(dialog, {attributes:true, attributeFilter:['hidden']});
 
   dialog.addEventListener('click', async event => {
     const btn = event.target.closest('[data-lw]');
@@ -615,6 +608,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     const {lw: action, id} = btn.dataset;
     notice.textContent = '';
     try {
+      if (['visit', 'crew', 'person', 'personal'].includes(action)) return await nativeAction(action, id);   // 17.8
       if (['catalog-open', 'recruit-here'].includes(action)) {
         setBusy(true);
         try {
@@ -642,7 +636,6 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
         const member = W.find(W.find(load().worlds,selected)?.members || [],id);
         const c = member && character(member);
         if (!c) throw Error('Profilul nu este disponibil.');
-        dialog.close();
         await charProfile(c.id);
         return;
       }
@@ -948,10 +941,10 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
           if (!world.sceneMode) { world.sceneMode = true; changed = true; }
           if (time - world.lastTick >= W.minute) {
             changed = W.tick(world,time) || changed;
-            if (dialog.open && world.id === selected) changed = !!W.proactive(world,time,
+            if (isOpen() && world.id === selected) changed = !!W.proactive(world,time,
               member => storyPreference(world,member)) || changed;
           }
-          if (dialog.open && world.id === selected && channel?.type === 'person' && tab === 'conversation') {
+          if (isOpen() && world.id === selected && channel?.type === 'person' && tab === 'conversation') {
             changed = W.markRead(world,channel.id) || changed;
           }
         }
@@ -959,7 +952,8 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
         return W.find(store.worlds, selected);
       };
       const world = navigator.locks ? await navigator.locks.request(key, run) : run();
-      if (!dialog.open || !world || world.id !== selected || busy) return;
+      fxRefreshBar();
+      if (!isOpen() || !world || world.id !== selected || busy) return;
       const clock = body.querySelector('[data-lw-clock]');
       if (clock) clock.textContent = dt(W.at(world));
       if (profileId) return;
@@ -975,9 +969,141 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
         body.dataset.revision = revision;
         body.dataset.presence = Math.floor(W.at(world) / W.minute);
       }
-    } catch (error) { if (dialog.open) report(error); }
+    } catch (error) { if (isOpen()) report(error); }
     finally { updating = false; }
   }
+
+  /* ───────── 17.8: Fabrica integrată în Taifas, ca Viața la Bloc ─────────
+     • ecran nativ (‹ înapoi, istoric), card pe Acasă;
+     • echipa vorbește într-un grup Taifas normal (factoryKey = id-ul fabricii), cu bara fabricii deasupra;
+     • secțiile sunt locuri: „Mergi în…” te mută între hale, iar grupul știe cine e fizic lângă tine;
+     • conversațiile individuale sunt chaturile Taifas ale personajelor, care știu acum de fabrică (funcție, secție, program, unde sunt). */
+  const shortName = world => world.name.replace(/^fabrica de textile\s+/i, '');
+  const CHAR = item => character(item);
+  function hallOf(world) { return W.find(world.locations, world.visitLocation) || world.locations.find(l => l.id === 'l0') || world.locations[0]; }
+  function statusClass(st) { return st === 'La lucru' ? 'work' : st === 'În pauză' ? 'break' : st === 'În afara programului' ? 'off' : 'move'; }
+  function hallsBoard(world, time) {
+    const here = hallOf(world), team = world.members.filter(CHAR);
+    const card = room => {
+      const people = W.participants(world, {type:'location', id:room.id}, time).filter(CHAR);
+      return `<article class="fx-hall${room.id === here?.id ? ' here' : ''}"><span class="lw-room-photo fx-room-photo" data-photo="${roomPhoto(room)}"></span>
+        <div class="fx-hall-info"><strong>${h(room.name)}</strong><small>${people.length ? people.map(memberName).map(h).join(', ') : 'Nimeni acum'}</small></div>
+        <button type="button" data-lw="visit" data-id="${h(room.id)}">${room.id === here?.id ? 'Ești aici · deschide grupul' : 'Intră în hală'}</button></article>`;
+    };
+    const rooms = [...world.locations].sort((a, b) => (a.id === here?.id ? -1 : b.id === here?.id ? 1 : 0));
+    return `<section class="fx-board"><div class="fx-board-head"><div><h3>Halele</h3><p class="lw-muted">${team.length ? `${team.filter(m => W.presence(world, m, time).status === 'La lucru').length} la lucru din ${team.length} · ora fabricii ${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}` : 'Echipa e goală. Repartizează personaje din Organizare → Echipă.'}</p></div>
+      ${team.length ? `<button type="button" class="fx-primary" data-lw="crew">Conversația echipei</button>` : `<button type="button" data-lw="tab" data-id="staff">Repartizează echipa</button>`}</div>
+      <div class="fx-halls">${rooms.map(card).join('')}</div></section>`;
+  }
+  async function nativeAction(action, id) {
+    const world = W.find(load().worlds, selected); if (!world) throw Error('Alege o fabrică.');
+    if (action === 'visit') return openTeam(world.id, id);
+    if (action === 'crew') return openTeam(world.id, hallOf(world)?.id);
+    const member = W.find(world.members, id), c = member && CHAR(member);
+    if (!c) throw Error('Personajul nu mai există în catalogul Taifas.');
+    await openChat(c.id);
+  }
+  async function moveTo(worldId, hallId) {
+    const prev = selected; selected = worldId;
+    try { await mutate((_, world) => { if (!W.find(world.locations, hallId)) throw Error('Hala nu mai există.'); world.visitLocation = hallId; }); }
+    finally { if (prev && prev !== worldId) selected = prev; }
+  }
+  async function openTeam(worldId, hallId) {
+    const world = W.find(load().worlds, worldId); if (!world) return toast('Fabrica nu mai există.');
+    const ids = world.members.map(m => m.catalogId).filter(id => chars.some(c => String(c.id) === id)).slice(0, 20);
+    if (!ids.length) return toast('Repartizează întâi personaje în echipă (Organizare → Echipă).');
+    if (hallId) await moveTo(worldId, hallId);
+    let g = groups.find(x => x.factoryKey === worldId);
+    if (!g) {
+      g = {id:uid(), name:'Echipa ' + shortName(world), members:ids, factoryKey:worldId, topic:'Colegii de la ' + world.name,
+        masterPrompt:'Colegi de muncă într-o fabrică de textile fictivă. Vorbesc despre lucru, pauze și viața lor, ca între colegi reali. Utilizatorul este directorul fabricii.',
+        life:false, lead:false, tone:'normal', created:Date.now(), lastAt:Date.now()};
+      await DB.set('grp:' + g.id, groupInitialChat(g)); groups.push(g); await saveGroups();
+    } else if (JSON.stringify(g.members) !== JSON.stringify(ids)) { g.members = ids; await saveGroups(); }
+    await openGroup(g.id);
+  }
+  /* bara fabricii din grupul echipei */
+  function fxSheet(html, kind) { const sc = openSheet(html), sh = sc.querySelector('.sheet'); sh.classList.add('fx-sheet'); if (kind) sh.dataset.fx = kind; return sh; }
+  function crewCard(world, m, time, hall) {
+    const c = CHAR(m), st = W.presence(world, m, time), here = st.location === hall?.id;
+    return `<button class="fx-p ${statusClass(st.status)}${here ? ' here' : ''}" data-fxperson="${h(c.id)}" title="${h(c.name)} · ${h(st.status)}${st.location ? ' · ' + h(named(world.locations, st.location)) : ''}">
+      <span class="fx-ph">${c.photo ? `<img class="fx-img" data-k="${h(photoNow(c))}" data-t="s" alt="">` : avatarHTML(c, 'fx-img')}<i class="fx-dot"></i></span><span class="fx-nm">${h(String(c.name).split(' ')[0])}</span><small>${h(here ? 'aici' : st.status === 'La lucru' ? named(world.locations, st.location) : st.status)}</small></button>`;
+  }
+  function fxLiveUI(g) {
+    const root = document.getElementById('vGroup'), bar = document.getElementById('fxLive'); if (!root || !bar) return;
+    const on = !!g?.factoryKey; root.classList.toggle('factory-live', on); bar.hidden = !on; if (!on) return;
+    const world = W.find(load().worlds, g.factoryKey);
+    if (!world) { bar.innerHTML = '<p class="fx-gone">Fabrica acestui grup nu mai există.</p>'; return; }
+    const time = W.at(world), hall = hallOf(world), team = world.members.filter(CHAR);
+    const present = team.filter(m => W.presence(world, m, time).location === hall?.id), working = team.filter(m => W.presence(world, m, time).status === 'La lucru').length;
+    bar.dataset.min = Math.floor(time / W.minute);
+    bar.innerHTML = `<div class="fx-hero"><span class="lw-room-photo fx-room-photo" data-photo="${roomPhoto(hall)}" aria-hidden="true"></span><div class="fx-id"><span class="fx-plate">Fabrica Taifas · ${h(shortName(world))}</span><strong>${h(hall.name)}</strong><span class="fx-stat"><em>${present.length} în hală</em><em>${working} la lucru</em><time>${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}</time></span></div></div>
+      <nav class="fx-nav" aria-label="Fabrica"><button data-fxa="halls">Mergi în…</button><button data-fxa="team">Echipa</button><button data-fxa="log">Registru</button><button data-fxa="org">Organizare</button></nav>
+      <div class="fx-crew" role="list">${team.sort((a, b) => Number(W.presence(world, b, time).location === hall?.id) - Number(W.presence(world, a, time).location === hall?.id)).map(m => crewCard(world, m, time, hall)).join('')}</div>`;
+    hydrate(bar);
+    bar.querySelectorAll('[data-fxperson]').forEach(b => b.onclick = () => openChat(b.dataset.fxperson));
+    bar.querySelectorAll('[data-fxa]').forEach(b => b.onclick = () => ({halls:hallsSheet, team:teamSheet, log:logSheet, org:() => openFactory(world.id)})[b.dataset.fxa](world.id));
+  }
+  function fxRefreshBar() {
+    try { if (typeof grp === 'undefined' || !grp?.factoryKey || document.getElementById('vGroup').hidden) return; const bar = document.getElementById('fxLive'), world = W.find(load().worlds, grp.factoryKey);
+      if (world && bar && bar.dataset.min !== String(Math.floor(W.at(world) / W.minute))) fxLiveUI(grp); } catch (e) {}
+  }
+  function hallsSheet(worldId) {
+    const world = W.find(load().worlds, worldId), time = W.at(world), here = hallOf(world);
+    fxSheet(`<h4>Mergi în…</h4><div class="pad fx-hallpick">${world.locations.map(room => { const ppl = W.participants(world, {type:'location', id:room.id}, time).filter(CHAR);
+      return `<button class="fx-hallbtn${room.id === here?.id ? ' here' : ''}" data-fxhall="${h(room.id)}"><span class="lw-room-photo fx-room-photo" data-photo="${roomPhoto(room)}"></span><span><b>${h(room.name)}</b><small>${ppl.length ? ppl.map(memberName).map(h).join(', ') : 'Nimeni acum'}</small></span></button>`; }).join('')}</div>`, 'halls');
+    document.querySelectorAll('[data-fxhall]').forEach(b => b.onclick = async () => { closeSheet(); await moveTo(worldId, b.dataset.fxhall); const room = W.find(world.locations, b.dataset.fxhall);
+      if (typeof gchat !== 'undefined' && gchat && grp?.factoryKey === worldId) { gchat.msgs.push({id:uid(), role:'sys', text:'Ai intrat în ' + room.name + '.', ts:Date.now()}); await gSave(grp, gchat); }
+      fxLiveUI(grp); if (typeof renderGroup === 'function') renderGroup(); });
+  }
+  function teamSheet(worldId) {
+    const world = W.find(load().worlds, worldId), time = W.at(world);
+    fxSheet(`<h4>Echipa ${h(shortName(world))}</h4><div class="pad">${world.members.filter(CHAR).map(m => { const st = W.presence(world, m, time), c = CHAR(m);
+      return `<button class="fx-row ${statusClass(st.status)}" data-fxperson="${h(c.id)}">${c.photo ? `<img class="fx-img" data-k="${h(photoNow(c))}" data-t="s" alt="">` : avatarHTML(c, 'fx-img')}<span><b>${h(c.name)}</b><small>${[named(world.roles, m.role), named(world.departments, m.department)].filter(x => x !== '—').map(h).join(' · ') || 'Fără funcție'} · ${h(m.start)}–${h(m.end)}</small><small class="fx-st">${h(st.status)}${st.location ? ' · ' + h(named(world.locations, st.location)) : ''}</small></span></button>`; }).join('') || '<p>Echipa e goală.</p>'}</div>`, 'team');
+    hydrate(document.querySelector('.sheet')); document.querySelectorAll('.sheet [data-fxperson]').forEach(b => b.onclick = () => { closeSheet(); openChat(b.dataset.fxperson); });
+  }
+  function logSheet(worldId) {
+    const world = W.find(load().worlds, worldId), old = world.messages.filter(m => m.text && m.type === 'location').slice(-40).reverse();
+    fxSheet(`<h4>Registrul fabricii</h4><div class="pad"><ol class="fx-log">${world.events.slice(-30).reverse().map(e => `<li><time>${h(dt(e.time))}</time><span>${h(e.text)}</span></li>`).join('') || '<li><span>Nimic notat încă.</span></li>'}</ol>
+      ${old.length ? `<details><summary>Conversațiile vechi din hale (${old.length})</summary><ol class="fx-log">${old.map(m => `<li><time>${h(dt(m.time))} · ${h(named(world.locations, m.channel))}</time><span><b>${h(m.speaker ? memberName(W.find(world.members, m.speaker)) : 'Director')}:</b> ${h(m.text)}</span></li>`).join('')}</ol></details>` : ''}</div>`, 'log');
+  }
+  function openFactory(worldId, push = true) {
+    if (worldId) selected = worldId; if (!selected) selected = load().worlds[0]?.id || '';
+    if (['conversation', 'dashboard'].includes(tab) === false && !selected) tab = 'settings';
+    render(); if (dialog.hidden) show('livingWorlds', push);
+  }
+  /* contextul pentru AI */
+  function worldOfGroup(g) { return g?.factoryKey ? W.find(load().worlds, g.factoryKey) : null; }
+  function context(g) {
+    const world = worldOfGroup(g); if (!world) return '';
+    const time = W.at(world), hall = hallOf(world), team = world.members.filter(CHAR), d = new Date(time);
+    const present = team.filter(m => W.presence(world, m, time).location === hall?.id), away = team.filter(m => !present.includes(m));
+    return `Fabrica ${world.name} (fictivă). Utilizatorul este directorul fabricii. Ora fabricii: ${d.toLocaleString('ro-RO', {weekday:'long', hour:'2-digit', minute:'2-digit'})}. Utilizatorul se află acum în ${hall.name}. `
+      + `Fizic în ${hall.name}: ${present.length ? present.map(m => memberName(m) + ' (' + W.activity(world, m, time) + ')').join(', ') : 'nimeni în afară de utilizator'}. `
+      + (away.length ? `Nu sunt în ${hall.name} (scriu de la locul lor sau de pe telefon, nu sunt de față): ${away.map(m => { const st = W.presence(world, m, time); return memberName(m) + ' — ' + st.status.toLowerCase() + (st.location ? ', ' + named(world.locations, st.location) : ''); }).join('; ')}. ` : '')
+      + 'Vorbiți ca între colegi de la aceeași fabrică; respectați funcțiile și ierarhia. Nu inventa prezența fizică a cuiva care nu e în hală.';
+  }
+  function memberOfChar(c) { for (const world of load().worlds) { const m = world.members.find(x => x.catalogId === String(c?.id)); if (m) return {world, m}; } return null; }
+  function canon(c, scope) {
+    const hit = memberOfChar(c); if (!hit) return '';
+    const {world, m} = hit, time = W.at(world), st = W.presence(world, m, time), boss = W.find(world.members, m.manager);
+    const days = ['duminică', 'luni', 'marți', 'miercuri', 'joi', 'vineri', 'sâmbătă'], dd = (m.days || []).map(x => days[x]).join(', ');
+    const role = [named(world.roles, m.role), named(world.departments, m.department)].filter(x => x !== '—');
+    const lines = [`Lucrezi la ${world.name}${role.length ? ' ca ' + role[0].toLowerCase() + (role[1] ? ', în secția ' + role[1] : '') : ''}.`,
+      `Șeful tău direct: ${boss ? memberName(boss) : 'directorul fabricii (utilizatorul)'}.`, `Program: ${dd || 'fără zile stabilite'}, ${m.start}–${m.end}, pauză la ${m.breakAt}.`];
+    if (m.profile) lines.push('Profil profesional: ' + String(m.profile).slice(0, 400));
+    if (scope === 'group') return `Fișa de la fabrică a lui ${c.name}: ` + lines.join(' ');
+    lines.push(`Acum, la fabrică: ${st.status.toLowerCase()}${st.location ? ', în ' + named(world.locations, st.location) : ''}.`);
+    return (scope === 'turn' ? 'Viața ta la fabrică (are prioritate față de fișă): ' : '## Viața ta la fabrică (stabilită de utilizator; are prioritate față de orice altă informație care o contrazice)\nUtilizatorul este directorul fabricii. ') + lines.join(' ');
+  }
+  function homeCards() {
+    let data; try { data = load(); } catch (e) { return ''; }
+    return data.worlds.map(world => { let time = Date.now(), team = [], working = 0;
+      try { time = W.at(world); team = (world.members || []).filter(CHAR); working = team.filter(m => W.presence(world, m, time).status === 'La lucru').length; } catch (e) { /* fabrică incompletă: cardul rămâne, fără statistici */ }
+      return `<button class="fx-home" data-fxhome="${h(world.id)}"><span class="lw-room-photo fx-room-photo" data-photo="floor"></span><span class="fx-home-t"><span class="fx-plate">Fabrica Taifas</span><b>${h(shortName(world))}</b><small>${team.length ? working + ' la lucru din ' + team.length : 'Fără echipă încă'} · ${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}</small></span></button>`; }).join('');
+  }
+  window.TaifasFabrica = {liveUI:fxLiveUI, context, canon, homeCards, open:openFactory, openTeam,
+    staffContext:(id, g) => canon(charById(id), 'turn'), isFactoryChar:c => !!memberOfChar(c)};
   window.addEventListener('storage', event => { if (event.key === key) refresh(); });
   setInterval(refresh, 5000);
   refresh();

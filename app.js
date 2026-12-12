@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.7.2';
+const APP_VER = '17.8.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -7070,7 +7070,8 @@ async function rwTest(){
 }
 
 /* ───────── navigare ───────── */
-const VIEWS = ['vHome', 'vChat', 'vEdit', 'vSet', 'vWelcome', 'vProf', 'vGroup'];
+const VIEWS = ['vHome', 'vChat', 'vEdit', 'vSet', 'vWelcome', 'vProf', 'vGroup', 'livingWorlds'];   // 17.8: Fabrica e un ecran Taifas
+const liv = g => !!(g && (g.communityKey || g.factoryKey));   // 17.8: grupuri „vii” (Viața la Bloc, echipa unei fabrici)
 let flyNext = false, vtT = 0;
 // 9.15: lucruri de făcut după ce ecranul nou s-a așezat (după glisare), ca să nu încarce animația
 let viewTok = 0; const settleQ = [];
@@ -7127,6 +7128,7 @@ window.addEventListener('popstate', () => {
   if(v === 'vProf' && profId && charById(profId)){ charProfile(profId, false); return; }
   if(v === 'vChat' && cur && charById(cur.id)) openChat(cur.id, false, undefined, 'b');
   else if(v === 'vGroup' && grp && groups.includes(grp)) openGroup(grp.id, false);   // 9.44
+  else if(v === 'livingWorlds' && window.TaifasFabrica) window.TaifasFabrica.open(null, false);   // 17.8
   else goHome();
 });
 function goHome(){
@@ -7203,7 +7205,8 @@ function renderHome(){
         <span class="cbot"><small>${prev}</small>${n > 1 ? `<span class="thr">🧵 ${n}</span>` : ''}${c.unread ? `<span class="badge">${c.unread > 9 ? '9+' : c.unread}</span>` : ''}</span>${(() => { const lf = lifeNow(c), ck = clockHTML(c, 'nclk'); if(charBdayToday(c)) return `<span class="clife">${ck}🎂 Își serbează ziua azi</span>`; return lf && lf.w ? `<span class="clife">${ck}${LIFE_E[lf.b]} ${esc(lf.w)}</span>` : ck ? `<span class="clife">${clockHTML(c, 'nclk solo')}</span>` : ''; })()}</span>
       </button></div>`;
   };
-  const grows = groups.length ? [['gl', '<div class="clabel">👥 Grupuri</div>'], ...[...groups].sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).map(g => ['grp:' + g.id, groupRowHTML(g)])] : [['gnew', '<button class="gnewrow" data-gnew>👥 Grup nou: vorbește cu mai multe personaje deodată</button>']];
+  const fxCards = window.TaifasFabrica?.homeCards?.() || '';   // 17.8: fabrica pe Acasă, ca un loc din aplicație
+  const grows = [...(fxCards ? [['fxl', '<div class="clabel">🏭 Fabrica</div>'], ['fx', `<div class="fx-homes">${fxCards}</div>`]] : []), ...(groups.length ? [['gl', '<div class="clabel">👥 Grupuri</div>'], ...[...groups].sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).map(g => ['grp:' + g.id, groupRowHTML(g)])] : [['gnew', '<button class="gnewrow" data-gnew>👥 Grup nou: vorbește cu mai multe personaje deodată</button>']])];
   const resume = withChat[0];
   patchKeyed($('#homeChats'), [['bk', bk], ['resume', homeHeroHTML(resume)],
     ...(withChat.length
@@ -7281,10 +7284,10 @@ function groupsSheet(){
 const GI_DEFAULT = {initiative:85, interaction:95, emotion:90, spontaneity:85, realism:100, absence:65, reactions:75};
 const GI_LABEL = {initiative:'Inițiativă', interaction:'Conversații între personaje', emotion:'Expresivitate', spontaneity:'Spontaneitate', realism:'Realism', absence:'Activitate în absență', reactions:'Reacții'};
 function giSettings(g){ return Object.fromEntries(Object.entries(GI_DEFAULT).map(([k,v])=>[k, Number.isFinite(g?.intelligence?.[k]) ? Math.max(0,Math.min(100,g.intelligence[k])) : v])); }
-function giPrompt(g){ return `Group canon (fictional shared information): ${window.TaifasCommunity?.context(g)||""} ${g.masterPrompt || '(none)'}\nBehavior settings (0–100, not probabilities): ${JSON.stringify(giSettings(g))}. Preserve individual autonomy, private information and established relationships. Do not invent shared events or physical presence. Address other members naturally; never speak for them.${g.communityKey ? `\nNatural neighborhood dialogue: follow each character’s own vocabulary, dialect and temperament. React to the actual preceding utterance, not a generic daily activity. Vary length; a brief acknowledgment or silence is valid. Do not routinely end with questions, emojis, offers of help or summaries. Do not repeat greetings or announce routine activities without relevance. Address neighbors by name only when natural; allow replies between neighbors rather than always addressing the user. Distinguish phone messages from confirmed face-to-face visits. Never invent attendance or private knowledge.` : ""}`; }
+function giPrompt(g){ return `Group canon (fictional shared information): ${window.TaifasCommunity?.context(g)||""}${window.TaifasFabrica?.context(g)||""} ${g.masterPrompt || '(none)'}\nBehavior settings (0–100, not probabilities): ${JSON.stringify(giSettings(g))}. Preserve individual autonomy, private information and established relationships. Do not invent shared events or physical presence. Address other members naturally; never speak for them.${g.communityKey ? `\nNatural neighborhood dialogue: follow each character’s own vocabulary, dialect and temperament. React to the actual preceding utterance, not a generic daily activity. Vary length; a brief acknowledgment or silence is valid. Do not routinely end with questions, emojis, offers of help or summaries. Do not repeat greetings or announce routine activities without relevance. Address neighbors by name only when natural; allow replies between neighbors rather than always addressing the user. Distinguish phone messages from confirmed face-to-face visits. Never invent attendance or private knowledge.` : ""}`; }
 function giAliases(g,c){ return String(g?.aliases?.[c.id] || '').split(/[,;\n]/).map(pnorm).filter(Boolean); }
 function groupEditSheet(g){
-  const maxMembers = g?.communityKey ? 20 : GROUP_MAX_MEMBERS;
+  const maxMembers = liv(g) ? 20 : GROUP_MAX_MEMBERS;
   const sel = new Set(g ? g.members : []);
   if(chars.length < 2){ toast('Ai nevoie de cel puțin 2 personaje ca să faci un grup.'); return; }
   openSheet(`<h4>${g ? '👥 Grupul' : '👥 Grup nou'}</h4><div class="pad">
@@ -7386,6 +7389,7 @@ function renderGroup(toEnd){
   $('#gName').textContent = '👥 ' + grp.name;
   $('#gCommunity').hidden = !grp.communityKey;
   window.TaifasCommunity?.liveUI(grp);
+  window.TaifasFabrica?.liveUI(grp);   // 17.8: bara fabricii
   const sp = gSpect && gSpect.g === grp;
   $('#gTag').textContent = gbusy && gbusy.typing && gbusy.typing.length ? gbusy.typing.map(c => c.name).join(' și ') + (gbusy.typing.length > 1 ? ' scriu…' : ' scrie…') : sp ? '👀 mod spectator · ' + ms.map(c => c.name).join(', ') : (grp.tone && grp.tone !== 'normal' ? gTone(grp).e + ' ' : '') + ms.map(c => c.name).join(', ') + (grp.topic ? ' · ' + grp.topic : '');
   if(grp.communityKey && !gbusy && window.TaifasCommunity) $('#gTag').textContent=window.TaifasCommunity.status();
@@ -7414,8 +7418,8 @@ function renderGroup(toEnd){
   if(toEnd || near){ box.scrollTop = box.scrollHeight; requestAnimationFrame(() => box.scrollTop = box.scrollHeight); }
   $('#gChips').innerHTML = sp
     ? `<button type="button" class="on" data-gspx>⏹ Oprește (${gSpect.left} intervenții)</button><button type="button" data-gsubj>🎬 Subiect</button><button type="button" data-gbomb>💣 Bombă</button>`
-    : '<button type="button" data-gspect>👀 Spectator</button>' + ms.map(c => { const m = gMeOf(gchat, c), sn = gShort(c, ms); return grp.communityKey ? `<button type="button" class="bc-person-chip" data-gto="${esc(sn)}">${avatarHTML(c)}<span>${esc(sn)}</span></button>` : `<button type="button" data-gto="${esc(sn)}">@${esc(sn)} <small class="gmei" style="--mc:${gMeCol(m.care)}" data-gmei="${c.id}" title="cât ține la tine / cât te ajută">💗${m.care}·🤝${m.help}</small></button>`; }).join('') + (S.imgProv !== 'none' ? '<button type="button" data-gpic>📸 Poză cu voi</button>' : '');
-  if(grp.communityKey) hydrate($('#gChips'));
+    : '<button type="button" data-gspect>👀 Spectator</button>' + ms.map(c => { const m = gMeOf(gchat, c), sn = gShort(c, ms); return liv(grp) ? `<button type="button" class="bc-person-chip" data-gto="${esc(sn)}">${avatarHTML(c)}<span>${esc(sn)}</span></button>` : `<button type="button" data-gto="${esc(sn)}">@${esc(sn)} <small class="gmei" style="--mc:${gMeCol(m.care)}" data-gmei="${c.id}" title="cât ține la tine / cât te ajută">💗${m.care}·🤝${m.help}</small></button>`; }).join('') + (S.imgProv !== 'none' ? '<button type="button" data-gpic>📸 Poză cu voi</button>' : '');
+  if(liv(grp)) hydrate($('#gChips'));
   gSendBtn();
 }
 // 9.48: salvează exact grupul dat (înainte salva „grupul deschis”, deci un răspuns întârziat putea ajunge în alt grup)
@@ -7600,7 +7604,7 @@ ${human153Director(gc)}
 ${integrated154Context(gc,null)}
 ${autonomy155Context(gc,null)}
 ${x.spect ? 'The user is only watching silently now: the characters talk among themselves (answer each other, not the user); 1-' + T.max + ' replies.' : more ? 'The user wants the characters to keep talking among themselves now.' : 'The last message is from ' + u + '.'}${x.bomb ? ' The user just dropped big news: almost everyone reacts, most of them with text.' : ''}${mentioned.length ? ' The user addressed: ' + mentioned.map(c => c.name).join(', ') + ' (they reply first).' : ''}${toAll ? ' The user addressed everyone: most of them react (reply or emoji), but not necessarily all with text.' : ''}${photoAsk ? ' The user asked for a photo: decide who sends it ("photo": the names of who must be IN the photo, and "by": who sends it; a photo of several of them together is fine).' : ''}
-${g.communityKey && window.TaifasNatural ? natRankLine(g, gc, ms) : ''}Like a real group chat: usually 1-2 characters reply (at most ${T.max}; one may answer another character); others may only react with an emoji to a specific message, or just read it. Not everyone talks every time. Optionally one character may later write privately to ${u} about the group ("dm"), only when something juicy happened.
+${liv(g) && window.TaifasNatural ? natRankLine(g, gc, ms) : ''}Like a real group chat: usually 1-2 characters reply (at most ${T.max}; one may answer another character); others may only react with an emoji to a specific message, or just read it. Not everyone talks every time. Optionally one character may later write privately to ${u} about the group ("dm"), only when something juicy happened.
 JSON: {"actions":[{"name":"","do":"reply|react|seen","emoji":"","to":"author name of the message they react to"}],"photo":${photoAsk ? '{"names":[],"by":""}' : 'null'},"dm":null${lead ? ',"task":null,"who":"all","rule":null,"unrule":null' : ''}}`}], {groupSession:x.session, max:x.session?1400:lead ? 380 : 260, meta:dmMeta, aux:true, tag:'fundal'});
     if(!String(out||'').trim())throw new Error('director empty');
     const j = parseJSON(out), find = n => ms.find(x => pnorm(x.name) === pnorm(n) || pnorm(x.name.split(' ')[0]) === pnorm(String(n || '').split(' ')[0]));
@@ -7619,7 +7623,7 @@ JSON: {"actions":[{"name":"","do":"reply|react|seen","emoji":"","to":"author nam
   }catch(e){if(geStopError(e)||e.http){recordDirector('eroare furnizor');throw e;}}
   recordDirector('fallback local');
   if(x.spect&&!mentioned.length&&!toAll){const local=lwLocalDirector(g,gc,ms);if(local)return {...local,photo:null,dm:null};}
-  const natRows = g.communityKey && window.TaifasNatural ? natRank(g, gc, ms) : null;   // 17.5: fallback după relevanță, nu la întâmplare
+  const natRows = liv(g) && window.TaifasNatural ? natRank(g, gc, ms) : null;   // 17.5: fallback după relevanță, nu la întâmplare
   const pick = mentioned.length ? mentioned : toAll ? ms.slice(0, 3) : natRows ? window.TaifasNatural.pick(natRows) : ms.slice().sort(() => Math.random() - .5).slice(0, Math.random() < .5 ? 1 : 2);
   return {acts:pick.map(c => ({c, do:'reply'})).concat(ms.filter(c => !pick.includes(c)).map(c => ({c, do:'seen'}))), photo:null, dm:null};
 }
@@ -7657,15 +7661,15 @@ function gSharedSys(g, gc = gchat, speaker = null){
     giPrompt(g),
     ...ms.map(c => { const facts = ''; 
       return [`## ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}${c.city ? ', din ' + c.city : ''}`, !speaker && c.persona && `Cine e: ${c.persona}`, !speaker && c.speech && `Cum vorbește: ${c.speech}`, !speaker && c.aspect && `Cum arată: ${String(c.aspect).slice(0, 700)}`,
-        `Relația cu ${u}: ${relOf(c).name}. ${g.communityKey ? String(relOf(c).how || '').replace(/;?\s*pui întrebări[^.;]*/gi, '').trim() : relOf(c).how}.`,
-        g.communityKey && window.TaifasCommunity?.canon?.(c, 'group'), facts && `Ce știe ${c.name} despre ${u} (din conversațiile lor):\n${facts}`].filter(Boolean).join('\n'); }),
+        `Relația cu ${u}: ${relOf(c).name}. ${liv(g) ? String(relOf(c).how || '').replace(/;?\s*pui întrebări[^.;]*/gi, '').trim() : relOf(c).how}.`,
+        g.communityKey && window.TaifasCommunity?.canon?.(c, 'group'), g.factoryKey && window.TaifasFabrica?.canon?.(c, 'group'), facts && `Ce știe ${c.name} despre ${u} (din conversațiile lor):\n${facts}`].filter(Boolean).join('\n'); }),
     `## Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}: cum se cunosc între ele\n${pairs.join('\n') || '-'}\nSe vorbesc ca oameni care se știu: pe nume (sau cum se alintă), știu cum e fiecare, fac aluzie la ce au trăit împreună; nu vă prezentați și nu vă întrebați lucruri pe care le-ați ști deja.`,
     T.sys && `## Tonul grupului\n${T.sys}`,
     `## Reguli în grup
 - Scrii DOAR replica personajului cerut. Nu scrii ce spun ${u} sau ceilalți și nu începi cu numele personajului.
-- E un chat de grup pe telefon: ${g.communityKey ? 'viu, în română naturală; lungimea variază de la o vorbă la câteva propoziții, după personaj și moment' : 'scurt, viu, în română naturală'}, cu stilul personajului (nu seamănă cu ceilalți la vorbă). Poate să-i răspundă lui ${u} sau celorlalți${g.communityKey ? '' : ', pe nume'}; poate fi de acord sau nu, glumi, tachina${g.communityKey ? ', continua ideea altcuiva sau reacționa la poza altcuiva' : ', întreba'}. Nu repeta ce a zis altcineva.
+- E un chat de grup pe telefon: ${liv(g) ? 'viu, în română naturală; lungimea variază de la o vorbă la câteva propoziții, după personaj și moment' : 'scurt, viu, în română naturală'}, cu stilul personajului (nu seamănă cu ceilalți la vorbă). Poate să-i răspundă lui ${u} sau celorlalți${liv(g) ? '' : ', pe nume'}; poate fi de acord sau nu, glumi, tachina${liv(g) ? ', continua ideea altcuiva sau reacționa la poza altcuiva' : ', întreba'}. Nu repeta ce a zis altcineva.
 - Dacă vrei să trimiți 2-3 mesaje scurte la rând, ca pe chat, separă-le cu un rând care conține doar //. De cele mai multe ori un singur mesaj.
-- ${g.communityKey ? 'Fiecare bulă' : 'Fiecare bulă are 1-3 propoziții și'} se termină cu propoziția încheiată; scrii doar replica personajului cerut, niciodată și replicile celorlalte.
+- ${liv(g) ? 'Fiecare bulă' : 'Fiecare bulă are 1-3 propoziții și'} se termină cu propoziția încheiată; scrii doar replica personajului cerut, niciodată și replicile celorlalte.
 - Când răspunzi la un mesaj mai vechi din grup (nu la ultimul), începe cu [re: primele 3-6 cuvinte exacte din mesajul acela].
 - Acțiuni foarte rar și scurt între *asteriscuri*. Fără liniuțe lungi, fără formule de asistent.
 - Ce a aflat un personaj doar din discuțiile private cu ${u} rămâne între ei: nu spune asta în grup și nu lasă să se înțeleagă; celelalte nu știu ce vorbește ${u} cu fiecare între patru ochi.
@@ -7682,7 +7686,7 @@ function gTranscript(gc = gchat, compact=false){
 }
 // ce diferă pentru personajul care scrie acum (după punctul de cache)
 function gTurn(c, g, gc = gchat, x = {}){
-  const NAT = g && g.communityKey && window.TaifasNatural, nc = t => NAT && typeof t === 'string' ? NAT.calm(t) : t;   // 17.5: Viața la Bloc
+  const NAT = liv(g) && window.TaifasNatural, nc = t => NAT && typeof t === 'string' ? NAT.calm(t) : t;   // 17.5: Viața la Bloc
   const u = S.userName.trim() || 'utilizatorul', others = gMembers(g).filter(o => o.id !== c.id), m = gMeOf(gc, c), pn = c.grpNote;
   const rels = others.map(o => { const r = gRelOf(gc, c, o); return `- ${o.name}${r ? '. Acum: ' + r.t + '.' : ': nimic deosebit acum.'}`; }).join('\n');
   const recent = gc.msgs.slice(-8).filter(q => q.reacts && Object.keys(q.reacts).length).map(q => `„${plain(q.text || '[poză]').slice(0, 50)}” (${gName(q)}): ${Object.entries(q.reacts).map(([id, e]) => (id === 'me' ? u : (charById(id) || {}).name) + ' ' + e).join(', ')}`).join('\n');
@@ -7726,7 +7730,7 @@ function natTurn(c, g, gc, x = {}){
   const lastAny = [...(gc.msgs || [])].reverse().find(m => m.role !== 'sys' && !m.err && m.text);
   const addressed = !!(x.task || x.followup || (lastU && lastAny === lastU && gMentioned(lastU.text, gMembers(g), true).includes(c)));
   const b = N.turnBlock(c, gc.msgs, S.userName, {addressed, question:!!(lastAny && N.endsQ(lastAny.text)), followup:!!x.followup});
-  const life = window.TaifasCommunity?.residentContext?.(c.id) || '';   // 17.7: starea proprie și ce simte pentru utilizator, fără fapte private
+  const life = [window.TaifasCommunity?.residentContext?.(c.id), g.factoryKey && window.TaifasFabrica?.staffContext?.(c.id, g)].filter(Boolean).join('\n- ');   // 17.7: starea proprie și ce simte pentru utilizator, fără fapte private
   const tr = gc.giTrace ||= {}; (tr.turns ||= {})[c.id] = {name:c.name, length:b.length, guard:b.guard, addressed, ts:Date.now()};
   return b.text + (life ? '\n- ' + life : '');
 }
@@ -7807,15 +7811,15 @@ async function gRespond(text, more, forcePhoto, x = {}){
       const eco = gEco(k, c, text, more, x, mentioned, photo, gc) || (!!session && !photoAsk && !x.task && !x.bomb && mixLvl(c)!=="off" && S.aux!=="off" && !auxBroken);   // 9.60: amestecul și în grup
       const meta = {};   // 9.65: aflăm dacă răspunsul s-a oprit la limită (înainte: mesajul tăiat intra în grup așa, chiar la jumătatea unui cuvânt)
       const actualSys=gSharedSys(g,gc,session?c:null), actualMsgs=gContext(c,gc,{...x,followup:followups.get(k)},g);
-      if(!session && g.communityKey){gc.economyLast ||= {};gc.economyLast.context={system:giBytes(actualSys),history:giBytes(actualMsgs),blocks:[giBytes(actualSys)],model:"model configurat",max:800,cache:true};}
+      if(!session && liv(g)){gc.economyLast ||= {};gc.economyLast.context={system:giBytes(actualSys),history:giBytes(actualMsgs),blocks:[giBytes(actualSys)],model:"model configurat",max:800,cache:true};}
       try{ out = await stream(actualSys, actualMsgs, {max:session?giLength(session):800, signal:ac.signal, cid:c.id, tag:'grup', conv:true, cold:true, eco, meta, groupSession:session}); }   // 9.61: prompt și transcriere comune, cache comun   // 9.51: cache pe 5 min (fișa + istoricul grupului), citit la 5% din preț
       catch(e){ if(geStopError(e)){throw e;} if(e.name === 'AbortError') break; if(session){session.failure=giProviderDiag(session,e,c,meta);session.fatal=true;break;} push({id:uid(), role:'ai', cid:c.id, name:c.name, text:'', err:e.message || 'Eroare', ts:Date.now()}); break; }   // 9.57: și eroarea apare la necitite
       let {parts, re} = gParse(out, c, ms, gc, meta, gc.msgs.length);
-      if(g.communityKey && window.TaifasNatural && !session){ if(window.TaifasNatural.silent(out) || !parts.length){ parts = []; ((gc.giTrace ||= {}).silent ||= []).push(c.name); } else parts = window.TaifasNatural.post(parts, c); }   // 17.5: tăcere voită; emoji scoase doar dacă profilul le interzice
+      if(liv(g) && window.TaifasNatural && !session){ if(window.TaifasNatural.silent(out) || !parts.length){ parts = []; ((gc.giTrace ||= {}).silent ||= []).push(c.name); } else parts = window.TaifasNatural.post(parts, c); }   // 17.5: tăcere voită; emoji scoase doar dacă profilul le interzice
       if(session && meta.stop && !["end_turn","stop_sequence"].includes(meta.stop)) parts=giCompleteParts(parts);
       if(session) session.pending=null;
       if(session){session.stats.response={speaker:c.name,model:meta.model,max:meta.max,blocks:meta.blocks,output:meta.output,stop:meta.stop||'necunoscut',chars:String(out||'').length,parts:parts.length,reason:!String(out||'').trim()?'răspuns gol':!parts.length?'parser fără text utilizabil':'text acceptat',retry:session.recovery||0};giRecordResponse(session);}
-      if(!session && g.communityKey){const t=gc.economyLast ||= {};t.response={speaker:c.name,model:meta.model||"model configurat",max:meta.max||800,stop:meta.stop||"necunoscut",chars:String(out||"").length,parts:parts.length,reason:parts.length?"text acceptat":"fără text",retry:0};t.responseHistory=[...(t.responseHistory||[]),{...t.response,ts:Date.now()}].slice(-40);}
+      if(!session && liv(g)){const t=gc.economyLast ||= {};t.response={speaker:c.name,model:meta.model||"model configurat",max:meta.max||800,stop:meta.stop||"necunoscut",chars:String(out||"").length,parts:parts.length,reason:parts.length?"text acceptat":"fără text",retry:0};t.responseHistory=[...(t.responseHistory||[]),{...t.response,ts:Date.now()}].slice(-40);}
       if(session && !parts.length){session.failure=session.stats.response.reason+' ('+session.stats.response.stop+')';session.failedCid=c.id;break;}
       if(x.spect && geDuplicate(parts.join(" "),gc)){gc.giTrace={...gc.giTrace,duplicate:c.name};if(session){session.failure="replică repetitivă";session.failedCid=c.id;}continue;}
       for(let p = 0; p < parts.length; p++){
@@ -8043,7 +8047,7 @@ async function gPrivRead(c){
 // 9.61: lucrul în curs pe grup stă aici, nu pe obiectul grupului (o promisiune nu se poate salva în baza de date: salvarea grupurilor eșua)
 const gBusyP = {priv:{}, know:{}};
 async function gPrivSync(g, force){
-  if(g.communityKey) return 0; // Nu exporta conversațiile private în comunitate.
+  if(liv(g)) return 0; // Nu exporta conversațiile private în comunitate / fabrică.
   if(gBusyP.priv[g.id]) return gBusyP.priv[g.id];   // marcat imediat (înainte de orice citire), ca un răspuns din grup să-l poată aștepta
   gBusyP.priv[g.id] = gPrivWork(g, force);
   try{ return await gBusyP.priv[g.id]; } finally { delete gBusyP.priv[g.id]; }
@@ -12610,7 +12614,8 @@ function systemFor(c, ch){
     c.persona && `## Cine ești\n${c.persona}`,
     c.speech && `## Cum vorbești\n${c.speech}`]),
     (S.userAbout.trim() || S.userBday) && `## Despre ${u}\n${S.userAbout.trim()}${S.userBday ? (S.userAbout.trim() ? '\n' : '') + 'Ziua lui de naștere: ' + mdLabel(mdOf(S.userBday)) + '.' : ''}`,
-    window.TaifasCommunity?.privateContext(c) ? '' : window.TaifasCommunity?.canon?.(c, 'private'),   // 17.7.1: fișa din bloc, mereu (în vizită vine din privateContext)
+    window.TaifasCommunity?.privateContext(c) ? '' : window.TaifasCommunity?.canon?.(c, 'private'),
+    window.TaifasFabrica?.canon?.(c, 'private'),   // 17.8: funcția, secția, programul și unde e acum la fabrică   // 17.7.1: fișa din bloc, mereu (în vizită vine din privateContext)
     window.TaifasCommunity?.privateContext(c),
     agendaFor(c),
     circleFor(c),
@@ -20569,6 +20574,7 @@ function bind(){
     if(profile){ charProfile(profile.dataset.profile); return; }
     const o = e.target.closest('[data-open]'); if(o) openWithFly(o);
     const go = e.target.closest('[data-gopen]'); if(go){ openGroup(go.dataset.gopen); return; }   // 9.44
+    const fx = e.target.closest('[data-fxhome]'); if(fx){ window.TaifasFabrica?.open(fx.dataset.fxhome); return; }   // 17.8
     if(e.target.closest('[data-gnew]')){ groupEditSheet(null); return; }
   });
   $('#btnGroups').onclick = groupsSheet;

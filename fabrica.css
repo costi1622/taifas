@@ -168,3 +168,83 @@
 #livingWorlds .fx-start form > button{padding:10px 18px;font-size:1.08rem}
 #livingWorlds .fx-start .fx-import{margin-top:18px;color:var(--fx-mute)}
 @media(max-width:660px){#livingWorlds .fx-start{margin:16px 6px;padding:20px 16px}#livingWorlds .fx-start form{grid-template-columns:1fr}}
+
+/* ───────── 17.8: Fabrica ca ecran Taifas ───────── */
+#livingWorlds.lw-view{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;overflow:hidden;padding:0}
+#livingWorlds.lw-view > header{padding-top:calc(8px + var(--safe-t,0px));gap:10px;justify-content:flex-start}
+#livingWorlds.lw-view > header h2{flex:0 1 auto}
+#livingWorlds.lw-view .lw-top-actions{margin-inline-start:auto}
+#livingWorlds .lw-back{flex:none;width:38px;height:38px;border-radius:50%;font-size:1.5rem;line-height:1;padding:0;background:#0006!important;border:1px solid #ffffff1c!important;color:#fff!important;box-shadow:none!important}
+#livingWorlds.lw-view .lw-body{flex:1;min-height:0;overflow:auto}
+/* halele (tabla principală) */
+#livingWorlds .fx-board{padding:18px 20px 28px;max-width:1180px;margin:0 auto}
+#livingWorlds .fx-board-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}
+#livingWorlds .fx-board-head h3{font-size:2rem;color:#fff}
+#livingWorlds .fx-primary,#livingWorlds .fx-hall.here button{background:linear-gradient(var(--fx-lamp2),var(--fx-lamp))!important;color:#2a1a04!important;border-color:#8a5a14!important}
+#livingWorlds .fx-halls{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+#livingWorlds .fx-hall{position:relative;display:flex;flex-direction:column;margin:0;padding:0;overflow:hidden;border:2px solid #0b0d0e;border-radius:4px;background:#22282c;box-shadow:0 4px 14px #0007}
+#livingWorlds .fx-hall .fx-room-photo{display:block;height:130px;position:relative}
+#livingWorlds .fx-hall.here{border-color:var(--fx-lamp);box-shadow:0 0 0 1px var(--fx-lamp),0 0 26px #e9a23b40}
+#livingWorlds .fx-hall-info{padding:10px 12px 4px}
+#livingWorlds .fx-hall-info strong{display:block;font-family:var(--fx-plate-font);font-weight:800;font-size:1.2rem;letter-spacing:.03em;text-transform:uppercase}
+#livingWorlds .fx-hall-info small{display:block;color:var(--fx-mute);min-height:1.2em}
+#livingWorlds .fx-hall button{margin:8px 12px 12px;align-self:flex-start}
+
+/* ───────── bara fabricii în grupul echipei ───────── */
+#fxLive[hidden]{display:none!important}
+#fxLive{--fx-lamp:#e9a23b;--fx-lamp2:#ffc46b;--fx-plate1:#c9ced1;--fx-plate2:#8f989e;--fx-mute:#9fa6a9;flex:none;padding:10px 14px 8px;color:#e7e3d8;background:linear-gradient(#262c30,#1a1e21);border-bottom:2px solid #0b0d0e;box-shadow:inset 0 -3px 0 #f0c41933}
+#fxLive .fx-hero{display:flex;align-items:center;gap:12px}
+#fxLive .fx-hero .fx-room-photo{flex:none;display:block;width:92px;height:58px;border-radius:3px;border:2px solid #0b0d0e;box-shadow:0 2px 8px #0008}
+#fxLive .fx-id{min-width:0;display:flex;flex-direction:column;gap:3px}
+#fxLive .fx-plate,.fx-home .fx-plate{align-self:flex-start;padding:2px 8px;border-radius:3px;background:linear-gradient(var(--fx-plate1,#c9ced1),var(--fx-plate2,#8f989e));color:#1f2326;font-family:"Fx Label","Barlow Condensed",sans-serif;font-weight:700;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;box-shadow:inset 0 1px 0 #fff9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#fxLive .fx-id strong{font-family:"Fx Plate","Big Shoulders Display",sans-serif;font-weight:800;font-size:1.6rem;line-height:1;letter-spacing:.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fxLive .fx-stat{display:flex;gap:10px;flex-wrap:wrap;font-size:.78rem;color:var(--fx-mute)}
+#fxLive .fx-stat em{font-style:normal}
+#fxLive .fx-stat time{color:var(--fx-lamp2);font-family:"Fx Plate",sans-serif;font-weight:800;letter-spacing:.05em}
+#fxLive .fx-nav{display:flex;gap:6px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+#fxLive .fx-nav::-webkit-scrollbar{display:none}
+#fxLive .fx-nav button{flex:none;padding:7px 12px;border-radius:5px;border:1px solid #11151788;background:linear-gradient(#3a4248,#2e3539);color:#e7e3d8;font-family:"Fx Label","Barlow Condensed",sans-serif;font-weight:600;font-size:.98rem;box-shadow:inset 0 1px 0 #ffffff1a;cursor:pointer;white-space:nowrap}
+#fxLive .fx-nav button:first-child{background:linear-gradient(var(--fx-lamp2),var(--fx-lamp));color:#2a1a04;border-color:#8a5a14}
+#fxLive .fx-crew{display:flex;gap:10px;overflow-x:auto;margin-top:10px;padding-bottom:4px;scrollbar-width:none}
+#fxLive .fx-crew::-webkit-scrollbar{display:none}
+#fxLive .fx-p{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;width:66px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+#fxLive .fx-ph{position:relative;display:block;width:52px;height:64px;padding:2px;border-radius:5px;background:linear-gradient(#59636a,#3a4248)}
+#fxLive .fx-p.here .fx-ph{background:linear-gradient(var(--fx-lamp2),var(--fx-lamp))}
+#fxLive .fx-img{display:block;width:100%;height:100%;border-radius:3px;object-fit:cover;object-position:50% 22%;background:#ffffff10;color:#fff;font-weight:800;display:grid;place-items:center}
+#fxLive img.fx-img{display:block}
+#fxLive .fx-p.off .fx-img{filter:grayscale(.6) brightness(.75)}
+#fxLive .fx-dot{position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;border:2px solid #1a1e21;background:#7b8288}
+#fxLive .fx-p.work .fx-dot{background:#5d9b6e}
+#fxLive .fx-p.break .fx-dot{background:#e9a23b}
+#fxLive .fx-p.move .fx-dot{background:#4f86c6}
+#fxLive .fx-nm{font-size:.78rem;font-weight:700;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fxLive .fx-p small{font-size:.64rem;color:var(--fx-mute);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fxLive .fx-gone{margin:4px 0;color:#f0c419}
+.factory-live #gChips{display:none}
+/* foile fabricii */
+.sheet.fx-sheet{background:linear-gradient(#2b3237,#1d2124 240px);color:#e7e3d8;border-top:3px solid #f0c419}
+.sheet.fx-sheet h4{font-family:"Fx Plate","Big Shoulders Display",sans-serif;font-weight:800;font-size:1.5rem;letter-spacing:.02em;color:#fff;margin:6px 16px 10px}
+.fx-sheet .fx-hallpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.fx-sheet .fx-hallbtn{display:flex;align-items:center;gap:10px;padding:6px;border-radius:4px;border:2px solid #0b0d0e;background:#262c30;color:#e7e3d8;text-align:left;cursor:pointer;font:inherit}
+.fx-sheet .fx-hallbtn .fx-room-photo{flex:none;display:block;width:86px;height:56px;border-radius:2px}
+.fx-sheet .fx-hallbtn b{display:block;font-family:"Fx Label","Barlow Condensed",sans-serif;font-weight:700;font-size:1.1rem}
+.fx-sheet .fx-hallbtn small{display:block;color:#9fa6a9;font-size:.78rem}
+.fx-sheet .fx-hallbtn.here{border-color:#e9a23b;box-shadow:0 0 0 1px #e9a23b}
+.fx-sheet .fx-row{display:flex;align-items:center;gap:12px;width:100%;padding:8px 6px;border:0;border-bottom:1px solid #ffffff10;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.fx-sheet .fx-row .fx-img{flex:none;width:44px;height:54px;border-radius:4px;object-fit:cover;object-position:50% 22%;display:grid;place-items:center;color:#fff;font-weight:800;background:#ffffff14}
+.fx-sheet .fx-row b{display:block;font-family:"Fx Label","Barlow Condensed",sans-serif;font-weight:700;font-size:1.08rem}
+.fx-sheet .fx-row small{display:block;color:#9fa6a9;font-size:.78rem}
+.fx-sheet .fx-row .fx-st{color:#c3c7c9}
+.fx-sheet .fx-row.work .fx-st{color:#8fd1a0}.fx-sheet .fx-row.break .fx-st{color:#f3c27a}
+.fx-sheet .fx-log{list-style:none;margin:0 0 12px;padding:0}
+.fx-sheet .fx-log li{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:7px 0;border-bottom:1px solid #ffffff10;font-size:.9rem}
+.fx-sheet .fx-log time{color:#9fa6a9;font-size:.78rem}
+.fx-sheet details{margin-top:8px}.fx-sheet summary{cursor:pointer;color:#ffc46b}
+/* cardul de pe Acasă */
+.fx-homes{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+.fx-home{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border-radius:12px;border:1px solid #59636a;background:linear-gradient(#2b3237,#1d2124);color:#e7e3d8;text-align:left;font:inherit;cursor:pointer}
+.fx-home .fx-room-photo{flex:none;display:block;width:84px;height:54px;border-radius:6px}
+.fx-home-t{display:flex;flex-direction:column;gap:3px;min-width:0}
+.fx-home b{font-family:"Fx Plate","Big Shoulders Display",sans-serif;font-weight:800;font-size:1.3rem;letter-spacing:.03em;text-transform:uppercase;color:#fff}
+.fx-home small{color:#9fa6a9;font-size:.8rem}
+@media(max-width:600px){#livingWorlds .fx-board{padding:12px 12px 24px}#livingWorlds .fx-halls{grid-template-columns:1fr 1fr}#livingWorlds .fx-hall .fx-room-photo{height:90px}#fxLive .fx-id strong{font-size:1.3rem}#fxLive .fx-hero .fx-room-photo{width:72px;height:46px}.fx-sheet .fx-log li{grid-template-columns:90px 1fr}}
