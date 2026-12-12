@@ -45,6 +45,54 @@
     return onBreak ? {location: member.breakLocation, status: 'În pauză'} : {location: member.location, status: 'La lucru'};
   }
 
+  const sceneInterval = 30 * minute;
+  const routines = {
+    d0: ['pregătește postul pentru următoarea piesă', 'verifică reglajele la linie', 'compară o piesă cu mostra'],
+    d1: ['verifică o mostră', 'compară măsurătorile cu fișa', 'discută o observație din control'],
+    d2: ['pregătește materialele pentru hală', 'verifică etichetele', 'grupează materialele pentru predare'],
+    d3: ['ascultă un utilaj în mers', 'pregătește sculele pentru verificare', 'verifică zona din jurul utilajului'],
+    d4: ['trece în revistă programul echipei', 'pregătește informațiile pentru colegi', 'răspunde la o solicitare din hală']
+  };
+  const sharedRoutine = ['discută cu echipa despre schimb', 'își pregătește locul de lucru', 'trece în revistă ce urmează'];
+
+  function activity(world, member, time) {
+    const status = presence(world, member, time).status;
+    if (status !== 'La lucru') return status;
+    const items = routines[member.department] || sharedRoutine;
+    const offset = member.id.charCodeAt(0);
+    return items[((Math.floor(time / sceneInterval) + offset) % items.length + items.length) % items.length];
+  }
+
+  function ambient(world, location, time) {
+    const channel = {type:'location', id:location};
+    const people = participants(world, channel, time);
+    if (people.length < 2) return;
+    const slot = Math.floor(time / sceneInterval);
+    const previous = world.messages.findLast(row => row.ambient && row.channel === location);
+    if (previous && Math.floor(previous.time / sceneInterval) >= slot) return;
+    const index = (slot % people.length + people.length) % people.length;
+    const first = people[index], second = people[(index + 1) % people.length];
+    const room = find(world.locations, location);
+    const style = {
+      d0: ['Mai stai puțin la linie? Aș vrea să ne uităm la piesa asta împreună.', 'Sigur. O punem lângă mostră și vedem ce diferă.'],
+      d1: ['Te uiți cu mine peste măsurători? Aș vrea încă o părere.', 'Da, adu fișa lângă mostră și verificăm împreună.'],
+      d2: ['Când ai un minut, mă ajuți să verific etichetele înainte de predare?', 'Da, începem cu materialele pentru hală.'],
+      d3: ['Ai auzit și tu sunetul ăsta? Vrei să ascultăm împreună?', 'Da, hai să vedem de unde vine.'],
+      d4: ['Ai un minut să ne uităm peste programul de azi?', 'Da. Hai să vedem și cine mai e prin hală.']
+    };
+    const greetings = [
+      ['Cum îți merge schimbul până acum?', 'Bine. Mă bucur să te prind un minut, voiam să te întreb și eu ceva.'],
+      ['După ce terminăm aici, bem o cafea?', 'Sigur. Ne vedem în pauză.'],
+      ['Ai timp să trecem împreună peste ce urmează?', 'Da, sunt aici. Cu ce începem?']
+    ];
+    const lines = slot % 2 === 0 && style[room?.department] || greetings[(slot % 3 + 3) % 3];
+    for (const [i, speaker] of [first, second].entries()) {
+      world.messages.push({id:id(), type:'location', channel:location, speaker:speaker.id,
+        audience:people.map(member => member.id), time, text:lines[i], ambient:true});
+    }
+    world.messages = world.messages.slice(-600);
+  }
+
   function tick(world, time) {
     F.advance(world, time, api);
     const previous = world.lastTick;
@@ -82,6 +130,9 @@
         event(world, 'Inițiativă', open ? 'Vrea să discute stadiul sarcinii „' + open.title + '”.' :
           'Vrea să discute prioritățile schimbului cu directorul.', time, member.id);
       }
+    }
+    if (world.sceneMode && Math.floor(previous / sceneInterval) !== Math.floor(time / sceneInterval)) {
+      for (const location of world.locations) ambient(world, location.id, time);
     }
     world.lastTick = time;
     return true;
@@ -139,9 +190,11 @@
     need(world && key(world.id) && str(world.name, 120) && world.name.trim() &&
       world.clock && one(world.clock.mode, ['manual', 'hybrid', 'real']) &&
       date(world.clock.time) && date(world.clock.anchor) && date(world.lastTick) && typeof world.initiative === 'boolean');
+    need(world.sceneMode === undefined || world.sceneMode === true);
     const departments = rows('departments', 100);
     const roles = rows('roles', 100);
     const locations = rows('locations', 100);
+    need(world.visitLocation === undefined || !!find(locations, world.visitLocation));
     const members = rows('members', 300);
     const meetings = rows('meetings', 300);
     const ref = (list, value) => key(value) && !!find(list, value);
@@ -167,6 +220,7 @@
     need(rows('notes', 500).every(row => str(row.text, 2000) &&
       ((row.scope === 'world' && row.target === '') || ref({person: members, department: departments, meeting: meetings}[row.scope] || [], row.target))));
     need(rows('messages', 600).every(row => str(row.text, 4000) && date(row.time) && roster(row.audience) &&
+      (row.ambient === undefined || row.ambient === true && row.type === 'location' && !!row.speaker) &&
       ref({person: members, personal: members, meeting: meetings, location: locations}[row.type] || [], row.channel) &&
       (row.speaker === '' || row.audience.includes(row.speaker)) &&
       (!['person', 'personal'].includes(row.type) || row.audience.length === 1 && row.audience[0] === row.channel)));
@@ -175,7 +229,7 @@
     return world;
   }
 
-  const api = {minute, id, find, at, factory, event, tick, presence, participants, history, knowledge, checkManager, validate};
+  const api = {minute, id, find, at, factory, event, tick, presence, participants, history, knowledge, checkManager, validate, activity, ambient};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TaifasWorldsCore = api;
 })(globalThis);

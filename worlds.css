@@ -139,103 +139,56 @@
 #livingWorlds .lw-hero p { color: #b6d2cf; margin-top: 5px; }
 #livingWorlds .lw-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 #livingWorlds .lw-actions button:first-child { color: #10251c; background: var(--lw-accent); }
-#livingWorlds .lw-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-#livingWorlds .lw-metrics > div {
-  padding: 12px 14px;
-  display: grid;
-  gap: 2px;
-  background: var(--lw-surface);
-  border: 1px solid var(--lw-line);
-  border-radius: 12px;
-}
-#livingWorlds .lw-metrics strong { font-size: 1.65rem; color: var(--lw-accent); font-variant-numeric: tabular-nums; }
-#livingWorlds .lw-metrics span { color: #c4d2d3; font-size: .88rem; }
-#livingWorlds .lw-flow {
-  border: 1px solid var(--lw-line);
-  border-radius: 14px;
-  padding: 14px;
-  background: #132025;
-}
-#livingWorlds .lw-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-#livingWorlds .lw-flow ol {
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-#livingWorlds .lw-flow li {
-  position: relative;
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  min-height: 106px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--lw-surface);
-  border-top: 3px solid var(--lw-stage);
-}
-#livingWorlds .lw-flow li:not(:last-child)::after {
-  content: "→";
-  position: absolute;
-  right: -14px;
-  top: 42%;
-  color: #91aeb2;
-}
-#livingWorlds .lw-flow li > span { font-size: .9rem; font-weight: 650; }
-#livingWorlds .lw-flow li > strong { font-variant-numeric: tabular-nums; font-size: 1.4rem; color: var(--lw-stage); }
-#livingWorlds [data-stage=materials] { --lw-stage: #f0c085; }
-#livingWorlds [data-stage=production] { --lw-stage: #9dcaff; }
-#livingWorlds [data-stage=quality] { --lw-stage: #d3b5fd; }
-#livingWorlds [data-stage=shipping], #livingWorlds [data-stage=shipped] { --lw-stage: #98e3be; }
-#livingWorlds [data-stage=held], #livingWorlds [data-stage=scrapped] { --lw-stage: #ffb1a2; }
-#livingWorlds .lw-section-title { margin: 16px 0 7px; }
-#livingWorlds .lw-overview .lw-section-title { margin: 0; }
-#livingWorlds .lw-tools {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  align-items: start;
-  margin-top: 10px;
-}
-#livingWorlds .lw-tools form label { flex: 1 1 100%; }
-#livingWorlds .lw-tools input, #livingWorlds .lw-tools select { width: 100%; }
-#livingWorlds .lw-tools details[open] { border-color: #638e82; }
-#livingWorlds .lw-order > summary { font-weight: 650; }
-#livingWorlds .lw-order > summary small { margin-inline-start: .65rem; font-weight: 400; }
-#livingWorlds .lw-order progress { accent-color: var(--lw-accent); width: 100%; height: 8px; margin: 10px 0; }
-#livingWorlds .lw-order ul { margin: 0; padding: 0; list-style: none; }
-#livingWorlds .lw-order li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 9px;
-  align-items: center;
-  border-top: 1px solid var(--lw-line);
-  padding: 7px 0;
-  font-size: .88rem;
-}
-#livingWorlds .lw-chip { color: var(--lw-stage); border: 1px solid currentColor; border-radius: 999px; padding: 1px 8px; }
-#livingWorlds .lw-alert button { border-color: var(--lw-amber); color: var(--lw-amber); }
-#livingWorlds .lw-alert button:hover { color: #10251c; }
-#livingWorlds .lw-incident { border-inline-start: 4px solid var(--lw-amber); }
-#livingWorlds .lw-timeline { display: grid; gap: 5px; }
-#livingWorlds .lw-timeline article { margin: 0; border-inline-start: 3px solid #6c9992; }
-@media (max-width: 720px) {
-  #livingWorlds .lw-metrics, #livingWorlds .lw-flow ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #livingWorlds .lw-flow li:nth-child(2)::after { display: none; }
-  #livingWorlds .lw-tools { grid-template-columns: 1fr; gap: 0; }
-}
-@media (max-width: 400px) {
-  #livingWorlds .lw-flow { padding: 10px; }
-  #livingWorlds .lw-flow ol { gap: 8px; }
-  #livingWorlds .lw-flow li::after { display: none; }
-  #livingWorlds .lw-hero { padding: 12px; }
-}
 #livingWorlds .cc-gallery figure { margin: 8px 0; }
 #livingWorlds .cc-gallery img { width: 100%; max-height: 220px; object-fit: contain; }
 #livingWorlds .cc-gallery figcaption { color: #bfd0d1; font-size: .85rem; }
+
+#livingWorlds .lw-sim-clock { margin: 10px 0; }
+#livingWorlds .lw-sim-clock .lw-clock { margin: 8px 0 0; }
+#livingWorlds .lw-rooms, #livingWorlds .lw-present {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+#livingWorlds .lw-room {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 155px;
+  padding: 14px;
+  border-top: 3px solid var(--lw-room-color, #85b7b0);
+  background: linear-gradient(145deg, #1d3036, #16252a 70%);
+}
+#livingWorlds .lw-room[data-dept=d0] { --lw-room-color: #9dcaff; }
+#livingWorlds .lw-room[data-dept=d1] { --lw-room-color: #d3b5fd; }
+#livingWorlds .lw-room[data-dept=d2] { --lw-room-color: #ffcd87; }
+#livingWorlds .lw-room[data-dept=d3] { --lw-room-color: #ffb1a2; }
+#livingWorlds .lw-room button { justify-self: start; }
+#livingWorlds .lw-room > small { color: var(--lw-room-color, #a5cdc8); }
+#livingWorlds .lw-visit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#livingWorlds .lw-visit-head h3 { font-size: clamp(1.3rem, 3vw, 1.8rem); }
+#livingWorlds .lw-visit-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+#livingWorlds .lw-visit-nav button { border-radius: 999px; }
+#livingWorlds .lw-person-card { display: flex; align-items: start; gap: 10px; }
+#livingWorlds .lw-person-card button { margin: 3px 4px 0 0; }
+#livingWorlds .lw-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 52px;
+  height: 64px;
+  border-radius: 9px;
+  overflow: hidden;
+  color: #b6e4d7;
+  background: #294744;
+}
+#livingWorlds .lw-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#livingWorlds .lw-avatar img:not([src]) { display: none; }
+#livingWorlds [data-lw-audience] { color: #bfd0d1; margin: 8px 0; }

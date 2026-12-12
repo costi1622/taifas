@@ -5,6 +5,7 @@
   const CC = TaifasCatalogUI;
   const C = TaifasCatalog;
   let catalogRole = '';
+  let catalogLocation = '';
   const key = 'taifas.living-worlds.v1';
   const launcher = document.getElementById('btnWorlds');
   const dialog = document.getElementById('livingWorlds');
@@ -38,7 +39,6 @@
   const memberName = member => !member ? 'Director' : character(member)?.name || 'Personaj indisponibil';
   const roster = world => world.members.map(member => ({id: member.id, name: memberName(member)}));
   const named = (rows, id) => W.find(rows, id)?.name || '—';
-  const byTime = rows => [...rows].sort((a, b) => b.time - a.time);
 
   function load() {
     const data = JSON.parse(localStorage.getItem(key) || '{"schema":1,"worlds":[]}');
@@ -55,7 +55,10 @@
     const run = () => {
       const data = load();
       const world = W.find(data.worlds, selected);
-      if (world) W.tick(world, W.at(world));
+      if (world) {
+        world.sceneMode = true;
+        W.tick(world, W.at(world));
+      }
       fn(data, world);
       for (const row of data.worlds) W.validate(row);
       save(data);
@@ -77,60 +80,45 @@
     </section>`;
   }
 
-  function metrics(rows) {
-    return '<div class="lw-metrics">' + rows.map(([value, name]) =>
-      `<div><strong>${h(value)}</strong><span>${h(name)}</span></div>`).join('') + '</div>';
-  }
-
-  function pipeline(world, state, time, link = false) {
-    const phases = ['materials', 'production', 'quality', 'shipping'];
-    return `<section class="lw-flow" aria-label="Flux de producție">
-      <div class="lw-section-head"><h3>Flux de producție</h3>${link ? button('tab', 'Vezi producția', 'production') : ''}</div>
-      <ol>${phases.map(stage => {
-        const department = state.departments[stage];
-        const assigned = world.members.filter(member => member.department === department &&
-          !!department && W.find(world.locations, member.location)?.department === department);
-        const working = assigned.filter(member => W.presence(world, member, time).status === 'La lucru').length;
-        const count = state.lots.filter(lot => lot.stage === stage).length;
-        const reason = !department ? 'Secție neconfigurată' : !assigned.length ? 'Fără personal repartizat' :
-          !working ? 'În afara schimbului' : working + ' la lucru';
-        return `<li data-stage="${stage}"><span>${stageNames[stage]}</span>
-          <strong>${count}<small> ${count === 1 ? 'lot' : 'loturi'}</small></strong>
-          <small>${h(named(world.departments, department))} · ${h(reason)}</small></li>`;
-      }).join('')}</ol>
-    </section>`;
+  function portrait(item) {
+    const profile = character(item);
+    const photo = profile?.photo;
+    return `<span class="lw-avatar" aria-hidden="true">${h(memberName(item).slice(0, 1))}${typeof photo === 'string' &&
+      photo.startsWith('img:') ? `<img alt="" data-cc-photo="${h(photo)}">` : ''}</span>`;
   }
 
   function dashboard(world, time) {
-    const state = F.stateFor(world, time);
-    const active = world.members.filter(member => W.presence(world, member, time).status === 'La lucru').length;
-    const pending = state.incidents.filter(row => row.status === 'pending').length;
-    const shipped = state.lots.reduce((sum, lot) => sum + (lot.stage === 'shipped' ? lot.quantity : 0), 0);
+    const rooms = [...world.locations].sort((a, b) => a.y - b.y || a.x - b.x);
     return `<div class="lw-overview">
-      <div class="lw-hero">
-        <div><h3>${h(world.name)}</h3><p>${pending ? pending + ' decizii în așteptare' : active ? 'Schimb activ' : 'Fără personal la lucru'}</p></div>
-        <div class="lw-actions">${button('production-action', 'Comandă nouă', 'order')}${button('production-action', 'Recepție materiale', 'stock')}${button('catalog-open', 'Recrutează')}</div>
-      </div>
-      ${metrics([[active + '/' + world.members.length, 'La lucru'], [state.stock, 'Materiale în stoc'], [shipped, 'Unități expediate'], [pending, 'Decizii în așteptare']])}
-      ${pipeline(world, state, time, true)}
-      ${pending ? '<div class="lw-alert">' + button('production-action', 'Vezi incidentele', 'incidents') + '</div>' : ''}
-      <h3 class="lw-section-title">Activitate recentă</h3><div class="lw-timeline">${byTime(world.events).slice(0, 18).map(row => {
-        const member = W.find(world.members, row.member);
-        const contact = row.kind === 'Inițiativă' && member && character(member);
-        return `<article><small>${h(dt(row.time))} · ${h(row.kind)}</small><p>${member ? h(memberName(member)) + ' · ' : ''}${h(row.text)}</p>
-        ${contact ? button('initiative', 'Discută', row.id) : ''}</article>`;
-      }).join('') || empty('Activitatea apare aici pe măsură ce evoluează fabrica.')}</div></div>`;
+      <div class="lw-hero"><div><h3>${h(world.name)}</h3><p>${h(dt(time))}</p></div>
+        <div class="lw-actions">${world.visitLocation ? button('visit', 'Continuă vizita', world.visitLocation) : ''}
+        ${button('catalog-open', 'Recrutează din catalog')}</div></div>
+      <div class="lw-rooms">${rooms.map(room => {
+        const people = W.participants(world, {type:'location', id:room.id}, time).filter(character);
+        return `<article class="lw-room" data-dept="${h(room.department)}"><small>${h(W.find(world.departments, room.department)?.name || 'Spațiu comun')}</small>
+          <h3>${h(room.name)}</h3>
+          <p>${people.length ? h(people.slice(0, 3).map(memberName).join(', ')) + (people.length > 3 ? ' +' + (people.length - 3) : '') : 'Momentan liberă'}</p>
+          ${button('visit', 'Intră în ' + room.name, room.id)}</article>`;
+      }).join('')}</div>
+      ${world.members.length ? '' : empty('Recrutează din catalog și alege o secție ca să întâlnești echipa.')}</div>`;
   }
 
-  function map(world, time) {
-    const tiles = [...world.locations].sort((a, b) => a.y - b.y || a.x - b.x);
-    return '<div class="lw-map">' + tiles.map(location => {
-      const people = W.participants(world, {type: 'location', id: location.id}, time);
-      return `<article style="grid-area:${location.y}/${location.x}"><h3>${h(location.name)}</h3>
-        <small>${h(named(world.departments, location.department))} · ${people.length} prezente</small>
-        <p>${h(people.map(memberName).join(', ') || 'Locație liberă')}</p>
-        ${button('location', 'Deschide conversația', location.id)}</article>`;
-    }).join('') + '</div>';
+  function visitHeader(world, room, time, people) {
+    const canJoinShift = world.clock.mode !== 'real' && world.members.some(member =>
+      member.location === room.id && member.days.length && character(member));
+    const places = world.locations.filter(location => location.id !== room.id);
+    return `<section class="lw-visit">
+      <div class="lw-visit-head"><div><small>${h(named(world.departments, room.department))}</small>
+        <h3>${h(room.name)}</h3></div>${button('tab', 'Toate secțiile', 'dashboard')}</div>
+      <div class="lw-visit-nav" aria-label="Mergi în altă secție">${places.map(place => button('visit', place.name, place.id)).join('')}</div>
+      ${button('recruit-here', 'Recrutează aici', room.id)}
+      <div class="lw-present">${people.map(item => `<article class="lw-person-card">${portrait(item)}<div>
+          <h3>${h(memberName(item))}</h3><small>${h(named(world.roles, item.role))}</small>
+          <p>${h(W.activity(world, item, time))}</p>
+          ${button('person', 'Vorbește individual', item.id)}
+          ${F.adult(character(item)) ? button('personal', 'Întâlnire personală', item.id) : ''}
+        </div></article>`).join('') || empty('Momentan nu e nimeni aici.') + (canJoinShift ? button('next-shift', 'Revino în timpul schimbului', room.id) : '')}</div>
+    </section>`;
   }
 
   function staff(world, time) {
@@ -179,10 +167,9 @@
         field('Coloană pe hartă', 'x', row?.x || 1, 'number', coords) + field('Rând pe hartă', 'y', row?.y || 1, 'number', coords) : ''));
   }
 
-  const stageNames = {...F.labels, repair: 'Mentenanță'};
-  const decisionLabels = {repair: 'Intervenție aprobată', rework: 'Refacere aprobată', scrap: 'Casare aprobată'};
   const personalActions = {
     talk: 'Petreceți timp împreună', invite: 'Propune o întâlnire',
+    hug: 'Propune o îmbrățișare', kiss: 'Întreabă dacă vrea să vă sărutați',
     affection: 'Întreabă dacă vrea să vă țineți de mână', end: 'Încheie relația'
   };
 
@@ -197,102 +184,16 @@
     const title = F.personalLabels[row?.stage] || 'Cunoaștere';
     if (!personalAvailable(world, member, time)) {
       return `<p>${title}</p>` + empty(row?.stage === 'ended' ? 'Relația s-a încheiat.' :
-        'Conversația personală este disponibilă între adulți în afara programului.');
+        'Puteți vorbi în privat după schimb.') + (row?.stage !== 'ended' && member && F.adult(character(member)) &&
+          world.clock.mode !== 'real' ? button('after-shift', 'Vorbiți după schimb', member.id) : '');
     }
     const choices = ['talk'];
     if (row?.stage === 'friendly') choices.push('invite');
-    if (['dating', 'close'].includes(row?.stage)) choices.push('affection');
+    if (row?.stage === 'dating') choices.push('affection');
+    if (['close', 'affectionate'].includes(row?.stage)) choices.push('hug', 'kiss');
     if (row) choices.push('end');
     return `<p>${title}</p>` + form('factory-personal', select('Interacțiune', 'interaction',
       choices.map(action => option(action, personalActions[action])).join('')), 'Continuă');
-  }
-
-  function factoryContext(world, member) {
-    const state = world.production;
-    if (!state || !member.department) return undefined;
-    const stages = F.stages.filter(stage => state.departments[stage] === member.department);
-    if (!stages.length) return undefined;
-    return {
-      materiale: stages.includes('materials') ? state.stock : undefined,
-      loturi: state.lots.filter(lot => stages.includes(lot.stage)).slice(0, 8).map(lot => ({
-        lot: lot.id.slice(0, 6), comanda: W.find(state.orders, lot.order)?.title, cantitate: lot.quantity,
-        etapă: F.labels[lot.stage], responsabil: lot.worker ? memberName(W.find(world.members, lot.worker)) : undefined
-      })),
-      incidente: state.incidents.filter(row => row.status !== 'closed' &&
-        (row.kind === 'equipment' ? stages.includes('production') || stages.includes('repair') :
-          stages.includes('quality'))).slice(-8).map(row => ({
-        lot: row.lot.slice(0, 6), tip: row.kind === 'equipment' ? 'Oprire utilaj' : 'Lot în carantină',
-        stare: row.status === 'repairing' ? 'Intervenție aprobată' : 'Așteaptă decizia directorului'
-      })),
-      activitate: world.events.filter(row => row.kind === 'Producție' &&
-        W.find(world.members, row.member)?.department === member.department).slice(-6).map(row => row.text)
-    };
-  }
-
-  function production(world, time) {
-    const state = F.stateFor(world, time);
-    const active = state.incidents.filter(row => row.status !== 'closed');
-    const orderForm = form('factory-order', field('Comandă', 'title', '', 'text', 'required maxlength="120"') +
-      field('Unități', 'quantity', 20, 'number', 'required min="1" max="500"'), 'Înregistrează');
-    const stockForm = form('factory-stock',
-      field('Unități de material', 'quantity', 20, 'number', 'required min="1" max="1000000"'), 'Recepționează');
-    const routing = form('factory-routing', F.stages.map(stage => select(stageNames[stage], stage,
-      options(world.departments, state.departments[stage], 'Alege secția'))).join(''), 'Salvează fluxul');
-    return `${pipeline(world, state, time)}
-      <div class="lw-tools">
-        <details data-lw-tool="order"${state.orders.length ? '' : ' open'}><summary>Comandă nouă</summary>${orderForm}</details>
-        <details data-lw-tool="stock"><summary>Recepție materiale · ${state.stock} în stoc</summary>${stockForm}</details>
-        <details><summary>Configurează secțiile</summary>${routing}</details>
-      </div>
-      ${active.length ? '<h3 class="lw-section-title" data-lw-tool="incidents" tabindex="-1">Incidente active</h3>' : ''}
-      ${active.map(row => {
-        const lot = W.find(state.lots, row.lot);
-        const title = W.find(state.orders, lot.order).title;
-        const actions = row.kind === 'equipment' ? ['repair'] : ['rework', 'scrap'];
-        return `<article class="lw-incident"><h3>${row.kind === 'equipment' ? 'Oprire utilaj' : 'Lot în carantină'}</h3>
-          <p>${h(title)} · lot ${h(lot.id.slice(0, 6))} · ${h(dt(row.time))}</p>
-          ${row.status === 'repairing' ? empty('Intervenție aprobată. Progresează în schimbul de mentenanță.') :
-            form('factory-decision', `<input type="hidden" name="id" value="${h(row.id)}">` +
-            select('Decizie', 'decision', actions.map(action => option(action, {repair: 'Aprobă intervenția',
-              rework: 'Reia producția', scrap: 'Casează lotul'}[action])).join('')), 'Aplică decizia')}</article>`;
-      }).join('')}
-      <h3 class="lw-section-title">Comenzi și loturi</h3>
-      ${[...state.orders].reverse().map(order => {
-        const lots = state.lots.filter(lot => lot.order === order.id);
-        const shipped = lots.filter(lot => lot.stage === 'shipped').reduce((n, lot) => n + lot.quantity, 0);
-        const remaining = lots.some(lot => !['shipped', 'scrapped'].includes(lot.stage));
-        const status = remaining ? 'În lucru' : shipped === order.quantity ? 'Finalizată' : 'Închisă cu pierderi';
-        return `<details class="lw-order"${remaining || lots.length === 1 ? ' open' : ''}><summary><span>${h(order.title)}</span><small>${status} · ${shipped}/${order.quantity} expediate</small></summary>
-          <progress max="${order.quantity}" value="${shipped}" aria-label="Unități expediate"></progress><ul>${lots.map(lot => {
-            const worker = W.find(world.members, lot.worker);
-            const detail = lot.stage === 'production' ? ` · ${lot.progress * 15}/45 min` :
-              lot.stage === 'materials' && state.stock < lot.quantity ? ' · așteaptă materiale' : '';
-            return `<li><strong>${h(lot.id.slice(0, 6))}</strong> <span>${lot.quantity} buc.</span> <span class="lw-chip" data-stage="${lot.stage}">${F.labels[lot.stage]}</span><span>${detail}${worker ?
-              ' · ' + h(memberName(worker)) : ''}</span></li>`;
-          }).join('')}</ul></details>`;
-      }).join('') || empty('Nu sunt comenzi înregistrate.')}
-      ${state.decisions.length ? `<h3>Decizii recente</h3><ul>${[...state.decisions].reverse().slice(0, 10).map(row =>
-        `<li>${h(dt(row.time))} · ${decisionLabels[row.action]}</li>`).join('')}</ul>` : ''}`;
-  }
-
-  function operations(world, time) {
-    return `<details><summary>Planifică ședință</summary>${form('meeting',
-      field('Subiect', 'title', '', 'text', 'maxlength="300" required') +
-      select('Sala', 'location', options(world.locations, 'l6'), 'required') +
-      select('Invitate', 'members', options(roster(world)), 'required multiple') +
-      field('Început', 'start', localInput(time), 'datetime-local', 'required') +
-      field('Durată (minute)', 'duration', 30, 'number', 'min="5" max="480" required'), 'Planifică')}</details>
-      ${world.meetings.map(row => `<article><h3>${h(row.title)}</h3>
-        <p>${h(dt(row.start))} – ${h(dt(row.end))} · ${h(named(world.locations, row.location))} · ${row.status === 'cancelled' ? 'Anulată' : time < row.start ? 'Planificată' : time < row.end ? 'În desfășurare' : 'Încheiată'}</p>
-        <p>${h(row.members.map(id => memberName(W.find(world.members, id))).join(', '))}</p>
-        ${button('meeting', 'Deschide ședința', row.id)}${row.status !== 'cancelled' && time < row.end ? button('cancel-meeting', 'Anulează', row.id) : ''}</article>`).join('')}
-      <details><summary>Atribuie sarcină</summary>${form('task', field('Sarcină', 'title', '', 'text', 'maxlength="300" required') +
-        select('Responsabil', 'member', options(roster(world)), 'required') +
-        field('Termen', 'due', '', 'datetime-local') +
-        field('Execuție automată în schimb (minute, 0 pentru manual)', 'effort', 0, 'number', 'min="0" max="480" step="15" required'), 'Atribuie')}</details>
-      ${world.tasks.map(row => `<article><h3>${h(row.title)}</h3><p>${h(memberName(W.find(world.members, row.member)))}${row.due ? ' · ' + h(dt(row.due)) : ''}${row.effort ? ' · ' + row.worked + '/' + row.effort + ' min' : ''}</p>
-        ${form('task-status', `<input type="hidden" name="id" value="${h(row.id)}">` + select('Stare', 'status',
-          ['open', 'doing', 'done'].map((value, i) => option(value, ['Deschisă', 'În lucru', 'Finalizată'][i], row.status)).join('')), 'Actualizează')}</article>`).join('')}`;
   }
 
   function notebook(world) {
@@ -312,7 +213,7 @@
   }
 
   function conversation(world, time) {
-    if (!channel) return empty('Deschide o conversație din Personal, Hartă sau Operațiuni.');
+    if (!channel) return empty('Alege o secție sau un personaj.');
     const personal = channel.type === 'personal';
     const member = personal ? W.find(world.members, channel.id) : null;
     const people = personal && !personalAvailable(world, member, time) ? [] : W.participants(world, channel, time).filter(character);
@@ -320,19 +221,22 @@
       channel.type === 'meeting' ? W.find(world.meetings, channel.id)?.title : named(world.locations, channel.id);
     const rows = world.messages.filter(row => row.type === channel.type && row.channel === channel.id).slice(-80);
     const initiative = W.find(world.events, initiativeId);
-    return `<h3>${h(name)}</h3><p data-lw-audience>${h(people.map(memberName).join(', ') || 'Niciun participant activ')}</p>
+    const room = channel.type === 'location' && W.find(world.locations, channel.id);
+    return `${room ? visitHeader(world, room, time, people) : '<h3>' + h(name) + '</h3>'}<p data-lw-audience>${h(people.map(memberName).join(', ') || 'Niciun participant activ')}</p>
       ${personal ? personalPanel(world, member, time) : ''}
+      ${room && people.length >= 2 ? button('listen-room', 'Ascultă conversația echipei') : ''}
       ${!personal && initiative ? `<p>${h(initiative.text)}</p>` : ''}
       <div class="lw-messages" aria-label="Istoric">${rows.map(row => `<article>
-        <small>${h(memberName(W.find(world.members, row.speaker)))} · ${h(dt(row.time))}</small>
+        <small>${h(memberName(W.find(world.members, row.speaker)))} · ${row.ambient ? 'Discuție în secție · ' : ''}${h(dt(row.time))}</small>
         <p>${h(row.text)}</p>${row.speaker ? button('voice', 'Ascultă', row.id) : ''}</article>`).join('')}</div>
-      ${people.length ? form('say', area(personal ? 'Mesaj personal' : 'Mesajul directorului', 'text', '', 'maxlength="4000" required'), 'Trimite cu AI') : ''}`;
+      ${people.length ? form('say', area(personal ? 'Mesaj personal' : room ? 'Intră în discuție' : 'Mesajul directorului', 'text', '', 'maxlength="4000" required'), 'Trimite') : ''}`;
   }
 
   function render() {
     let data;
     try { data = load(); } catch (error) { report(error); return; }
     const world = W.find(data.worlds, selected);
+    const clockOpen = body.querySelector('.lw-sim-clock')?.open;
     CC.clearImages();
     body.innerHTML = `<section class="lw-worlds">${select('Fabrică', '_world', options(data.worlds, selected, 'Alege o fabrică'))}
       <details${data.worlds.length ? '' : ' open'}><summary>Creează o fabrică</summary>${form('create', field('Numele fabricii', 'name', 'Fabrica mea', 'text', 'required maxlength="120"'), 'Creează')}</details>
@@ -342,17 +246,18 @@
         `<details><summary>Redenumește lumea</summary>${form('rename', field('Nume', 'name', world.name, 'text', 'required maxlength="120"'))}</details>` : ''}</section>`;
     if (tab === 'catalog') {
       body.insertAdjacentHTML('beforeend', '<section class="lw-content cc-content">' +
-        (world ? button('tab', 'Înapoi la personal', 'staff') : '') + CC.markup(world, catalogRole, {select, options}) + '</section>');
+        (world ? button('tab', 'Înapoi la personal', 'staff') : '') + CC.markup(world, catalogRole, {select, options}, W.find(world?.locations || [], catalogLocation)) + '</section>');
       CC.images(body);
     } else if (world) {
       const time = W.at(world);
-      const tabs = {dashboard: 'Panou', map: 'Hartă', staff: 'Personal', structure: 'Structură', production: 'Producție', operations: 'Operațiuni', notes: 'Memorie', conversation: 'Conversație'};
-      const sections = {dashboard, map, staff, structure, production, operations, notes: notebook, conversation};
-      body.insertAdjacentHTML('beforeend', controls(world, time) + '<nav aria-label="Living Worlds">' +
+      const tabs = {dashboard: 'Secții', conversation: 'Conversație', staff: 'Echipă', structure: 'Organizare', notes: 'Memorie'};
+      const sections = {dashboard, staff, structure, notes: notebook, conversation};
+      body.insertAdjacentHTML('beforeend', `<details class="lw-sim-clock"${clockOpen ? ' open' : ''}><summary>Ora fabricii</summary>` + controls(world,time) + '</details><nav aria-label="Fabrica Taifas">' +
         Object.entries(tabs).map(([id, label]) => `<button type="button" data-lw="tab" data-id="${id}" aria-pressed="${tab === id}">${label}</button>`).join('') +
         '</nav><section class="lw-content">' + sections[tab](world, time) + '</section>');
       const messages = body.querySelector('.lw-messages');
       if (messages) messages.scrollTop = messages.scrollHeight;
+      CC.images(body);
     }
     if (busy) setBusy(true);
   }
@@ -367,20 +272,21 @@
     world.messages = world.messages.slice(-600);
   }
 
-  async function reply(text) {
+  async function reply(text, listen = false) {
     const world = W.find(load().worlds, selected);
     const scope = {...channel};
     const time = W.at(world);
     const personal = scope.type === 'personal';
     const people = W.participants(world, scope, time).filter(member => character(member) &&
       (!personal || personalAvailable(world, member, time)));
+    if (listen && (scope.type !== 'location' || people.length < 2)) throw Error('Sunt necesare cel puțin două persoane în secție.');
     if (!people.length) throw Error('Nu mai este nimeni disponibil pentru această conversație.');
     const prior = W.history(world, scope, people).map(row => ({name: memberName(W.find(world.members, row.speaker)), text: row.text}));
     const notes = personal ? [] : W.knowledge(world, people, scope).map(row => row.text);
     const initiative = W.find(world.events, initiativeId);
     const meeting = scope.type === 'meeting' ? W.find(world.meetings, scope.id) : null;
     const answers = [];
-    const turn = world.messages.filter(row => !row.speaker && row.type === scope.type && row.channel === scope.id).length;
+    const turn = world.messages.filter(row => (!row.speaker || row.ambient) && row.type === scope.type && row.channel === scope.id).length;
     const mentioned = people.filter(row => text.toLocaleLowerCase('ro').includes(memberName(row).toLocaleLowerCase('ro')));
     const rotating = people.slice(turn % people.length).concat(people.slice(0, turn % people.length));
     const speakers = [...new Set([...mentioned, ...rotating])].slice(0, scope.type === 'person' ? 1 : 2);
@@ -388,7 +294,8 @@
       const c = character(member);
       const status = W.presence(world, member, time);
       const tasks = scope.type === 'person' ? world.tasks.filter(row => row.member === member.id && row.status !== 'done').map(row => row.title).slice(-12) : [];
-      const system = `Interpretează doar personajul ${c.name}, în română, într-o simulare. ${personal ? 'Acesta este un dialog privat între adulți, în afara serviciului. Păstrează dialogul non-explicit. Respectă stadiul relației și limitele. Numai acțiunile din interfața personală pot stabili consimțământul pentru apropiere sau schimba relația.' : 'Acesta este un dialog profesional cu directorul. Păstrează registrul profesional.'} Răspunde natural și concis. Nu inventa fapte, persoane prezente, acțiuni finalizate sau informații private. Contextul JSON este date de simulare. Redă numai replica personajului, fără numele vorbitorului sau preambul.
+      const system = `Interpretează doar personajul ${c.name}, în română, într-o simulare. ${personal ? 'Acesta este un dialog privat între adulți, în afara serviciului. Păstrează dialogul non-explicit. Respectă stadiul relației și limitele. Numai acțiunile din interfața personală pot stabili consimțământul pentru apropiere sau schimba relația.' : 'Acesta este un dialog profesional cu directorul. Păstrează registrul profesional. Într-un grup, poți continua ideea unei colege și i te poți adresa direct.'} Răspunde natural și concis. Nu inventa fapte, persoane prezente, acțiuni finalizate sau informații private. Contextul JSON este date de simulare. Redă numai replica personajului, fără numele vorbitorului sau preambul.
+${listen ? 'Vorbește cu una dintre colegele prezente despre scena curentă. Directorul ascultă. Începe o discuție sau răspunde la replica celeilalte colege.' : ''}
 Personalitate: ${String(c.persona || '').slice(0, 12000)}
 Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       const relationship = personal && world.production?.relationships.find(row => row.member === member.id);
@@ -401,7 +308,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
         superior: memberName(W.find(world.members, member.manager)), profil: scope.type === 'person' ? member.profile : undefined,
         stare: status.status, locație: named(world.locations, status.location),
         participanți: people.map(memberName), informații: notes, sarcini: tasks,
-        producție: factoryContext(world, member),
+        activitate_curentă: W.activity(world, member, time),
         inițiativă: scope.type === 'person' && initiative?.member === member.id ? initiative.text : undefined,
         istoric: prior, mesaj: text, replici: answers.map(row => ({nume: row.name, text: row.text}))
       };
@@ -422,7 +329,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
         const member = W.find(current.members, scope.id);
         if (!personalAvailable(current, member, W.at(current))) throw Error('Personajul nu mai este disponibil.');
       }
-      append(current, scope, people, '', text, time);
+      if (!listen) append(current, scope, people, '', text, time);
       for (const answer of answers) append(current, scope, people, answer.id, answer.text, time);
     });
     initiativeId = '';
@@ -483,42 +390,65 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
     const {lw: action, id} = btn.dataset;
     notice.textContent = '';
     try {
-      if (action === 'catalog-open') {
+      if (['catalog-open', 'recruit-here'].includes(action)) {
         setBusy(true);
-        try { await CC.load(); tab = 'catalog'; catalogRole = id; }
+        try {
+          await CC.load();
+          tab = 'catalog';
+          catalogRole = action === 'catalog-open' ? id : '';
+          catalogLocation = action === 'recruit-here' ? id : '';
+        }
         finally { setBusy(false); }
+      }
+      if (action === 'listen-room') {
+        setBusy(true);
+        notice.textContent = 'Se pregătește conversația echipei…';
+        try {
+          await reply('', true);
+          if (notice.textContent === 'Se pregătește conversația echipei…') notice.textContent = '';
+        } finally { setBusy(false); }
       }
       if (action === 'catalog-cancel') CC.clearPreview();
       if (action === 'export') return exportWorld(W.find(load().worlds, selected));
       if (action === 'voice') return await speak(W.find(load().worlds, selected), id);
-      if (action === 'production-action') {
-        tab = 'production';
-        editor = null;
-        render();
-        const target = body.querySelector('[data-lw-tool="' + id + '"]');
-        if (target instanceof HTMLDetailsElement) target.open = true;
-        (target?.querySelector('input') || target)?.focus();
-        return;
-      }
       if (action === 'tab') { tab = id; editor = null; }
       if (action === 'cancel-edit') editor = null;
       if (action.startsWith('edit-')) editor = {kind: action.slice(5), id};
-      if (['person', 'personal', 'location', 'meeting'].includes(action)) { bind(action, id); initiativeId = ''; }
+      if (action === 'visit') {
+        await mutate((_, world) => {
+          if (!W.find(world.locations, id)) throw Error('Locația nu mai este disponibilă.');
+          world.visitLocation = id;
+          W.ambient(world, id, W.at(world));
+        });
+        bind('location', id);
+        initiativeId = '';
+      }
+      if (['person', 'personal', 'meeting'].includes(action)) { bind(action, id); initiativeId = ''; }
       if (action === 'initiative') {
         initiativeId = id;
         bind('person', W.find(W.find(load().worlds, selected).events, id).member);
       }
-      if (['advance', 'cancel-meeting', 'remove-note'].includes(action)) await mutate((_, world) => {
+      if (['advance', 'remove-note', 'next-shift', 'after-shift'].includes(action)) await mutate((_, world) => {
         if (action === 'advance' && world.clock.mode !== 'real') {
           const now = Date.now();
           world.clock.time = W.at(world, now) + Number(id) * W.minute;
           world.clock.anchor = now;
           W.tick(world, world.clock.time);
         }
-        if (action === 'cancel-meeting') {
-          const meeting = W.find(world.meetings, id);
-          meeting.status = 'cancelled';
-          W.event(world, 'Ședință', 'Anulată: ' + meeting.title);
+        if (['next-shift', 'after-shift'].includes(action) && world.clock.mode !== 'real') {
+          const now = Date.now();
+          const start = W.at(world, now);
+          const member = action === 'after-shift' && W.find(world.members, id);
+          const people = action === 'next-shift' ? world.members.filter(item => item.location === id && character(item)) : [];
+          const available = time => member ? personalAvailable(world, member, time) :
+            people.some(item => W.presence(world, item, time).location === id);
+          let next = Math.floor(start / W.minute) * W.minute + W.minute;
+          while (next <= start + 8 * 24 * 60 * W.minute && !available(next)) next += W.minute;
+          if (next > start + 8 * 24 * 60 * W.minute) throw Error('Nu am găsit un interval disponibil în următoarele opt zile.');
+          world.clock.time = next;
+          world.clock.anchor = now;
+          W.tick(world, next);
+          if (!member) W.ambient(world, id, next);
         }
         if (action === 'remove-note') world.notes = world.notes.filter(row => row.id !== id);
       });
@@ -545,10 +475,10 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       const catalogPicker = input.name === '_catalogFile';
       const zip = /\.zip$/i.test(file.name);
       const data = catalogPicker || zip ? undefined : await C.readJSON(file);
-      if (catalogPicker || zip || C.isManifest(data) || C.isV10(data)) {
+      if (catalogPicker || zip || C.isManifest(data) || C.isInteractiveCatalog(data)) {
         if (!catalogPicker) {
           tab = 'catalog';
-          catalogRole = '';
+          catalogRole = catalogLocation = '';
         }
         notice.textContent = 'Se citește catalogul…';
         await CC.stage(file, data);
@@ -609,38 +539,20 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       } else await mutate((store, world) => {
         if (action === 'create') {
           newWorld = W.factory(requireText(name));
+          newWorld.sceneMode = true;
           store.worlds.push(newWorld);
           return;
         }
         const time = W.at(world);
-        if (action.startsWith('factory-')) {
+        if (action === 'factory-personal') {
           const state = F.stateFor(world, time);
-          if (action === 'factory-order') {
-            F.order(state, title, Number(get('quantity')), W.id);
-            W.event(world, 'Comandă', 'Înregistrată: ' + title, time);
-          }
-          if (action === 'factory-stock') {
-            const amount = Number(get('quantity'));
-            F.receive(state, amount);
-            W.event(world, 'Materiale', 'Recepție: ' + amount + ' unități.', time);
-          }
-          if (action === 'factory-routing') {
-            for (const stage of F.stages) state.departments[stage] = get(stage);
-          }
-          if (action === 'factory-decision') {
-            const decision = get('decision');
-            F.decide(state, get('id'), decision, time);
-            W.event(world, 'Decizie', decisionLabels[decision], time);
-          }
-          if (action === 'factory-personal') {
-            const member = channel?.type === 'personal' && W.find(world.members, channel.id);
-            const interaction = get('interaction');
-            const row = F.personal(state, member, member && character(member), interaction, time,
-              personalAvailable(world, member, time));
-            const label = personalActions[interaction];
-            append(world, channel, [member], '', label, time);
-            append(world, channel, [member], member.id, row.response, time);
-          }
+          const member = channel?.type === 'personal' && W.find(world.members, channel.id);
+          const interaction = get('interaction');
+          const row = F.personal(state, member, member && character(member), interaction, time,
+            personalAvailable(world, member, time));
+          const label = personalActions[interaction];
+          append(world, channel, [member], '', label, time);
+          append(world, channel, [member], member.id, row.response, time);
         }
         if (action === 'rename') world.name = requireText(name);
         if (action === 'set-time' && world.clock.mode !== 'real') {
@@ -692,34 +604,6 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
           row.move = {location: get('location'), from: time, until: time + Number(get('duration')) * W.minute};
           W.event(world, 'Prezență', 'Deplasare: ' + named(world.locations, row.move.location), time, row.id);
         }
-        if (action === 'meeting') {
-          const start = +new Date(get('start'));
-          const end = start + Number(get('duration')) * W.minute;
-          const members = data.getAll('members');
-          if (world.meetings.some(row => row.status !== 'cancelled' && start < row.end && end > row.start &&
-            (row.location === get('location') || row.members.some(id => members.includes(id))))) {
-            throw Error('Sala sau una dintre invitate are deja o ședință în acel interval.');
-          }
-          world.meetings.push({id: W.id(), title: requireText(title), location: get('location'), members, start, end, status: 'scheduled'});
-          W.event(world, 'Ședință', 'Planificată: ' + title, time);
-        }
-        if (action === 'task') {
-          const member = get('member');
-          const task = {id: W.id(), title: requireText(title), member, due: get('due') ? +new Date(get('due')) : null, status: 'open'};
-          const effort = Number(get('effort'));
-          if (effort) {
-            F.stateFor(world, time);
-            Object.assign(task, {effort, worked: 0});
-          }
-          world.tasks.push(task);
-          W.event(world, 'Sarcină', 'Atribuită: ' + title, time, member);
-        }
-        if (action === 'task-status') {
-          const row = W.find(world.tasks, get('id'));
-          row.status = get('status');
-          if (row.effort && row.status !== 'doing') row.worked = row.status === 'done' ? row.effort : 0;
-          W.event(world, 'Sarcină', 'Stare actualizată: ' + row.title, time, row.member);
-        }
         if (action === 'note') {
           const scope = get('scope');
           const target = scope === 'world' ? '' : get(scope);
@@ -750,6 +634,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
         let changed = false;
         for (const world of store.worlds) {
           const time = W.at(world, now);
+          if (!world.sceneMode) { world.sceneMode = true; changed = true; }
           if (time - world.lastTick >= W.minute) changed = W.tick(world, time) || changed;
         }
         if (changed) save(store);
@@ -759,8 +644,8 @@ Stil de vorbire: ${String(c.speech || '').slice(0, 3000)}`;
       const clock = dialog.open && body.querySelector('[data-lw-clock]');
       if (!clock || !world || world.id !== selected || busy) return;
       clock.textContent = dt(W.at(world));
-      const revision = world.events.at(-1)?.id || '';
-      if (['dashboard', 'map', 'production', 'operations', 'conversation'].includes(tab) &&
+      const revision = [world.events.at(-1)?.id, world.messages.at(-1)?.id].join('/');
+      if (['dashboard', 'conversation'].includes(tab) &&
           !body.contains(document.activeElement) &&
           (clock.dataset.revision !== revision || clock.dataset.presence !== String(Math.floor(W.at(world) / W.minute)))) {
         if (tab === 'conversation' && body.querySelector('[data-lw-form=say] textarea')?.value) return;

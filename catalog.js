@@ -115,12 +115,12 @@
       <button>Salvează fișa</button></form></details>`;
   };
 
-  function picker(world, role, helpers) {
+  function picker(world, role, helpers, location) {
     const entries = Object.entries(state.entries).sort((a, b) => a[1].values.name.localeCompare(b[1].values.name, 'ro'));
     const placement = world ? `<form id="cc-recruit" data-lw-form="catalog-recruit">
       ${helpers.select('Funcție', 'role', helpers.options(world.roles, role, 'Alege funcția'), 'required')}
-      ${helpers.select('Secție', 'department', helpers.options(world.departments, '', 'Fără secție'))}
-      ${helpers.select('Loc de lucru', 'location', helpers.options(world.locations), 'required')}
+      ${helpers.select('Secție', 'department', helpers.options(world.departments, location?.department, 'Fără secție'))}
+      ${helpers.select('Loc de lucru', 'location', helpers.options(world.locations, location?.id), 'required')}
       <button>Repartizează selecția</button></form>` : '';
     return `<label>Caută personaje<input type="search" name="_catalogSearch"></label>${placement}
       <div class="cc-grid">${entries.map(([key, entry]) => {
@@ -129,6 +129,7 @@
         return `<article data-cc-card><div class="cc-portrait">${image(entry.photo)}</div>
           <h3 data-cc-name>${h(entry.values.name)}${char && char.name !== entry.values.name ? ' · ' + h(char.name) : ''}</h3>
           <small>${h(key)}${entry.values.photoAgeManual ? ' · ' + entry.values.photoAgeManual + ' ani' : ''}</small>
+          ${entry.variantOf ? '<small>Variantă a ' + h(entry.variantOf) + '</small>' : ''}
           ${entry.collection ? '<p class="lw-muted">' + h(entry.collection) + '</p>' : ''}
           ${entry.gallery?.length ? `<details class="cc-gallery"><summary>Galerie (${entry.gallery.length})</summary>
             ${entry.gallery.map(item => `<figure>${image(item.photo)}<figcaption>${h(item.role || item.name)}</figcaption></figure>`).join('')}</details>` : ''}
@@ -163,11 +164,11 @@
       </form></section>`;
   }
 
-  function markup(world, role, helpers) {
+  function markup(world, role, helpers, location) {
     const versions = Object.entries(state.catalogs).map(([id, row]) => h(id.slice(1)) + ' · revizia ' + row.revision);
     return `<h3>Catalog de personaje</h3>${versions.length ? '<p>' + versions.join(' / ') + '</p>' : ''}
-      <label>Importă catalogul (inclusiv JSON V10, max. 64 MiB)<input type="file" name="_catalogFile" accept=".json,.zip"></label>
-      ${previewMarkup()}${picker(world, role, helpers)}`;
+      <label>Importă catalogul (inclusiv JSON V10/V11, max. 64 MiB)<input type="file" name="_catalogFile" accept=".json,.zip"></label>
+      ${previewMarkup()}${picker(world, role, helpers, location)}`;
   }
 
   function clearImages() {

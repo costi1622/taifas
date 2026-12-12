@@ -123,7 +123,7 @@
 
   function advance(world, time, W) {
     const state = world.production;
-    if (!state) return;
+    if (!state || world.sceneMode) return;
     if (!state.lots.some(activeStage) && !state.incidents.some(row => row.status === 'repairing') &&
         !world.tasks.some(task => task.effort && task.status !== 'done')) {
       state.cursor = Math.max(state.cursor, Math.floor(time / step) * step);
@@ -147,7 +147,7 @@
   }
 
   const personalLabels = {
-    friendly: 'Prietenie', dating: 'Relație romantică', close: 'Apropiere reciprocă', ended: 'Relație încheiată'
+    friendly: 'Prietenie', dating: 'Relație romantică', close: 'Apropiere reciprocă', affectionate: 'Relație apropiată', ended: 'Relație încheiată'
   };
 
   function personal(state, member, character, action, time, eligible) {
@@ -176,8 +176,17 @@
       if (row.stage === 'dating' && (time - row.changed < 60 * 60_000 || row.lastTalk <= row.changed)) {
         row.response = 'Aș vrea să o luăm mai încet.';
       } else {
+        if (row.stage !== 'close') row.changed = time;
         row.stage = 'close';
         row.response = 'Da, mi-ar plăcea să ne ținem de mână.';
+      }
+    } else if (['hug', 'kiss'].includes(action) && ['close', 'affectionate'].includes(row.stage)) {
+      if (action === 'kiss' && (time - row.changed < 60 * 60_000 || row.lastTalk <= row.changed)) {
+        row.response = 'Îmi place să fim aproape. Mai așteptăm cu sărutul?';
+      } else {
+        row.stage = 'affectionate';
+        row.changed = time;
+        row.response = action === 'hug' ? 'Da, și eu aș vrea să te îmbrățișez.' : 'Da, mi-ar plăcea să ne sărutăm.';
       }
     } else if (action === 'end') {
       row.stage = 'ended';

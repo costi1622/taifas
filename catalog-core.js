@@ -139,17 +139,19 @@
   }
   const isManifest = value => object(value) && value.format === 'taifas-character-catalog';
 
-  const isV10 = value => object(value) && value.version === 10 && Array.isArray(value.characters);
+  const isInteractiveCatalog = value => object(value) && [10, 11].includes(value.version) && Array.isArray(value.characters);
 
-  function fromV10(data) {
-    check(data.characters.length <= 1000, 'Catalogul V10 depășește 1.000 de fișe.');
+  function fromInteractiveCatalog(data) {
+    check(data.characters.length <= 1000, 'Catalogul de catalog interactiv depășește 1.000 de fișe.');
     const characters = data.characters.map(row => {
-      check(object(row) && ['Aprobat', 'De făcut'].includes(row.status), 'Fișă V10 cu stare incompatibilă.');
+      check(object(row) && ['Aprobat', 'De făcut'].includes(row.status), 'Fișă de catalog interactiv cu stare incompatibilă.');
       const character = {id:row.id, name:row.name, status:row.status === 'Aprobat' ? 'ready' : 'draft'};
       if (row.desc != null) Object.assign(character, {tag:row.desc, persona:row.desc});
       if (row.age != null) character.age = row.age;
       if (row.img) character.photo = row.img;
       if (row.collection != null) character.collection = row.collection;
+      if (row.variantOf != null) character.variantOf = row.variantOf;
+      if (row.proposedFields != null) character.proposedFields = row.proposedFields;
       if (row.gallery != null) character.gallery = row.gallery;
       return character;
     });
@@ -163,9 +165,9 @@
     check(isZip || /\.json$/i.test(file.name), 'Alege un catalog JSON sau ZIP Taifas.');
     const zip = isZip ? await unpack(new Uint8Array(await file.arrayBuffer())) : null;
     const source = zip ? decodeJSON(decoder.decode(await zip.read('manifest.json'))) : json ?? await readJSON(file);
-    const legacy = !zip && isV10(source);
-    const manifest = legacy ? fromV10(source) : source;
-    const metadata = legacy ? ['collection', 'gallery'] : [];
+    const legacy = !zip && isInteractiveCatalog(source);
+    const manifest = legacy ? fromInteractiveCatalog(source) : source;
+    const metadata = legacy ? ['collection', 'gallery', 'variantOf', 'proposedFields'] : [];
     check(isManifest(manifest) && manifest.schemaVersion === 1 &&
       identifier(manifest.catalogId) && Number.isSafeInteger(manifest.revision) && manifest.revision > 0 &&
       Array.isArray(manifest.characters) && manifest.characters.length <= 1000, 'Manifest de catalog invalid.');
@@ -202,11 +204,21 @@
       }
       const entry = {id:raw.id, status, values, photo, voice:raw.elVoice || ''};
       if (own(raw, 'collection')) {
-        check(typeof raw.collection === 'string' && raw.collection.length <= 200, 'Colecție V10 invalidă la ' + raw.id + '.');
+        check(typeof raw.collection === 'string' && raw.collection.length <= 200, 'Colecție de catalog interactiv invalidă la ' + raw.id + '.');
         entry.collection = raw.collection;
       }
+      if (own(raw, 'variantOf')) {
+        check(identifier(raw.variantOf), 'ID de variantă invalid la ' + raw.id + '.');
+        entry.variantOf = raw.variantOf;
+      }
+      if (own(raw, 'proposedFields')) {
+        check(Array.isArray(raw.proposedFields) && raw.proposedFields.length <= 20 &&
+          raw.proposedFields.every(field => typeof field === 'string' && field.length <= 120),
+          'Câmpuri propuse invalide la ' + raw.id + '.');
+        entry.proposedFields = raw.proposedFields;
+      }
       if (own(raw, 'gallery')) {
-        check(Array.isArray(raw.gallery) && raw.gallery.length <= 100, 'Galerie V10 invalidă la ' + raw.id + '.');
+        check(Array.isArray(raw.gallery) && raw.gallery.length <= 100, 'Galerie de catalog interactiv invalidă la ' + raw.id + '.');
         entry.gallery = [];
         const galleryIds = new Set();
         for (const item of raw.gallery) {
@@ -255,7 +267,7 @@
       const changes = [];
       const next = {...entry, photo:entry.photo || previous?.photo || '', voice:entry.voice || previous?.voice || '',
         values:{...previous?.values, ...entry.values}};
-      for (const field of ['collection', 'gallery']) {
+      for (const field of ['collection', 'gallery', 'variantOf', 'proposedFields']) {
         if (!own(next, field) && previous && own(previous, field)) next[field] = previous[field];
       }
       if (char) for (const [field, value] of Object.entries(entry.values)) {
@@ -265,7 +277,7 @@
       }
       const matches = char ? [] : names.get(normalizeName(entry.values.name)) || [];
       return {key, next, changes, matches, characterId:char?.id || '', kind:!previous ? 'new' :
-        ['id', 'status', 'values', 'photo', 'voice', 'collection', 'gallery'].every(field => equal(previous[field], next[field])) ? 'same' : 'update',
+        ['id', 'status', 'values', 'photo', 'voice', 'collection', 'gallery', 'variantOf', 'proposedFields'].every(field => equal(previous[field], next[field])) ? 'same' : 'update',
         photoChanged:!!previous && previous.photo !== next.photo,
         review:!char && (!complete(next) || matches.length > 0 || !!previous || incomingNames.get(normalizeName(entry.values.name)) > 1)};
     });
@@ -334,5 +346,5 @@
     }
   }
 
-  globalThis.TaifasCatalog = {parse, readJSON, isManifest, isV10, empty, plan, apply, review, linked, complete, equal};
+  globalThis.TaifasCatalog = {parse, readJSON, isManifest, isInteractiveCatalog, empty, plan, apply, review, linked, complete, equal};
 })();
