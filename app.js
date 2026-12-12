@@ -7246,7 +7246,7 @@ function groupsSheet(){
 const GI_DEFAULT = {initiative:85, interaction:95, emotion:90, spontaneity:85, realism:100, absence:65, reactions:75};
 const GI_LABEL = {initiative:'Inițiativă', interaction:'Conversații între personaje', emotion:'Expresivitate', spontaneity:'Spontaneitate', realism:'Realism', absence:'Activitate în absență', reactions:'Reacții'};
 function giSettings(g){ return Object.fromEntries(Object.entries(GI_DEFAULT).map(([k,v])=>[k, Number.isFinite(g?.intelligence?.[k]) ? Math.max(0,Math.min(100,g.intelligence[k])) : v])); }
-function giPrompt(g){ return `Group canon (fictional shared information): ${g.masterPrompt || '(none)'}\nBehavior settings (0–100, not probabilities): ${JSON.stringify(giSettings(g))}. Preserve individual autonomy, private information and established relationships. Do not invent shared events or physical presence. Address other members naturally; never speak for them.`; }
+function giPrompt(g){ return `Group canon (fictional shared information): ${window.TaifasCommunity?.context(g)||""} ${g.masterPrompt || '(none)'}\nBehavior settings (0–100, not probabilities): ${JSON.stringify(giSettings(g))}. Preserve individual autonomy, private information and established relationships. Do not invent shared events or physical presence. Address other members naturally; never speak for them.`; }
 function giAliases(g,c){ return String(g?.aliases?.[c.id] || '').split(/[,;\n]/).map(pnorm).filter(Boolean); }
 function groupEditSheet(g){
   const sel = new Set(g ? g.members : []);
@@ -7687,7 +7687,7 @@ async function gSend(bomb){
 const gWait = (ms, ac, g) => S.typeReal === 'off' ? Promise.resolve() : naps(ms * gTone(g || grp).pace, ac.signal);
 async function gRespond(text, more, forcePhoto, x = {}){
   if(!grp || gbusy) return;
-  const g = grp, gc = gchat, ms = gMembers(g); if(!ms.length){ toast('Grupul nu mai are personaje. Adaugă-le din meniul grupului (👥).', 4000); return; }
+  const g = grp, gc = gchat; window.TaifasCommunity?.activate(g,text,gc); const ms = gMembers(g); if(!ms.length){ toast('Grupul nu mai are personaje. Adaugă-le din meniul grupului (👥).', 4000); return; }
   if(gListenOnly(text)) x={...x,spect:true};
   const session=x.session; const budget=session?session.left:(x.spect?12:Infinity);
   const ac = new AbortController(); gbusy = ac; ac.typing = []; ac.g = g;
@@ -8243,6 +8243,7 @@ async function gLife(g, opts = {}){
   const gc = open ? gchat : ((await DB.get('grp:' + g.id)) || {msgs:[]});
   const gap = gLifeDue(g, gc); if(!gap) return 0;
   gLifeRun = true; gc.lifeTry = Date.now();
+  window.TaifasCommunity?.activate(g,"",gc);
   const ms = gMembers(g), u = S.userName.trim() || 'utilizatorul', ac = new AbortController(); ac.g = g;
   if(open){ gbusy = ac; ac.typing = ms.slice(0, 2); renderGroup(); }
   const msgs = gc.msgs.filter(m => m.role !== 'sys'), last = msgs[msgs.length - 1];
