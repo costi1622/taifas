@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '16.3.0';
+const APP_VER = '17.1.1';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -7312,6 +7312,7 @@ function groupEditSheet(g){
 }
 async function openGroup(id, push = true){
   const g = groups.find(x => x.id === id); if(!g) return;
+  if(g.communityKey) window.TaifasCommunity?.activate(g,"",null);
   if(gSpect && gSpect.g !== g) gSpectStop(true);
   if(gbusy && gbusy.g && gbusy.g !== g) gbusy.abort();   // 9.48: alt grup: cel vechi se oprește (ce a apucat să scrie rămâne salvat în grupul lui)
   if(grp === g && gchat && gbusy) {}   // 9.48: același grup, încă răspund: păstrăm conversația din memorie (nu o recitim din DB)
@@ -7736,12 +7737,15 @@ async function gRespond(text, more, forcePhoto, x = {}){
       const t0 = Date.now(); let out = '';
       const eco = gEco(k, c, text, more, x, mentioned, photo, gc) || (!!session && !photoAsk && !x.task && !x.bomb && mixLvl(c)!=="off" && S.aux!=="off" && !auxBroken);   // 9.60: amestecul și în grup
       const meta = {};   // 9.65: aflăm dacă răspunsul s-a oprit la limită (înainte: mesajul tăiat intra în grup așa, chiar la jumătatea unui cuvânt)
-      try{ out = await stream(gSharedSys(g, gc, session?c:null), gContext(c, gc, {...x, followup:followups.get(k)}, g), {max:session?giLength(session):800, signal:ac.signal, cid:c.id, tag:'grup', conv:true, cold:true, eco, meta, groupSession:session}); }   // 9.61: prompt și transcriere comune, cache comun   // 9.51: cache pe 5 min (fișa + istoricul grupului), citit la 5% din preț
+      const actualSys=gSharedSys(g,gc,session?c:null), actualMsgs=gContext(c,gc,{...x,followup:followups.get(k)},g);
+      if(!session && g.communityKey){gc.economyLast ||= {};gc.economyLast.context={system:giBytes(actualSys),history:giBytes(actualMsgs),blocks:[giBytes(actualSys)],model:"model configurat",max:800,cache:true};}
+      try{ out = await stream(actualSys, actualMsgs, {max:session?giLength(session):800, signal:ac.signal, cid:c.id, tag:'grup', conv:true, cold:true, eco, meta, groupSession:session}); }   // 9.61: prompt și transcriere comune, cache comun   // 9.51: cache pe 5 min (fișa + istoricul grupului), citit la 5% din preț
       catch(e){ if(geStopError(e)){throw e;} if(e.name === 'AbortError') break; if(session){session.failure=giProviderDiag(session,e,c,meta);session.fatal=true;break;} push({id:uid(), role:'ai', cid:c.id, name:c.name, text:'', err:e.message || 'Eroare', ts:Date.now()}); break; }   // 9.57: și eroarea apare la necitite
       let {parts, re} = gParse(out, c, ms, gc, meta, gc.msgs.length);
       if(session && meta.stop && !["end_turn","stop_sequence"].includes(meta.stop)) parts=giCompleteParts(parts);
       if(session) session.pending=null;
       if(session){session.stats.response={speaker:c.name,model:meta.model,max:meta.max,blocks:meta.blocks,output:meta.output,stop:meta.stop||'necunoscut',chars:String(out||'').length,parts:parts.length,reason:!String(out||'').trim()?'răspuns gol':!parts.length?'parser fără text utilizabil':'text acceptat',retry:session.recovery||0};giRecordResponse(session);}
+      if(!session && g.communityKey){const t=gc.economyLast ||= {};t.response={speaker:c.name,model:meta.model||"model configurat",max:meta.max||800,stop:meta.stop||"necunoscut",chars:String(out||"").length,parts:parts.length,reason:parts.length?"text acceptat":"fără text",retry:0};t.responseHistory=[...(t.responseHistory||[]),{...t.response,ts:Date.now()}].slice(-40);}
       if(session && !parts.length){session.failure=session.stats.response.reason+' ('+session.stats.response.stop+')';session.failedCid=c.id;break;}
       if(x.spect && geDuplicate(parts.join(" "),gc)){gc.giTrace={...gc.giTrace,duplicate:c.name};if(session){session.failure="replică repetitivă";session.failedCid=c.id;}continue;}
       for(let p = 0; p < parts.length; p++){
@@ -7968,6 +7972,7 @@ async function gPrivRead(c){
 // 9.61: lucrul în curs pe grup stă aici, nu pe obiectul grupului (o promisiune nu se poate salva în baza de date: salvarea grupurilor eșua)
 const gBusyP = {priv:{}, know:{}};
 async function gPrivSync(g, force){
+  if(g.communityKey) return 0; // Nu exporta conversațiile private în comunitate.
   if(gBusyP.priv[g.id]) return gBusyP.priv[g.id];   // marcat imediat (înainte de orice citire), ca un răspuns din grup să-l poată aștepta
   gBusyP.priv[g.id] = gPrivWork(g, force);
   try{ return await gBusyP.priv[g.id]; } finally { delete gBusyP.priv[g.id]; }
@@ -8326,7 +8331,7 @@ async function openChat(id, push = true, tid, dir){
   $('#chName').textContent = cur.name;
   $('#chTag').innerHTML = statusLine();
   $('#chatBg').style.backgroundImage = '';
-  if(cur.photo && !duoOn(cur) && ['clar', 'poza'].includes(cur.bg || 'clar')) $('#chatBg').dataset.bgk = photoNow(cur);
+  if(cur.photo && !duoOn(cur) && ['clar', 'poza'].includes(cur.bg || 'clar')) $('#chatBg').dataset.bgk = cur.photoFull || photoNow(cur);
   applyLook(cur);
   renderScene();
   updateComposer(); duoToDraw();   // 14.3
@@ -13874,7 +13879,7 @@ async function charProfile(id, push = true){
   $('#pfTopName').textContent = c.name;
   $('#pfBody').innerHTML = `
     <div class="profileOverview" data-profile-panel="profil">
-    <div class="pfHero">${duoOn(c) ? `<div class="pfDuoHero">${[0, 1].map(k => `<div class="dh">${duoPic(c, k) ? `<img data-k="${esc(duoPic(c, k))}" data-view="${esc(duoPic(c, k))}" alt="">` : `<div class="ph" style="background:${k ? 'linear-gradient(135deg,#2f8fd8,#1c5a8c)' : colorFor(c)}">${esc(duoNm(c, k)[0])}</div>`}</div>`).join('')}</div>` : c.photo ? `<img data-k="${esc(c.photo)}" data-view="${esc(c.photo)}" alt="">` : `<div class="ph" style="background:${colorFor(c)}">${esc(c.name[0])}</div>`}</div>
+    <div class="pfHero">${duoOn(c) ? `<div class="pfDuoHero">${[0, 1].map(k => `<div class="dh">${duoPic(c, k) ? `<img data-k="${esc(duoPic(c, k))}" data-view="${esc(duoPic(c, k))}" alt="">` : `<div class="ph" style="background:${k ? 'linear-gradient(135deg,#2f8fd8,#1c5a8c)' : colorFor(c)}">${esc(duoNm(c, k)[0])}</div>`}</div>`).join('')}</div>` : c.photo ? `<img data-k="${esc(c.photoFull || c.photo)}" data-view="${esc(c.photoFull || c.photo)}" alt="">` : `<div class="ph" style="background:${colorFor(c)}">${esc(c.name[0])}</div>`}</div>
       <div class="profileIntro"><h1>${esc(c.name)}</h1>${c.tag || c.persona ? `<p>${esc(c.tag || c.persona)}</p>` : ''}</div>
       <div class="profileActions"><button class="btn pri" id="pfChat">Conversație</button><button class="btn" id="pfCall">Apel</button></div>
     </div>
@@ -14020,6 +14025,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
   if(busy){ if(!spont) toast('Așteaptă să termine ' + (live ? live.c.name : '') + '.'); return; }
   if(spont && !rwFor(S.wkChat || S.wkModel) && capLeft() < (neurPerPhoto(S.imgProv === 'worker' ? (S.wkChat || S.wkModel) : undefined) || 5000)) return;   // limita zilnică atinsă: fără poze spontane
   if(S.imgProv === 'none'){ toast('Pornește pozele din Setări.'); return; }
+  if(opt.communityVisit && (!cur || !chat || String(cur.id)!==String(opt.visitHost) || $('#vChat').hidden)) throw Error("Destinație privată invalidă; fotografia nu a fost pornită.");
   const c0 = cur, ch = chat, duo = duoOn(c0);   // 14.3: la duo, poza e a uneia (sau cu amândouă); conversația rămâne a duo-ului
   const who = duo ? (opt.who != null ? opt.who : target && target.who != null ? target.who : duoWho(c0, ch, null)) : null;
   const duoUm = duo && !target && opt.who == null ? [...ch.msgs].reverse().find(x => x.role === 'user' && x.text) : null;
