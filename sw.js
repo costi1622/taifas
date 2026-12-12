@@ -1,10 +1,10 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const VER = '17.4.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
+const VER = '17.5.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
 const CACHE = 'taifas2-' + VER;
 const SHELL = ['./', './index.html', './version.json', './community.html?v=' + VER,
-  ...['app.js', 'factory-core.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'worlds.css'].map(f => './' + f + '?v=' + VER),
+  ...['conversation-core.js', 'app.js', 'factory-core.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'worlds.css'].map(f => './' + f + '?v=' + VER),
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png',
   './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2'];
 
