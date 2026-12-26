@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.21.0';
+const APP_VER = '17.22.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -8362,7 +8362,7 @@ La "rel": returnează un ARRAY JSON, cu câte un obiect pentru fiecare pereche (
   const nRel = gRelUpdate(g, gc, ms, j.rel || j.relationships || j.relations || j.relatii || j['relații'] || (j.data && (j.data.rel || j.data.relationships)) || []);
   gMeUpdate(gc, ms, j.me || j.toMe || j.user || []);   // 9.59
   const fs = (Array.isArray(j.facts) ? j.facts : []).map(x => faraLiniute(String(x || '').trim())).filter(x => x.length > 4).slice(0, 3);
-  if(fs.length){ for(const c of ms){ c.facts = c.facts || []; for(const t of fs) if(!c.facts.some(f => f.t === t)) c.facts.push({t, ts:Date.now(), src:'grup'}); c.facts = c.facts.slice(-40); } await saveChars(); }
+  if(fs.length){ for(const c of ms) window.TaifasMemory.add(c, fs.map(t => ({t, src:'grup'}))); await saveChars(); }
   await gSave(g, gc);
   if(grp === g) renderGroup();
   return nRel;
@@ -9123,12 +9123,38 @@ async function annCheck(c){
   reply(null, {pro:true, note:`(Notă de regie, nu o menționa ca atare: azi se împlinesc ${lbl} de când vorbiți tu și ${u}. Scrie-i tu primul și marchează asta în felul tău, cald și firesc, poate cu o amintire de-a voastră, fără să exagerezi.)`});
   return true;
 }
+/* 17.22: amintirile potrivite cu ce discutați acum: fapte care nu încap în fișă + mesaje vechi din conversația asta.
+   Merg în nota turei (în afara cache-ului), deci nu rescriu istoricul. Se caută pe telefon, fără nicio cerere în plus. */
+function memRecall(c, ch){
+  const M = window.TaifasMemory, ms = ch.msgs || []; if(!M) return '';
+  let i = ms.length - 1; while(i >= 0 && !(ms[i].role === 'user' && !ms[i].err)) i--;
+  const lu = ms[i]; if(!lu || !lu.text) return '';
+  const before = ms.slice(Math.max(0, i - 3), i).filter(m => m.text && !m.err).map(m => plain(stripMood(m.text)).slice(0, 300)), now = plain(lu.text).slice(0, 1200);
+  const memo = sysMemo.get(ch), warm = memo && memo.from === ch._from && Date.now() - memo.last < 55 * 60e3 ? memo.text : '', sheet = new Set(M.sheet(c).map(f => f.t));
+  const inPrompt = t => warm ? warm.includes(t) : sheet.has(t);
+  // aflate sau schimbate de când e înghețată fișa: le știe din prima, nu după o oră
+  const fresh = warm ? (c.facts || []).filter(f => M.live(f) && f.k !== 'lex' && sheet.has(f.t) && !warm.includes(f.t)).slice(-5) : [];
+  const facts = [...fresh, ...M.facts(c, now, before, t => inPrompt(t) || fresh.some(f => f.t === t), 4)];
+  const who = f => f.w != null && duoOn(c) ? `(doar ${duoNm(c, f.w)} știe asta) ` : '';
+  const old = f => f.k === 'urm' && Date.now() - (f.ts || 0) > 21 * 864e5 ? ` (plan de acum ${gapText(Date.now() - f.ts)})` : '';
+  const u = S.userName.trim() || 'utilizatorul', asked = M.asks(now), say = (m, n) => `${m.role === 'user' ? u : 'tu'}: „${plain(stripMood(stripReact(m.text))).replace(/\s+/g, ' ').trim().slice(0, n)}”`;
+  const eps = M.episodes(ms, Math.min(ch._from || 0, i), now, before).map(e => { const m = ms[e.at], nx = asked ? ms.slice(e.at + 1, e.at + 3).find(x => x.text && !x.err && x.role !== m.role && x.role !== 'sys') : null;
+    return {d:m.ts ? fmtD({day:'numeric', month:'long', ...(new Date(m.ts).getFullYear() !== new Date().getFullYear() ? {year:'numeric'} : {})}, new Date(m.ts)) : 'mai demult', t:say(m, 240) + (nx ? '; ' + say(nx, 160) : '')}; });
+  ch._mem = [...facts.map(f => f.t), ...eps.map(e => e.d + ' · ' + e.t)];
+  let x = '';
+  if(facts.length) x += ` (din ce știi despre ${u}: ${facts.map(f => who(f) + f.t + old(f) + (f.rep ? ` [nu mai e valabil: ${f.rep}]` : '')).join('; ')})`;
+  if(eps.length) x += ` (îți amintești din conversațiile voastre mai vechi: ${eps.map(e => e.d + ', ' + e.t).join(' | ')})`;
+  if(x) x += ' (folosește amintirile doar dacă se leagă firesc de ce spune acum; nu le enumera și nu spune că le-ai căutat)';
+  if(asked) x += ` (te întreabă de ceva din trecut: răspunde după ce știi, după conversația de mai sus sau după amintiri; dacă nu apare nicăieri, recunoaște firesc că nu mai știi exact, nu inventa)`;
+  return x;
+}
 // ce adaugă aplicația la mesajul tău (nu în promptul de sistem, ca să rămână în cache)
 function turnExtras(c, ch, opts = {}){
   let x = '';
   const chat = ch;   // 7.8: conversația pentru care se scrie răspunsul (nu cea deschisă pe ecran)
   const freshTurn = !opts.pro && !opts.sched && !opts.cont;   // răspuns la un mesaj nou de-al tău
   x += cRulesNote(c);   // 9.74: regulile voastre, la fiecare tură
+  delete ch._mem; if(freshTurn) try{ x += memRecall(c, ch); }catch(e){ console.warn('Memoria: căutarea', e); }   // 17.22
   // dacă ultimele răspunsuri s-au terminat toate cu întrebări, cerem explicit o pauză de la întrebări
   const ais = (chat && chat.msgs || []).filter(m => m.role === 'ai' && m.text && !m.err && !m.pending).slice(-3);
   const q = ais.filter(m => /\?\s*(\*[^*]*\*\s*)?$/.test(stripMood(m.text).trim())).length;
@@ -9137,7 +9163,7 @@ function turnExtras(c, ch, opts = {}){
   const ms = (chat && chat.msgs || []).filter(m => !m.err && m.ts && !m.pending), li = ms.map(m => m.role).lastIndexOf('user');
   const gapNow = li > 0 ? ms[li].ts - ms[li - 1].ts : 0;
   if(freshTurn && gapNow > 3 * 36e5){
-    const f = (c.facts || []).find(z => z.k === 'urm' && !z.asked && Date.now() - (z.ts || 0) > 6 * 36e5);
+    const f = (c.facts || []).find(z => z.k === 'urm' && !z.asked && !z.off && Date.now() - (z.ts || 0) > 6 * 36e5 && Date.now() - (z.ts || 0) < 21 * 864e5);
     if(f){ f.asked = Date.now(); saveChars(); x += ` (îți amintești că urma să i se întâmple: „${f.t}”. Întreabă-l firesc cum a fost, dacă se potrivește cu ce-ți scrie acum)`; }
     x += ' (între timp, în ziua ta s-a întâmplat ceva mărunt, potrivit cu programul și viața ta; dacă se leagă, povestește-i scurt, din proprie inițiativă)';
   }
@@ -9740,7 +9766,7 @@ function crossTags(c, ch, full, m){
 // 9.97 / 9.98: fișa scurtă a celei care intră (în chat sau pe apel): persona, relația cu prima, cu tine, ce știe despre tine
 function guestSys(c, o){
   const u = S.userName.trim() || 'el', nw = socNowOf(c, o), lg = socLogOf(c, o).filter(e => e.k !== 'plot' || plotFor(o)).slice(-3).map(e => '- ' + e.t).join('\n');
-  const facts = (o.facts || []).filter(f => f && f.t).slice(-8).map(f => '- ' + f.t).join('\n');
+  const facts = window.TaifasMemory.top(o, 8).map(f => '- ' + f.t).join('\n');
   return [`Ești ${o.name}. ${o.persona || ''}`.trim(), o.speech && `Cum vorbești: ${o.speech}`,
     `Pe ${c.name} o cunoști: ${relBetween(c, o) || 'vă cunoașteți bine'}${nw ? '; acum: ' + nw.t : ''}.`,
     `Relația ta cu ${u}: ${relOf(o).name}.`, facts && `Ce știi tu despre ${u}:\n${facts}`, lg && `Ce s-a întâmplat recent între tine și ${c.name}:\n${lg}`,
@@ -10011,7 +10037,7 @@ async function bgAnalyze(c, ch){
   const last = ch.msgs.filter(m => (m.text || m.gift) && !m.err && !m.pending).slice(-14).map(m => spk(m, u, c.name) + ': ' + (m.to != null && duoOn(c) ? `(către ${duoNm(c, m.to)}) ` : '') + (m.gift ? `[i-a dăruit ${m.gift.n}] ` : '') + plain(stripMood(m.text || '')).slice(0, 300)).join('\n');
   if(!last) return;
   const b = bondOf(c), gap = (() => { const us = ch.msgs.filter(m => m.role === 'user' && m.ts); return us.length > 1 ? (us[us.length - 1].ts - us[us.length - 2].ts) / 864e5 : 0; })();
-  const known = (c.facts || []).map(f => '- ' + f.t).join('\n') || '(nimic)';
+  const known = knownFacts(c, last);
   try{
     await later('analiza', c.id, 'Analizezi o conversație dintr-o poveste: ce informații noi apar și cum evoluează relația. Răspunzi DOAR cu JSON valid, în română.',
 `Personaj: ${c.name}. Partenerul de discuție: ${u}.
@@ -10028,7 +10054,8 @@ A) "fapte": lucruri NOI (nu cele știute), max 5, câte o propoziție de max 14 
 - "urmează": ceva ce urmează să i se întâmple lui ${u} și despre care merită întrebat mai târziu, cu momentul dacă l-a spus;
 - "glumă": o glumă internă, o poreclă sau o expresie născută între ei;
 - "limbaj": un cuvânt, o expresie, un fel de a spune sau o poreclă care ține de felul în care vorbește ${u} sau de limbajul lor (cum îi spune el ei, o expresie pe care o tot folosește), scrisă exact, între ghilimele, și pe scurt cum o folosește.
-Fără ce face doar în scenă, fără presupuneri. Poate fi [].${duoOn(c) ? `
+Fără ce face doar în scenă, fără presupuneri. Poate fi [].
+Dacă un "fapt" nou arată că unul deja știut NU mai e valabil (s-a mutat, și-a schimbat jobul, s-au despărțit…), pune și "vechi": textul exact al faptului știut pe care îl înlocuiește. Altfel nu pune "vechi".${duoOn(c) ? `
 La fiecare fapt pune și "cine": "${duoNm(c, 0)}" sau "${duoNm(c, 1)}" dacă ${u} i-a spus-o doar ei (mesajul lui începea cu „(către …)”), altfel "amândouă".` : ''}
 B) "relatie": cum s-a schimbat, realist, cu pași mici (de obicei -3..+4): trust (crește când e sincer, ține minte, o susține; scade când minte, ignoră, își bate joc), warm (apropiere, afecțiune), tension (o mică supărare reală: nepoliticos, a uitat ceva important, a lipsit mult după o promisiune; scade când se lămuresc; nu inventa conflicte), why (motivul tensiunii sau gol), moment (doar dacă s-a întâmplat ACUM ceva memorabil și nou: secret, gluma, sprijin, cearta, impacare, incredere, amintire, dor, surpriza; altfel null; "t" = propoziție scurtă la persoana a II-a plural).
 JSON: {"fapte":[{"t":"…","tip":"fapt"}],"relatie":{"trust":0,"warm":0,"tension":0,"why":"","moment":null}}`, {max:600, tag:'fundal'});
@@ -10039,9 +10066,9 @@ LATER.analiza = async (out, d, cid) => {   // 8.19: rezultatul analizei (direct 
   try{
     const j = parseJSON(out);
     const wOf = x => { if(!duoOn(c) || !x || !x.cine) return null; const n = pnorm(x.cine); for(const k of [0, 1]) if(n && (n === pnorm(duoNm(c, k)) || n === pnorm(duoNm(c, k).split(' ')[0]))) return k; return null; };   // 14.3
-    const arr = (Array.isArray(j.fapte) ? j.fapte : []).map(x => ({t:faraLiniute(String(x && x.t || '').trim()), w:wOf(x), k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''}))
+    const arr = (Array.isArray(j.fapte) ? j.fapte : []).map(x => ({t:faraLiniute(String(x && x.t || '').trim()), old:x && typeof x.vechi === 'string' ? x.vechi : '', w:wOf(x), k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''}))
       .filter(x => x.t && !(c.facts || []).some(f => f.t === x.t)).slice(0, 5);
-    if(arr.length) c.facts = (c.facts || []).concat(arr.map(x => ({t:x.t, ts:Date.now(), ...(x.k ? {k:x.k} : {}), ...(x.w != null ? {w:x.w} : {})}))).slice(-40);
+    if(arr.length) window.TaifasMemory.add(c, arr);
     if(j.relatie && typeof j.relatie === 'object') applyBond(c, j.relatie);
     await saveChars();
   }catch(e){}
@@ -10210,7 +10237,7 @@ async function translateMsg(m){
 /* ───────── 📱 8.15: telefonul personajului (galerie, muzică, notițe) ───────── */
 async function genPhone(c){
   const u = S.userName.trim() || 'el';
-  const facts = (c.facts || []).slice(-10).map(f => f.t).join('; ');
+  const facts = window.TaifasMemory.top(c, 10).map(f => f.t).join('; ');
   const ev = (c.ev || []).filter(e => e.d >= dayKey(Date.now())).slice(0, 3).map(e => e.d + ': ' + e.t).join('; ');
   const out = await stream('Creezi conținutul realist al telefonului unui personaj. Răspunzi DOAR cu JSON valid.', [{role:'user', text:
 `Personaj: ${c.name}. ${c.tag ? c.tag + '. ' : ''}${c.city ? 'Locuiește în ' + c.city + '. ' : ''}${c.persona ? c.persona.slice(0, 1200) : ''}
@@ -13053,7 +13080,7 @@ function typeMs(m){
 }
 
 function sysFor(c, ch){
-  const core = JSON.stringify([c.id, c.name, c.persona, c.speech, c.aspect, ch && ch.scene, S.userName, S.userAbout, S.userBday, S.vmsg, S.len, S.model, learnOn(c) ? c.learn.lang + c.learn.lvl : '', canRequestPhoto(c), canAutoPhoto(c), (c.stickers || []).length, c.rel && c.rel.lock, relOf(c).lv, modeOf(ch), S.rpStyle]);
+  const core = JSON.stringify([c.memV || 0, c.id, c.name, c.persona, c.speech, c.aspect, ch && ch.scene, S.userName, S.userAbout, S.userBday, S.vmsg, S.len, S.model, learnOn(c) ? c.learn.lang + c.learn.lvl : '', canRequestPhoto(c), canAutoPhoto(c), (c.stickers || []).length, c.rel && c.rel.lock, relOf(c).lv, modeOf(ch), S.rpStyle]);
   const old = ch && sysMemo.get(ch);
   if(S.stableSys !== 'off' && old && old.core === core && old.from === ch._from && Date.now() - old.last < 55 * 60e3){ old.last = Date.now(); return old.text; }   // după o pauză lungă cache-ul e oricum expirat: atunci se reface
   const text = systemFor(c, ch);
@@ -13086,8 +13113,8 @@ function duoSys(c, u){
 function systemFor(c, ch){
   const u = S.userName.trim() || 'utilizatorul';
   const chatM = modeOf(ch) === 'chat';
-  const lex = (c.facts || []).filter(f => f.k === 'lex').slice(-12).map(f => '- ' + f.t).join('\n');
-  const facts = (c.facts || []).filter(f => f.k !== 'lex').map(f => '- ' + (f.w != null && duoOn(c) ? `(doar ${duoNm(c, f.w)} știe asta) ` : '') + (f.k === 'urm' ? '(urma să i se întâmple) ' : f.k === 'gluma' ? '(glumă de-a voastră) ' : '') + f.t).join('\n');   // 14.3: ce i-a spus doar uneia
+  const lex = (c.facts || []).filter(f => f.k === 'lex' && !f.off).slice(-12).map(f => '- ' + f.t).join('\n');
+  const facts = window.TaifasMemory.sheet(c).map(f => '- ' + (f.w != null && duoOn(c) ? `(doar ${duoNm(c, f.w)} știe asta) ` : '') + (f.k === 'urm' ? '(urma să i se întâmple) ' : f.k === 'gluma' ? '(glumă de-a voastră) ' : '') + f.t).join('\n');   // 14.3: ce i-a spus doar uneia
   return [
     ...(duoOn(c) ? duoSys(c, u) : [
     `Ești ${c.name}. Joci acest personaj într-o conversație privată cu ${u}. Rămâi mereu în personaj; nu spui că ești un AI.`,
@@ -13556,6 +13583,7 @@ async function reply(target, opts = {}){
         for(let k = li - 1; k >= 0; k--) if(ctx[k].role === 'user'){ ctx[k]._cache = true; break; }
       } else for(let k = li - 1; k >= 0; k--) if(ctx[k].role === 'assistant'){ ctx[k]._cache = true; break; }
       let extra = turnExtras(c, ch, opts) + afterCall(ch, opts);   // 12.6
+      if(ch._mem && ch._mem.length) m.mem = ch._mem.slice(0, 7); else delete m.mem; delete ch._mem;   // 17.22: se vede din meniul mesajului
       if(!opts.pro && !opts.sched && !opts.cont && opts.tag !== 'apel' && !call && um) extra += lenHint(um, ch);   // 9.49 (2)
       if(!opts.pro && !opts.sched && !opts.cont && opts.tag !== 'apel' && !call && !m.note) extra += writtenTurnHint(ch, idx);
       if(!opts.cont){ const w = await weatherOf(c).catch(() => null);   // 9.80 (3): vremea doar când s-a schimbat sau o dată la 3 ore
@@ -13785,12 +13813,17 @@ async function suggest(){
 }
 
 /* memorie: fapte despre utilizator, per personaj */
+// 17.22: ce știe deja, pentru analiză: cele fixate și recente + cele legate de conversație (nu toată lista, ca să nu crească costul)
+function knownFacts(c, about){
+  const M = window.TaifasMemory, a = M.top(c, 26), has = new Set(a.map(f => f.t));
+  return [...a, ...M.facts(c, about, [], t => has.has(t), 24)].map(f => '- ' + f.t).join('\n') || '(nimic)';
+}
 async function extractFacts(c, ch){
   if(!aiReady()) return 0;
   const u = S.userName.trim() || 'utilizatorul';
   const recent = ch.msgs.slice(-14).filter(x => x.text && !x.err).map(x => spk(x, u, c.name) + ': ' + x.text).join('\n');
   if(!recent) return 0;
-  const known = (c.facts || []).map(f => '- ' + f.t).join('\n') || '(nimic)';
+  const known = knownFacts(c, recent);
   try{
     const out = await stream('Extragi informații factuale dintr-o conversație. Scrii în română, scurt.', [{role:'user', text:
       `Ce știe deja ${c.name} despre ${u}:\n${known}\n\nConversația recentă:\n${recent}\n\nScrie lucruri NOI, de patru feluri:
@@ -13799,14 +13832,15 @@ async function extractFacts(c, ch){
 - "glumă": o glumă internă, o poreclă sau o expresie care s-a născut între ${c.name} și ${u} și care poate fi reluată;
 - "limbaj": un cuvânt, o expresie, un fel de a spune sau o poreclă care ține de felul în care vorbește ${u} sau de limbajul lor (cum îi spune el ei, o expresie pe care o tot folosește), scrisă exact, între ghilimele, și pe scurt cum o folosește.
 Fără ce se știe deja, fără ce face doar în scenă, fără presupuneri. Fiecare: o propoziție scurtă, max 14 cuvinte.
+Dacă un "fapt" nou arată că unul deja știut NU mai e valabil (s-a mutat, și-a schimbat jobul, s-au despărțit…), pune și "vechi": textul exact al faptului știut pe care îl înlocuiește. Altfel nu pune "vechi".
 Răspunde STRICT cu un array JSON (poate fi gol []): [{"t":"…","tip":"fapt|urmează|glumă|limbaj"}]`}], {max:500, cid:c.id, aux:true});
     const a = out.indexOf('['), b = out.lastIndexOf(']');
-    const arr = JSON.parse(out.slice(a, b + 1)).map(x => typeof x === 'string' ? {t:x} : {t:x && x.t, k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''})
+    const arr = JSON.parse(out.slice(a, b + 1)).map(x => typeof x === 'string' ? {t:x} : {t:x && x.t, old:x && typeof x.vechi === 'string' ? x.vechi : '', k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''})
       .map(x => ({...x, t:faraLiniute(String(x.t || '').trim())})).filter(x => x.t).slice(0, 5);
     if(!arr.length) return 0;
-    c.facts = (c.facts || []).concat(arr.map(x => ({t:x.t, ts:Date.now(), ...(x.k ? {k:x.k} : {})}))).slice(-40);
+    const added = window.TaifasMemory.add(c, arr);   // 17.22: fără limita de 40
     await saveChars();
-    return arr.length;
+    return added;
   }catch(e){ return 0; }
 }
 
@@ -14489,8 +14523,10 @@ async function charProfile(id, push = true){
     <div class="pfSec"><h3>🎙️ Vocea</h3><div class="pfVoice"><span id="pfVName">${esc(voiceLabel(c))}</span><button class="btn sm" id="pfVPlay">▶ Ascultă</button><button class="btn sm" id="pfVPick">Schimbă</button></div></div>
     <div class="pfSec"><h3><span>📔 Jurnal</span></h3><div id="pfJrn"></div>
       <div class="btns jbtn"><button class="btn sm" id="pfJrnToday">✍️ Scrie despre azi</button>${(c.journal || []).length > 3 ? '<button class="btn sm" id="pfJrnAll">Vezi tot</button>' : ''}</div></div>
-    <div class="pfSec"><h3><span>🧠 Ce știe despre ${esc(u)} · ${(c.facts || []).length}</span></h3>
+    <div class="pfSec"><h3><span>🧠 Ce știe despre ${esc(u)} · <span id="pfFactN"></span></span></h3>
+      <input id="pfFactQ" class="factq" placeholder="Caută în ce știe" autocomplete="off" hidden>
       <ul class="facts" id="pfFacts"></ul>
+      <p class="hint">📌 = ține minte mereu. Ce adaugi tu se fixează singur. Celelalte nu se mai pierd: și le amintește când vine vorba de ele.</p>
       <div class="addfact"><input id="pfFactIn" placeholder="Adaugă ceva ce să știe"><button class="btn sm" id="pfFactAdd">＋</button><button class="btn sm" id="pfFactScan" title="Caută fapte noi în conversație">🔄</button></div>
     </div>
 `;
@@ -14519,11 +14555,23 @@ async function charProfile(id, push = true){
     const picture = e.target.closest('[data-view]');
     if(picture) viewImg(picture.dataset.view,[picture.dataset.view]);
   };
+  let factAll = false, factQ = '';   // 17.22: listă cu fixare, căutare și „arată toate”
   const drawFacts = () => {
-    $('#pfFacts').innerHTML = (c.facts || []).length ? c.facts.map((f, k) => `<li><span>${f.k === 'urm' ? '🗓️ ' : f.k === 'gluma' ? '😄 ' : f.k === 'lex' ? '💬 ' : ''}${esc(f.t)}</span><button data-fx="${k}" aria-label="Șterge">✕</button></li>`).join('')
-      : `<li><span style="color:var(--tx3)">Încă nimic. Se completează singur din conversații, la câteva mesaje.</span></li>`;
-    $('#pfFacts').querySelectorAll('[data-fx]').forEach(b => b.onclick = async () => { c.facts.splice(+b.dataset.fx, 1); await saveChars(); drawFacts(); });
+    const all = c.facts || [], live = all.filter(f => !f.off), gone = all.filter(f => f.off), q = norm(factQ.trim());
+    const list = [...live.filter(f => f.pin), ...live.filter(f => !f.pin).reverse()].filter(f => !q || norm(f.t).includes(q)), shown = factAll || q ? list : list.slice(0, 12);
+    $('#pfFactN').textContent = live.length; $('#pfFactQ').hidden = live.length <= 12;
+    const ic = f => f.k === 'urm' ? '🗓️ ' : f.k === 'gluma' ? '😄 ' : f.k === 'lex' ? '💬 ' : '';
+    const row = f => `<li class="${f.pin ? 'pin' : ''}"><button data-fp="${all.indexOf(f)}" aria-label="${f.pin ? 'Nu mai fixa' : 'Ține minte mereu'}" aria-pressed="${!!f.pin}">📌</button><span>${ic(f)}${esc(f.t)}</span><button data-fx="${all.indexOf(f)}" aria-label="Șterge">✕</button></li>`;
+    $('#pfFacts').innerHTML = (shown.map(row).join('') || `<li><span style="color:var(--tx3)">${q ? 'Nimic găsit.' : 'Încă nimic. Se completează singur din conversații, la câteva mesaje.'}</span></li>`)
+      + (list.length > shown.length ? `<li class="more"><button data-fall>Arată toate (${list.length})</button></li>` : '')
+      + (gone.length && !q ? `<li class="more"><details><summary>Nu mai sunt valabile (${gone.length})</summary>${gone.slice(-40).reverse().map(f => `<div class="fold"><s>${esc(f.t)}</s>${f.by ? `<small>acum: ${esc(f.by)}</small>` : ''}<button data-fr="${all.indexOf(f)}">Pune la loc</button><button data-fx="${all.indexOf(f)}">Șterge</button></div>`).join('')}</details></li>` : '');
+    const box = $('#pfFacts'), done = async () => { c.memV = (c.memV || 0) + 1; await saveChars(); drawFacts(); };   // memV: fișa trimisă se reface imediat
+    box.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { c.facts.splice(+b.dataset.fx, 1); done(); });
+    box.querySelectorAll('[data-fp]').forEach(b => b.onclick = async () => { const f = c.facts[+b.dataset.fp]; if(f.pin) delete f.pin; else f.pin = true; await saveChars(); drawFacts(); });
+    box.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => { const f = c.facts[+b.dataset.fr]; delete f.off; delete f.by; done(); });
+    const m = box.querySelector('[data-fall]'); if(m) m.onclick = () => { factAll = true; drawFacts(); };
   };
+  $('#pfFactQ').oninput = e => { factQ = e.target.value; drawFacts(); };
   drawFacts();
   const jHTML = list => list.map(j => `<div class="jentry"><b>${fmtD({weekday:'long', day:'numeric', month:'long'}, new Date(j.day + 'T12:00'))}</b><p>${esc(j.text)}</p></div>`).join('');
   const drawJ = () => { const js = (c.journal || []).slice(0, 3); $('#pfJrn').innerHTML = js.length ? jHTML(js) : `<p style="color:var(--tx3);font-size:.88rem">Încă nicio pagină. ${esc(c.name)} scrie aici singur, a doua zi, despre fiecare zi în care ați vorbit (cel puțin 4 mesaje). Pentru azi, apasă „Scrie despre azi”.</p>`; };
@@ -14534,7 +14582,7 @@ async function charProfile(id, push = true){
     b.disabled = false; b.textContent = '✍️ Scrie despre azi';
   };
   const ja = $('#pfJrnAll'); if(ja) ja.onclick = () => openSheet(`<h4>📔 Jurnal · ${esc(c.name)}</h4><div class="pad">${jHTML(c.journal || [])}</div>`);
-  $('#pfFactAdd').onclick = async () => { const v = $('#pfFactIn').value.trim(); if(!v) return; c.facts = (c.facts || []).concat({t:v, ts:Date.now()}); $('#pfFactIn').value = ''; await saveChars(); drawFacts(); };
+  $('#pfFactAdd').onclick = async () => { const v = $('#pfFactIn').value.trim(); if(!v) return; window.TaifasMemory.add(c, [{t:v, pin:true}]); $('#pfFactIn').value = ''; await saveChars(); drawFacts(); };
   $('#pfFactScan').onclick = async () => {
     const b = $('#pfFactScan'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
     const ch = (chat && cur && cur.id === id) ? chat : await loadChat(c, c.thread || 'main');
@@ -14880,6 +14928,8 @@ function msgSheet(i){
   const opts = [];
   if(!m.err) opts.push(['↩️', 'Răspunde la mesaj', () => setReply(i)]);
   if(!m.err) opts.push(['❤️', m.react ? 'Schimbă reacția' : 'Reacționează', () => setTimeout(() => reactPicker(i), 50)]);
+  if((m.mem || []).length) opts.push(['🧠', 'Ce și-a amintit', () => setTimeout(() => openSheet(`<h4>🧠 Ce și-a amintit</h4><div class="pad"><ul class="facts">${m.mem.map(t => `<li><span>${esc(t)}</span></li>`).join('')}</ul><p class="hint">Amintirile pe care aplicația i le-a pus la îndemână pentru răspunsul ăsta. Poate să nu le fi folosit pe toate.</p></div>`), 60)]);   // 17.22
+  if(m.text && me && !m.err) opts.push(['📌', 'Ține minte asta', async () => { const c = cur, t = plain(stripMood(m.text)).replace(/\s+/g, ' ').trim().slice(0, 220); if(!t) return; window.TaifasMemory.add(c, [{t:`${S.userName.trim() || 'El'} ți-a spus: „${t}”`, pin:true}]); await saveChars(); toast(`📌 ${c.name} ține minte asta mereu.`); }]);
   if(m.text) opts.push(['📋', 'Copiază', () => { navigator.clipboard?.writeText(m.text); toast('Copiat'); }]);
   if(m.text && !me) opts.push(['🔊', 'Citește cu voce', () => say(m.text, m)]);
   if(m.text && !me && learnOn(cur)) opts.push(['🔤', m.tr ? (m.trOn ? 'Ascunde traducerea' : 'Arată traducerea') : 'Tradu în română', () => translateMsg(m)]);
