@@ -1,0 +1,429 @@
+#livingWorlds {
+  color-scheme: dark;
+  background: #10191d;
+  color: #ecf4f3;
+  border: 1px solid #395359;
+  border-radius: 20px;
+  width: min(940px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(890px, calc(100dvh - 24px));
+  padding: 0;
+  overflow: auto;
+  font: inherit;
+}
+
+#livingWorlds::backdrop { background: rgb(5 12 14 / 76%); }
+#livingWorlds *, #livingWorlds *::before { box-sizing: border-box; }
+#livingWorlds > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #16272b;
+  padding: 16px clamp(14px, 4vw, 32px);
+  border-bottom: 1px solid #395359;
+}
+#livingWorlds h2, #livingWorlds h3, #livingWorlds p { margin: 0; }
+#livingWorlds h2 { font-size: clamp(1.05rem, 3.2vw, 1.65rem); }
+#livingWorlds h3 { font-size: 1rem; }
+#livingWorlds small, #livingWorlds .lw-muted { color: #adc1c3; }
+#livingWorlds .lw-body { padding: clamp(14px, 4vw, 32px); }
+#livingWorlds [role=status] { color: #f5d992; margin: 8px clamp(14px, 4vw, 32px) 0; }
+#livingWorlds [role=status]:empty { display: none; }
+#livingWorlds nav, #livingWorlds .lw-worlds, #livingWorlds .lw-clock, #livingWorlds .lw-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+#livingWorlds .lw-clock { margin: 16px 0; align-items: center; }
+#livingWorlds .lw-clock small { flex: 1 0 100%; }
+#livingWorlds nav { margin-bottom: 18px; }
+#livingWorlds form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 6px 0; }
+#livingWorlds label { display: grid; gap: 4px; font-size: .88rem; }
+#livingWorlds .lw-check { display: inline-flex; gap: 5px; align-items: center; margin-inline-end: 6px; }
+#livingWorlds fieldset { border: 1px solid #395359; border-radius: 8px; min-width: 0; }
+#livingWorlds input, #livingWorlds select, #livingWorlds textarea, #livingWorlds button {
+  font: inherit;
+  color: inherit;
+  background: #1d3136;
+  border: 1px solid #4b676b;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 10px;
+}
+#livingWorlds input[type=file] { width: min(215px, 100%); }
+#livingWorlds button, #livingWorlds summary { cursor: pointer; }
+#livingWorlds button:hover, #livingWorlds button[aria-pressed=true], #livingWorlds form > button {
+  background: #a4e7ca;
+  color: #10251c;
+}
+#livingWorlds :focus-visible { outline: 2px solid #a4e7ca; outline-offset: 2px; }
+#livingWorlds button:disabled { opacity: .6; cursor: wait; }
+#livingWorlds textarea { min-height: 72px; width: min(410px, 100%); resize: vertical; }
+#livingWorlds select { max-width: min(290px, 100%); }
+#livingWorlds article, #livingWorlds details, #livingWorlds .lw-stats > div {
+  background: #15252a;
+  border: 1px solid #324a4f;
+  border-radius: 12px;
+  margin: 6px 0;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+#livingWorlds article p { white-space: pre-wrap; margin: 4px 0; }
+#livingWorlds article button + button { margin-inline-start: 5px; }
+#livingWorlds .lw-stats { margin-bottom: 16px; }
+#livingWorlds .lw-stats strong { color: #a4e7ca; font-size: 1.25rem; }
+#livingWorlds .lw-map { display: grid; grid-auto-columns: minmax(155px, 1fr); gap: 8px; overflow: auto; }
+#livingWorlds .lw-map article { margin: 0; }
+#livingWorlds .lw-messages { max-height: 42dvh; overflow: auto; }
+#livingWorlds [data-lw-form=say] label { flex: 1 1 240px; }
+#livingWorlds [data-lw-form=say] textarea { width: 100%; }
+
+#livingWorlds .cc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+#livingWorlds .cc-grid article { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#livingWorlds .cc-content { overflow-wrap: anywhere; }
+#livingWorlds .cc-portrait {
+  aspect-ratio: 4 / 5;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #19272a;
+}
+#livingWorlds .cc-portrait:empty { display: none; }
+#livingWorlds .cc-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#livingWorlds .cc-preview-photo img { max-width: 100%; max-height: 180px; }
+#livingWorlds .cc-preview details { display: block; }
+#livingWorlds .cc-content [hidden] { display: none; }
+
+#livingWorlds {
+  --lw-line: #304349;
+  --lw-surface: #16252a;
+  --lw-accent: #a4e7ca;
+  --lw-amber: #ffcd87;
+  width: min(1110px, calc(100vw - 24px));
+  background: #10191d;
+}
+#livingWorlds > header h2 span { color: var(--lw-accent); margin-inline-start: .45rem; }
+#livingWorlds .lw-worlds { padding-bottom: 12px; border-bottom: 1px solid var(--lw-line); }
+#livingWorlds .lw-worlds > details { margin: 0; align-self: end; }
+#livingWorlds .lw-clock { gap: 10px; }
+#livingWorlds .lw-clock > strong { color: var(--lw-accent); font-variant-numeric: tabular-nums; }
+#livingWorlds nav {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px 4px 8px;
+  scrollbar-width: thin; scrollbar-color: #506168 transparent;
+}
+#livingWorlds nav button { white-space: nowrap; border-radius: 999px; }
+#livingWorlds .lw-overview { display: grid; gap: 16px; }
+#livingWorlds .lw-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #41635c;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #1d3836, #18272f 72%);
+}
+#livingWorlds .lw-hero h3 { font-size: clamp(1.35rem, 3vw, 2rem); line-height: 1.15; }
+#livingWorlds .lw-hero p { color: #b6d2cf; margin-top: 5px; }
+#livingWorlds .lw-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#livingWorlds .lw-actions button:first-child { color: #10251c; background: var(--lw-accent); }
+#livingWorlds .cc-gallery figure { margin: 8px 0; }
+#livingWorlds .cc-gallery img { width: 100%; max-height: 220px; object-fit: contain; }
+#livingWorlds .cc-gallery figcaption { color: #bfd0d1; font-size: .85rem; }
+
+#livingWorlds .lw-sim-clock { margin: 10px 0; }
+#livingWorlds .lw-sim-clock .lw-clock { margin: 8px 0 0; }
+#livingWorlds .lw-rooms, #livingWorlds .lw-present {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+#livingWorlds .lw-room {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 155px;
+  padding: 14px;
+  border-top: 3px solid var(--lw-room-color, #85b7b0);
+  background: linear-gradient(145deg, #1d3036, #16252a 70%);
+}
+#livingWorlds .lw-room[data-dept=d0] { --lw-room-color: #9dcaff; }
+#livingWorlds .lw-room[data-dept=d1] { --lw-room-color: #d3b5fd; }
+#livingWorlds .lw-room[data-dept=d2] { --lw-room-color: #ffcd87; }
+#livingWorlds .lw-room[data-dept=d3] { --lw-room-color: #ffb1a2; }
+#livingWorlds .lw-room button { justify-self: start; }
+#livingWorlds .lw-room > small { color: var(--lw-room-color, #a5cdc8); }
+#livingWorlds .lw-visit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#livingWorlds .lw-visit-head h3 { font-size: clamp(1.3rem, 3vw, 1.8rem); }
+#livingWorlds .lw-visit-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+#livingWorlds .lw-visit-nav button { border-radius: 999px; }
+#livingWorlds .lw-person-card { display: flex; align-items: start; gap: 10px; }
+#livingWorlds .lw-person-card button { margin: 3px 4px 0 0; }
+#livingWorlds .lw-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 52px;
+  height: 64px;
+  border-radius: 9px;
+  overflow: hidden;
+  color: #b6e4d7;
+  background: #294744;
+}
+#livingWorlds .lw-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#livingWorlds .lw-avatar img:not([src]) { display: none; }
+#livingWorlds [data-lw-audience] { color: #bfd0d1; margin: 8px 0; }
+
+#livingWorlds {
+  --lw-line: #344149;
+  --lw-surface: #1b242a;
+  --lw-mint: #a7e8ce;
+  width: min(1320px, calc(100vw - 24px));
+  height: min(900px, calc(100dvh - 24px));
+  max-height: none;
+  background: #171e24;
+  border-color: #708d86;
+  border-radius: 15px;
+  overflow: hidden;
+}
+#livingWorlds[open] { display: flex; flex-direction: column; }
+#livingWorlds > header {
+  flex: 0 0 auto;
+  padding: 11px 22px;
+  background: #1a2127;
+  border-color: var(--lw-line);
+}
+#livingWorlds h2 { display: flex; align-items: baseline; min-width: 0; gap: .75rem; }
+#livingWorlds > header h2 .lw-brand {
+  font-weight: 450;
+  color: #ecf4f3;
+  border-inline-start: 1px solid var(--lw-mint);
+  padding-inline-start: .75rem;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#livingWorlds .lw-top-actions { display: flex; gap: 7px; flex: 0 0 auto; align-items: center; }
+#livingWorlds .lw-organize { border-color: #81b9a5; }
+#livingWorlds .lw-close { border-color: transparent; background: transparent; padding: 5px 7px; }
+#livingWorlds .lw-close:hover { background: #34444b; color: white; }
+#livingWorlds .lw-body { flex: 1; min-height: 0; padding: 0; overflow: auto; }
+#livingWorlds .lw-chatting { display: grid; grid-template-columns: minmax(180px, 30%) minmax(0, 1fr); overflow: hidden; }
+#livingWorlds .lw-room-rail {
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+  border-inline-end: 1px solid var(--lw-line);
+  scrollbar-width: thin; scrollbar-color: #506168 transparent;
+}
+#livingWorlds .lw-room-rail > h3 { margin: 2px 2px 10px; font-size: 1.15rem; }
+#livingWorlds .lw-rooms { display: grid; grid-template-columns: 1fr; gap: 10px; }
+#livingWorlds .lw-room {
+  border: 1px solid #536167;
+  border-radius: 12px;
+  padding: 0;
+  margin: 0;
+  display: block;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1.9;
+}
+#livingWorlds .lw-room[data-active=true] { border-color: var(--lw-mint); box-shadow: inset 0 0 0 2px var(--lw-mint); }
+#livingWorlds .lw-room-link {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: #33413f;
+  text-align: start;
+  color: white;
+}
+#livingWorlds .lw-room[data-active=true] .lw-room-link { inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); border-radius: 9px; }
+#livingWorlds .lw-room-link:focus-visible { outline-offset: -4px; }
+#livingWorlds .lw-room-link:hover strong { text-decoration: underline; }
+#livingWorlds .lw-room-link .lw-room-photo { position: absolute; inset: 0; }
+#livingWorlds .lw-room-link::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, #111b20eb); }
+#livingWorlds .lw-room-link strong {
+  position: absolute;
+  left: 10px;
+  right: min(38%, 115px);
+  bottom: 10px;
+  z-index: 1;
+  font-size: clamp(.85rem, 1.65vw, 1.2rem);
+  line-height: 1.15;
+}
+#livingWorlds .lw-room-photo, .fx-room-photo {
+  background-image: url("img/fabrica-hale.jpg");
+  background-repeat: no-repeat;
+  background-size: 300% auto;
+  background-position: var(--lw-photo-x, 0%) var(--lw-photo-y, 15%);
+  background-color: #293634;
+}
+#livingWorlds [data-photo=lab], .fx-room-photo[data-photo=lab] { --lw-photo-x: 50%; }
+#livingWorlds [data-photo=break], .fx-room-photo[data-photo=break] { --lw-photo-x: 100%; }
+#livingWorlds [data-photo=warehouse], .fx-room-photo[data-photo=warehouse] { --lw-photo-y: 88%; }
+#livingWorlds [data-photo=workshop], .fx-room-photo[data-photo=workshop] { --lw-photo-x: 50%; --lw-photo-y: 88%; }
+#livingWorlds [data-photo=office], .fx-room-photo[data-photo=office] { --lw-photo-x: 100%; --lw-photo-y: 88%; }
+#livingWorlds .lw-room-people { position: absolute; bottom: 8px; right: 8px; display: flex; align-items: center; gap: 3px; z-index: 2; }
+#livingWorlds .lw-room-more { color: white; font-size: .73rem; }
+#livingWorlds .lw-person-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  border: 1px solid #688b7e;
+  border-radius: 999px;
+  padding: 2px 10px 2px 2px;
+  background: #212e32;
+}
+#livingWorlds .lw-person-icon { padding: 0; background: #294744; border-color: #b6e4d7; }
+#livingWorlds .lw-avatar { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; }
+#livingWorlds .lw-person-icon .lw-avatar { width: clamp(21px, 2.4vw, 31px); height: clamp(21px, 2.4vw, 31px); flex-basis: auto; }
+#livingWorlds .lw-chat { min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: 14px 18px 16px; }
+#livingWorlds .lw-chat-context { flex: 0 0 auto; max-height: 49%; overflow: auto; scrollbar-width: thin; scrollbar-color: #506168 transparent; }
+#livingWorlds .lw-room-banner { height: clamp(90px, 18vh, 174px); border-radius: 8px; }
+#livingWorlds .lw-chat-heading, #livingWorlds .lw-identity {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 6px;
+}
+#livingWorlds .lw-chat-heading { justify-content: space-between; }
+#livingWorlds .lw-chat-heading h3, #livingWorlds .lw-identity h3 { font-size: clamp(1.15rem, 2.6vw, 1.85rem); }
+#livingWorlds .lw-present { display: flex; flex-wrap: wrap; gap: 6px; }
+#livingWorlds .lw-scene, #livingWorlds .lw-identity p { color: #c1ccce; font-size: .9rem; }
+#livingWorlds .lw-identity > .lw-avatar { height: 62px; width: 62px; flex-basis: 62px; }
+#livingWorlds .lw-identity > button { margin-inline-start: auto; }
+#livingWorlds .lw-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+#livingWorlds .lw-messages { flex: 1 1 auto; min-height: 50px; max-height: none; padding: 9px 5px 7px 0; scrollbar-width: thin; scrollbar-color: #506168 transparent; }
+#livingWorlds .lw-message {
+  display: flex; align-items: flex-start; gap: 9px;
+  background: none; border: 0; padding: 0; margin: 8px 0 10px;
+}
+#livingWorlds .lw-message-content { min-width: 0; max-width: min(90%, 680px); }
+#livingWorlds .lw-message-meta { display: flex; align-items: center; gap: 6px; font-size: .83rem; }
+#livingWorlds .lw-message-meta button { font-size: .68rem; background: transparent; padding: 1px 5px; }
+#livingWorlds .lw-message p { display: inline-block; border-radius: 10px; padding: 7px 10px; background: #b6decf; color: #142823; }
+#livingWorlds .lw-director { justify-content: flex-end; }
+#livingWorlds .lw-director .lw-message-meta { justify-content: flex-end; }
+#livingWorlds .lw-director p { color: #f0f7f6; background: #35474e; }
+#livingWorlds .lw-compose { flex: 0 0 auto; }
+#livingWorlds .lw-compose > button { font-size: .78rem; padding: 4px 8px; margin-bottom: 4px; }
+#livingWorlds [data-lw-form=say] { flex-wrap: nowrap; margin: 0; }
+#livingWorlds .lw-compose textarea {
+  min-height: 41px; max-height: 105px; padding: 9px 11px; resize: vertical;
+  background: #1f282f; border-color: #6b797e;
+}
+#livingWorlds .lw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#livingWorlds .lw-organizing { padding: 18px; }
+#livingWorlds .lw-organizing nav { padding: 1px 1px 8px; }
+#livingWorlds .lw-settings-clock { margin-top: 18px; }
+#livingWorlds .cc-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+#livingWorlds .cc-heading > h3 { font-size: clamp(1.25rem, 2.6vw, 1.8rem); }
+#livingWorlds .cc-tools { display: flex; align-items: end; gap: 9px; flex-wrap: wrap; margin-bottom: 10px; }
+#livingWorlds .cc-tools > details { margin: 0; }
+#livingWorlds .cc-key { display: none; }
+#livingWorlds .cc-grid article { text-align: center; padding: 13px 10px; }
+#livingWorlds .cc-grid article:not([hidden]) { display: grid; justify-items: center; align-content: start; gap: 4px; }
+#livingWorlds .cc-grid article p { margin: 1px 0; font-size: .85rem; }
+#livingWorlds .cc-grid .cc-portrait {
+  display: grid; place-items: center; width: min(92px, 100%); aspect-ratio: 1; margin-bottom: 3px;
+  height: auto; border: 1px solid #94baac; border-radius: 50%; color: #b6e4d7;
+}
+#livingWorlds .cc-portrait img { object-fit: cover; }
+#livingWorlds .cc-bulk-choice { display: none; }
+#livingWorlds .cc-content:has(.cc-bulk[open]) .cc-bulk-choice { display: inline-flex; }
+@media (max-width: 660px) {
+  #livingWorlds { width: calc(100vw - 8px); height: calc(100dvh - 8px); }
+  #livingWorlds > header { padding: 9px 10px; }
+  #livingWorlds .lw-chatting { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+  #livingWorlds .lw-room-rail { padding: 7px 9px; border-inline-end: 0; border-bottom: 1px solid var(--lw-line); }
+  #livingWorlds .lw-room-rail > h3 { margin: 1px 1px 5px; font-size: .9rem; }
+  #livingWorlds .lw-rooms { display: flex; overflow: auto; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: #506168 transparent; }
+  #livingWorlds .lw-room { flex: 0 0 134px; min-height: 72px; }
+  #livingWorlds .lw-room-link strong { font-size: .8rem; left: 6px; bottom: 6px; }
+  #livingWorlds .lw-room-people { bottom: 5px; right: 4px; gap: 1px; }
+  #livingWorlds .lw-room-people .lw-person-icon:nth-of-type(n+2) { display: none; }
+  #livingWorlds .lw-room-more { display: none; }
+  #livingWorlds .lw-chat { padding: 8px 10px 11px; }
+  #livingWorlds .lw-chat-context { max-height: 54%; }
+  #livingWorlds .lw-room-banner { height: clamp(66px, 12vh, 105px); }
+  #livingWorlds .lw-organizing { padding: 10px; }
+}
+
+#livingWorlds .lw-room-rail > h3 { margin-bottom: 6px; }
+#livingWorlds .lw-crew-entry { margin: 0 0 12px; }
+#livingWorlds .lw-crew-entry > button {
+  width: 100%; text-align: start; padding: 9px 10px;
+  background: #25413d; border-color: #537970; color: #d3f0e2;
+}
+#livingWorlds .lw-room-banner { box-shadow: inset 0 -18px 22px -22px #0e171c; background-position: var(--lw-photo-x, 0%) var(--lw-photo-y, 21%); }
+#livingWorlds .lw-chat-context { padding-inline-end: 2px; }
+#livingWorlds .lw-chat-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 5px; }
+#livingWorlds .lw-chat-tools > button, #livingWorlds .lw-upload > span {
+  font-size: .79rem; padding: 5px 8px; border: 1px solid #547971; border-radius: 8px;
+  background: #23383c; color: #ddf2eb;
+}
+#livingWorlds .lw-upload { display: inline-grid; position: relative; overflow: hidden; cursor: pointer; }
+#livingWorlds .lw-upload input { opacity: 0; width: 100%; height: 100%; position: absolute; inset: 0; cursor: pointer; }
+#livingWorlds .lw-upload:focus-within { outline: 2px solid #a7e8ce; outline-offset: 2px; border-radius: 8px; }
+#livingWorlds .lw-profile-link { align-self: flex-start; background: transparent; padding: 0; border: 0; border-radius: 50%; }
+#livingWorlds .lw-identity .lw-profile-link .lw-avatar { width: 62px; height: 62px; }
+#livingWorlds .lw-identity .lw-profile-link { margin: 0; }
+#livingWorlds .lw-message-photo {
+  display: block; max-width: min(100%, 310px); max-height: 280px; object-fit: contain;
+  border-radius: 9px; margin: 5px 0; background: #223037;
+}
+#livingWorlds .lw-message-photo:not([src]) { display: none; }
+#livingWorlds .lw-affection { padding: 6px 9px; margin: 5px 0 0; }
+#livingWorlds .lw-profile-panel {
+  position: absolute; z-index: 4; right: 12px; top: 72px;
+  width: min(410px, calc(100% - 24px)); max-height: calc(100% - 90px); overflow: auto;
+  padding: 15px; border: 1px solid #658e81; border-radius: 12px;
+  background: #203036; box-shadow: 0 10px 38px #091315b8;
+}
+#livingWorlds .lw-profile-top { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+#livingWorlds .lw-profile-top .lw-avatar { width: 58px; height: 58px; flex-basis: 58px; }
+#livingWorlds .lw-profile-top button { margin-inline-start: auto; font-size: .77rem; }
+#livingWorlds .lw-profile-top p { color: #bfd0d1; font-size: .86rem; }
+#livingWorlds .lw-profile-panel details p { padding-top: 6px; white-space: pre-wrap; }
+#livingWorlds .lw-profile-gallery { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+#livingWorlds .lw-profile-gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+#livingWorlds .lw-profile-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+@media (max-width:660px) {
+  #livingWorlds .lw-crew-entry { float: right; margin: -25px 0 5px; position: relative; }
+  #livingWorlds .lw-crew-entry > button { padding: 4px 7px; font-size: .76rem; }
+  #livingWorlds .lw-rooms { clear: both; }
+}
+
+#livingWorlds .lw-inbox {
+  display: grid; gap: 5px; margin-bottom: 8px;
+}
+#livingWorlds .lw-inbox button {
+  text-align: start; font-size: .83rem; background: #25413d; border-color: #709b8e;
+}
+#livingWorlds .lw-story-label { color: #b6d2c8; font-size: .72rem; }
+#livingWorlds .lw-story-status { display: block; font-size: .77rem; margin-top: 3px; }
+#livingWorlds .lw-story-choice { margin: 4px 0 0; }
+#livingWorlds .lw-story-choice button { font-size: .82rem; padding: 5px 8px; }
+#livingWorlds .lw-story-choice button[value=decline] { color: #e9f4f3; background: #263b40; }
+#livingWorlds .lw-remember[aria-pressed=true] { color: #f5d992; border-color: #8d7e58; }
