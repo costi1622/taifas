@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.22.0';
+const APP_VER = '17.24.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -7424,6 +7424,7 @@ window.addEventListener('popstate', () => {
   // intrarea-gardă de la pornire: Înapoi închide ce e deschis; abia pe Acasă, fără nimic deschis, iese din aplicație
   if(history.state && history.state.root){
     if($('.scrim,.viewer,.wrapv,.rscrim') || setPanel || $('#vHome').hidden){ closeSheet(); closeReactPicker(); if(setPanel) closeSetPanel(true); if($('#vHome').hidden) goHome(); history.pushState(null, ''); }
+    else if(APK){ history.pushState(null, ''); APK.minimizeaza(); }   // 17.23: în APK, aplicația trece în fundal (ca WhatsApp)
     else history.back();
     return;
   }
@@ -8013,14 +8014,22 @@ function gRulesSheet(){
   $('#grRules').onclick = async e => { const b = e.target.closest('[data-rx]'); if(!b) return; const old = gc.rules.splice(+b.dataset.rx, 1)[0]; if(old) gc.msgs.push({id:uid(), role:'sys', text:'📌 Regula „' + old.t + '” nu mai e', ts:Date.now()}); await gSave(g, gc); redraw(); if(grp === g) renderGroup(); };
   $('#grRuleAdd').onclick = async () => { const v = $('#grRuleIn').value.trim(); if(!v) return; gRuleApply(gc, v); $('#grRuleIn').value = ''; await gSave(g, gc); redraw(); if(grp === g) renderGroup(); };
 }
+/* 17.24: cu prompturi master lungi, instrucțiunile comune ar purta fișele tuturor la fiecare replică. Peste prag, acolo rămâne doar
+   un rezumat, iar promptul întreg îl primește personajul care vorbește (gTurn). Sub prag, ca înainte. */
+const G_CAST_MAX = 24000;
+const gLongCast = g => gMembers(g).reduce((n, c) => n + String(c.persona || '').length, 0) > G_CAST_MAX;
+// scurta descriere pentru regizor și viața grupului: un prompt importat începe des cu titluri, deci eticheta vine prima
+const briefOf = (c, n) => (c.promptSig && c.tag ? c.tag + '. ' + String(c.persona || '') : String(c.persona || c.tag || '')).slice(0, n);
+const PROMPT_IN_GROUP = 'Fișa spune cine ești și cum te porți. Aici ești într-un grup: regulile de format ale grupului de mai sus rămân valabile, iar detaliile din fișă nu le reciți.';
 function gSharedSys(g, gc = gchat, speaker = null){
+  const longCast = !speaker && gLongCast(g);
   const u = S.userName.trim() || 'utilizatorul', ms = gMembers(g), T = gTone(g);
   const pairs = []; for(let a = 0; a < ms.length; a++) for(let b = a + 1; b < ms.length; b++){ const how = relBetween(ms[a], ms[b]); const v=gc.giCloseness?.[pairKey(ms[a].id,ms[b].id)]; pairs.push(`- ${ms[a].name} și ${ms[b].name}: ${how ? 'se cunosc: ' + how : 'se cunosc din grupul ăsta'}${v!=null ? '; apropiere permanentă '+v+'/100' : ''}`); }
   return [
     `Scrii replici într-o conversație de grup pe telefon între ${u} și personajele: ${ms.map(c => c.name).join(', ')}. La fiecare cerere afli ce personaj ești acum; scrii DOAR replica acelui personaj, în stilul lui, și rămâi mereu în personaj. Nu spui că ești un AI.`,
     giPrompt(g),
     ...ms.map(c => { const facts = ''; 
-      return [`## ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}${c.city ? ', din ' + c.city : ''}`, !speaker && c.persona && `Cine e: ${c.persona}`, !speaker && c.speech && `Cum vorbește: ${c.speech}`, !speaker && c.aspect && `Cum arată: ${String(c.aspect).slice(0, 700)}`,
+      return [`## ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}${c.city ? ', din ' + c.city : ''}`, !speaker && c.persona && `Cine e: ${longCast ? briefOf(c, 500) : c.persona}`, !speaker && c.speech && `Cum vorbește: ${c.speech}`, !speaker && c.aspect && `Cum arată: ${String(c.aspect).slice(0, 700)}`,
         `Relația cu ${u}: ${relOf(c).name}. ${liv(g) ? String(relOf(c).how || '').replace(/;?\s*pui întrebări[^.;]*/gi, '').trim() : relOf(c).how}.`,
         g.communityKey && window.TaifasCommunity?.canon?.(c, 'group'), g.factoryKey && window.TaifasFabrica?.canon?.(c, 'group'), facts && `Ce știe ${c.name} despre ${u} (din conversațiile lor):\n${facts}`].filter(Boolean).join('\n'); }),
     `## Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}: cum se cunosc între ele\n${pairs.join('\n') || '-'}\nSe vorbesc ca oameni care se știu: pe nume (sau cum se alintă), știu cum e fiecare, fac aluzie la ce au trăit împreună; nu vă prezentați și nu vă întrebați lucruri pe care le-ați ști deja.`,
@@ -8034,7 +8043,7 @@ function gSharedSys(g, gc = gchat, speaker = null){
 - Acțiuni foarte rar și scurt între *asteriscuri*. Fără liniuțe lungi, fără formule de asistent.
 - Ce a aflat un personaj doar din discuțiile private cu ${u} rămâne între ei: nu spune asta în grup și nu lasă să se înțeleagă; celelalte nu știu ce vorbește ${u} cu fiecare între patru ochi.
 - Dacă ${u} îți cere o poză sau chiar se potrivește (rar), poți spune că trimiți una; aplicația o face.`
-   ,speaker && `## Profil activ: ${speaker.name}\n${speaker.persona||''}\nCum vorbește: ${speaker.speech||''}\nCum arată: ${String(speaker.aspect||'').slice(0,700)}`].filter(Boolean).join('\n\n');
+   ,speaker && `## Profil activ: ${speaker.name}\n${speaker.persona||''}\nCum vorbește: ${speaker.speech||''}\nCum arată: ${String(speaker.aspect||'').slice(0,700)}${speaker.promptSig?'\n'+PROMPT_IN_GROUP:''}`].filter(Boolean).join('\n\n');
 }
 const gLineT = m => `${gName(m)}${m.bomb ? ' (veste mare)' : ''}: ${m.re ? '(răspunde la ' + m.re.name + ': „' + m.re.text.slice(0, 80) + '”) ' : ''}${m.img ? (m.scene ? '[poză: ' + String(m.scene).replace(/\s+/g, ' ').slice(0, 110) + '] ' : '[poză] ') : ''}${m.text || ''}`;   // 17.5: ceilalți știu ce e în poză, ca să poată reacționa la ea
 // conversația grupului, la fel pentru toate personajele: câte un bloc pe mesaj; fereastra se mută din 20 în 20 (9.51)
@@ -8052,6 +8061,7 @@ function gTurn(c, g, gc = gchat, x = {}){
   const recent = gc.msgs.slice(-8).filter(q => q.reacts && Object.keys(q.reacts).length).map(q => `„${plain(q.text || '[poză]').slice(0, 50)}” (${gName(q)}): ${Object.entries(q.reacts).map(([id, e]) => (id === 'me' ? u : (charById(id) || {}).name) + ' ' + e).join(', ')}`).join('\n');
   return [
     `--- Acum e rândul tău. Ești ${c.name}.`,
+    !x.session && c.persona && gLongCast(g) && `## Fișa ta completă\n${c.persona}\n${PROMPT_IN_GROUP}`,
     
     nc(gPresenceContext(gc,!!x.session)),
     x.session && `Use ${giLength(x.session)<=320?"one concise natural message":"one or two natural messages"}. If the last exchange has resolved its question, introduce a different relevant topic from your own routine; do not force a topic change during an open question.`,
@@ -8753,7 +8763,7 @@ async function gLife(g, opts = {}){
   try{
     const out = await stream('Scrii continuarea realistă a unui chat de grup între personaje. Răspunzi DOAR cu JSON valid, în română.', [{role:'user', text:
 `Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}. Canon: ${g.masterPrompt || ''}\nPersonajele:
-${ms.map(c => `- ${c.name}: ${String(c.persona || c.tag || '').slice(0, 220)}${c.speech ? ' Vorbește: ' + c.speech : ''}`).join('\n')}
+${ms.map(c => `- ${c.name}: ${briefOf(c, 220)}${c.speech ? ' Vorbește: ' + c.speech : ''}`).join('\n')}
 ${giPrompt(g)}\n${fx ? fx.note + '\n' : ''}${gc.dyn ? 'Dinamica grupului: ' + gc.dyn + '\n' : ''}${msgs.length ? 'Ultimele mesaje:\n' + gc.msgs.slice(-12).map(gLine).filter(Boolean).join('\n') : 'Grupul e nou, încă nu și-a scris nimeni.'}
 ${u} a lipsit ${gapText(gap)} (acum e ${new Date().toLocaleString('ro-RO', {weekday:'long', hour:'2-digit', minute:'2-digit'})}). Între timp personajele și-au scris între ele, fără ${u}: ${gTone(g).life} mesaje scurte, ca într-un grup real.${(gc.rules || []).length ? ' Regulile grupului, stabilite de ' + u + ', le respectă: ' + gc.rules.map(r => r.t).join('; ') + '.' : ''}${gTone(g).sys ? ' ' + gTone(g).sys : ''}${gRelLines(gc, ms) ? ' Relațiile dintre ele: ' + gRelLines(gc, ms) + '.' : ''} Vorbesc UNA CU ALTA: își răspund, se tachinează, se contrazic, își povestesc ce au mai făcut, pun întrebări una alteia; fiecare în stilul ei; poate o pomenesc pe ${u} sau îl strigă la final. Să participe cel puțin două. Nu scrie mesaje de la ${u}.
 JSON: {"summary":"pe scurt, un rând: ce au vorbit cât ai lipsit","messages":[{"name":"","text":"","min":30}]}  ("name" = exact unul dintre: ${ms.map(c => c.name).join(', ')}; "min" = câte minute după ultimul mesaj, crescător, între 1 și ${mins})`}], {max:1800, signal:ac.signal, cid:ms[0].id, tag:'grup', aux:true});   // 9.60: „cât ai lipsit” pe Haiku
@@ -8814,7 +8824,7 @@ async function fxScene(g, o){
   const gc0 = await fxTarget(g), u = S.userName.trim() || 'utilizatorul';
   const out = await stream('Scrii replicile unor colegi într-un chat de grup, despre ce se întâmplă acum la fabrică. Răspunzi DOAR cu JSON valid, în română.', [{role:'user', text:
 `Personajele care scriu:
-${ms.map(c => `- ${c.name}: ${String(c.persona || c.tag || '').slice(0, 260)}${c.speech ? ' Vorbește: ' + c.speech : ''}\n  ${window.TaifasFabrica?.staffContext?.(c.id, g) || ''}`).join('\n')}
+${ms.map(c => `- ${c.name}: ${briefOf(c, 260)}${c.speech ? ' Vorbește: ' + c.speech : ''}\n  ${window.TaifasFabrica?.staffContext?.(c.id, g) || ''}`).join('\n')}
 ${giPrompt(g)}
 Ultimele mesaje:\n${gc0.msgs.slice(-8).map(gLine).filter(Boolean).join('\n') || '-'}
 CE S-A ÎNTÂMPLAT: ${o.note}
@@ -15419,6 +15429,7 @@ async function bioRegister(){
    Worker-ul ține doar ora + titlul notificării; la ora respectivă (Cron, la fiecare minut) trimite o notificare goală, iar
    service worker-ul își ia titlul de la /v1/push/pending și o afișează. Atingi notificarea → se deschide conversația, iar
    mesajul se scrie atunci (cu cheia ta), datat la ora promisă. Nu se afișează nimic dacă aplicația e deschisă pe ecran. */
+const APK = window.TAIFAS_APK || null;   // 17.23: aplicația Android; notificările se programează direct în telefon, fără Worker
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 async function wkFetch(path, opt = {}){
   const r = await fetch(wkUrl() + path, {...opt, headers:{...(opt.body ? {'content-type':'application/json'} : {}), ...(S.wkTok ? {authorization:'Bearer ' + S.wkTok.trim()} : {})}});
@@ -15431,6 +15442,7 @@ async function pushCfgToSW(){
   if(sw) sw.postMessage({cfg:{wk:wkUrl(), tok:S.wkTok ? S.wkTok.trim() : ''}});
 }
 async function pushEnable(){
+  if(APK){ if(!await APK.notifCere()) throw new Error('Notificările nu sunt permise. Permite-le din setările telefonului pentru Taifas.'); S.pushOn = true; saveSettings(); pushResched(); return; }
   if(!pushOk()) throw new Error('Telefonul nu permite notificări pentru Taifas. Deschide Taifas din aplicația instalată și permite notificările din setările telefonului.');
   if(!S.wkBase) throw new Error('Pune întâi adresa Worker-ului în Setări → Poze.');
   const perm = await Notification.requestPermission(); if(perm !== 'granted') throw new Error('Notificările nu sunt permise. Permite-le din setările telefonului pentru Taifas.');
@@ -15441,14 +15453,15 @@ async function pushEnable(){
   if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:unb64u(key)});
   await wkFetch('/push/sub', {method:'POST', body:JSON.stringify({sub:sub.toJSON()})});
   await pushCfgToSW();
-  S.pushOn = true; saveSettings();
-  for(const c of chars) for(const x of c.sched || []) if(x.at > Date.now()) pushAt('s:' + x.id, x.at, c.name, '💬 Ți-a scris un mesaj', 'c:' + c.id);
+  S.pushOn = true; saveSettings(); pushResched();
 }
+function pushResched(){ for(const c of chars) for(const x of c.sched || []) if(x.at > Date.now()) pushAt('s:' + x.id, x.at, c.name, '💬 Ți-a scris un mesaj', 'c:' + c.id); }
 function pushAt(id, at, title, body, go){
+  if(APK){ if(S.pushOn) APK.notifPune(id, at, title, body, go); return; }
   if(!S.pushOn || !S.wkBase) return;
   wkFetch('/push/at', {method:'POST', body:safeJSON({id, at, title, body, url:'./?go=' + encodeURIComponent(go || 'last')})}).catch(e => console.warn('push', e.message));
 }
-function pushCancel(id){ if(S.pushOn && S.wkBase) wkFetch('/push/at?id=' + encodeURIComponent(id), {method:'DELETE'}).catch(() => {}); }
+function pushCancel(id){ if(APK){ APK.notifScoate(id); return; } if(S.pushOn && S.wkBase) wkFetch('/push/at?id=' + encodeURIComponent(id), {method:'DELETE'}).catch(() => {}); }
 // „îți scrie primul” după PRO_H ore de liniște: notificarea se reprogramează după fiecare mesaj din conversație
 function pushPro(c, ch){   // 8.17.1: urmează treptele (8h/24h/72h); după ultima treaptă nu mai sună degeaba
   if(S.pro !== 'on' || !c) return;
@@ -15457,6 +15470,16 @@ function pushPro(c, ch){   // 8.17.1: urmează treptele (8h/24h/72h); după ulti
 }
 function drawPush(){
   const box = $('#stPushBox'); if(!box) return;
+  if(APK){
+    const ok = S.pushOn && APK.notifPermis();
+    box.innerHTML = `<p class="hint" style="margin-top:0">Telefonul sună ca la WhatsApp când îți scrie un personaj: mesajele promise (⏰) și „îți scrie primul” după ${PRO_H} ore de liniște, chiar cu aplicația închisă. Orele stau doar în telefon, fără Worker. Textul se scrie când deschizi notificarea.</p>
+      <div class="btns">${ok ? '<button class="btn sm" id="stPushTest">🔔 Trimite o notificare de test</button><button class="btn sm dan" id="stPushOff">Oprește</button>' : '<button class="btn pri" id="stPushOn">🔔 Pornește notificările</button>'}</div><div class="status" id="stPushRes"></div>`;
+    const say = (c, t) => { const r = $('#stPushRes'); r.className = 'status ' + c; r.textContent = t; };
+    const on = $('#stPushOn'); if(on) on.onclick = async () => { try{ await pushEnable(); drawPush(); say('ok', '✓ Pornite. Trimite o notificare de test.'); }catch(e){ say('err', '✗ ' + e.message); } };
+    const te = $('#stPushTest'); if(te) te.onclick = () => { APK.notifAcum('Taifas', '🔔 Notificările merg'); say('ok', '✓ Trimisă. Ar trebui să apară sus, în bara telefonului.'); };
+    const off = $('#stPushOff'); if(off) off.onclick = () => { S.pushOn = false; saveSettings(); APK.notifScoateTot(); drawPush(); };
+    return;
+  }
   box.innerHTML = `<p class="hint" style="margin-top:0">Telefonul sună ca la WhatsApp când îți scrie un personaj: mesajele promise (⏰) și „îți scrie primul” după ${PRO_H} ore de liniște, chiar cu aplicația închisă. Merg prin Worker-ul tău Cloudflare (v7), fără cost în plus; el ține minte doar ora și numele personajului, iar textul se scrie când deschizi notificarea.</p>
     <div class="btns">${S.pushOn ? '<button class="btn sm" id="stPushTest">🔔 Trimite o notificare de test</button><button class="btn sm dan" id="stPushOff">Oprește</button>' : '<button class="btn pri" id="stPushOn">🔔 Pornește notificările</button>'}</div>
     <div class="status" id="stPushRes"></div>
@@ -20454,7 +20477,9 @@ let setPanel = null, setPanelPushed = false;
 /* 8.7: actualizare din aplicație. Codul vine oricum din rețea la pornire;
    asta prinde versiunile apărute cât aplicația a stat deschisă și forțează reîncărcarea curată. */
 let updLast = 0, updBusy = false;
+const verNum = v => String(v || '').split('.').reduce((n, x) => n * 1000 + (+x || 0), 0);
 async function latestVer(){
+  if(APK){ const v = await APK.versiuneNoua(); return verNum(v) > verNum(APP_VER) ? v : APP_VER; }   // 17.23: din Releases, nu din fișierele APK-ului
   // 17.3: sursa unică e version.json (câțiva octeți), nu app.js (~2 MB) descărcat la fiecare verificare
   try{
     const r = await fetch('version.json?u=' + Date.now(), {cache: 'no-store'});
@@ -20478,6 +20503,11 @@ function updProgress(t, p, err){
 }
 async function applyUpdate(target){
   if(updBusy) return; updBusy = true;
+  if(APK){   // descarcă APK-ul nou; Android cere confirmarea instalării, iar datele rămân
+    updProgress('Se descarcă versiunea nouă…', 1);
+    APK.actualizeaza(d => { if(d.er){ updBusy = false; updProgress('Actualizarea nu a reușit (' + d.er + '). Datele tale sunt neatinse.', 0, true); } else { updProgress(d.gata ? 'Confirmă instalarea pe ecranul telefonului.' : 'Se descarcă versiunea nouă… ' + d.p + '%', d.p); if(d.gata){ updBusy = false; setTimeout(() => $('#updBar')?.classList.remove('on'), 6000); } } });
+    return;
+  }
   try{
     if(!navigator.onLine) throw new Error('offline');
     updProgress('Se descarcă versiunea nouă…', 15);
@@ -21092,6 +21122,8 @@ function bind(){
   $('#btnSettings').onclick = openSettings;
   $$('#nav [data-tab]').forEach(b => b.onclick = () => { if(homeTab === b.dataset.tab){ $('#homeScroll').scrollTo({top:0, behavior:'smooth'}); return; } homeTab = b.dataset.tab; renderHome(); $('#homeScroll').scrollTop = 0; const sc = $('#homeScroll'); sc.classList.remove('tabin'); void sc.offsetWidth; sc.classList.add('tabin'); });
   $('#obStart').onclick = () => openSettings();
+  $('#obImport').onclick = () => $('#stImpFile').click();   // 17.23
+  if(APK) $('#obImpHint').textContent = 'Vii din Taifas din Chrome? Acolo: Setări → Backup → descarcă, apoi alege fișierul aici. Cheile API nu intră în backup, deci le scrii din nou.';
   $$('#stMode button').forEach(b => b.onclick = () => applyMode(b.dataset.v));
   $('#stFind').addEventListener('input', e => runFind(e.target.value));
   $('#stFindRes').addEventListener('click', e => { const b = e.target.closest('[data-fi]'); if(b) goFind(+b.dataset.fi); });
@@ -21522,6 +21554,7 @@ async function init(){
   // 8.4: ecranul modern revine; logo-ul stă exact unde îl lasă ecranul Android (centru, ~22% din lățime), deci trecerea nu se vede
   requestAnimationFrame(() => requestAnimationFrame(() => { const sp = $('#splash'); if(!sp) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 220); }));   // 11.7: imediat ce Acasă e gata (înainte: 1,3 s fix)
   navigator.storage?.persist?.().catch(() => {});
+  if(APK){ APK.laGo = g => whenUnlocked(() => runShortcut(g)); const g = APK.goInAsteptare(); if(g) APK.laGo(g); if(S.pushOn) pushResched(); }   // 17.23: atingerea unei notificări; după o restaurare, orele se pun din nou în telefon
   setTimeout(runDueSched, 1500);
   setInterval(runDueSched, 30e3);
   setTimeout(jrnSweep, 6000); setInterval(jrnSweep, 30 * 60e3);

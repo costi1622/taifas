@@ -151,12 +151,43 @@
 
   const isInteractiveCatalog = value => object(value) && Number.isSafeInteger(Number(value.version)) && Number(value.version) >= 10 && Array.isArray(value.characters);
 
+  // 17.24: promptul master al fiecărui personaj, din exportul tău. Un câmp numit doar „prompt” nu e folosit: poate fi un prompt de imagine.
+  const PROMPT_KEYS = ['masterprompt', 'characterprompt', 'promptmaster', 'mastercharacterprompt', 'charactermasterprompt', 'promptcaracter', 'promptpersonaj'];
+  const flatKey = key => key.normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase();
+  const promptKeys = row => Object.keys(row).filter(key => PROMPT_KEYS.includes(flatKey(key)) && row[key] != null && row[key] !== '');
+  const cutTag = text => typeof text !== 'string' || text.length <= fields.tag ? text : text.slice(0, fields.tag - 1).replace(/\s+\S*$/, '') + '…';
+  function promptOf(row) {
+    const who = String(row.name || row.id), keys = promptKeys(row);
+    if (!keys.length) return '';
+    check(keys.length === 1 || keys.every(key => row[key] === row[keys[0]]), 'Două prompturi master diferite la ' + who + ' (' + keys.join(', ') + '). Păstrează unul.');
+    const value = row[keys[0]];
+    check(typeof value === 'string', 'Promptul master de la ' + who + ' trebuie să fie text.');
+    const text = value.trim().replace(/\{\{\s*char\s*\}\}/gi, () => String(row.name || '').trim()).replace(/\{\{\s*user\s*\}\}/gi, 'utilizatorul');
+    check(text.length <= fields.persona, 'Promptul master de la ' + who + ' are ' + text.length + ' de caractere. Maximum: ' + fields.persona + '.');
+    return text;
+  }
+  function promptInfo(data) {
+    const ids = new Set(), ignored = new Set();
+    for (const row of data.characters) {
+      if (promptOf(row)) ids.add(row.id);
+      for (const key of Object.keys(row)) if (/prompt/i.test(key) && !PROMPT_KEYS.includes(flatKey(key)) && typeof row[key] === 'string' && row[key].trim()) ignored.add(key);
+    }
+    return {ids, ignored:[...ignored]};
+  }
+  const promptSig = text => { let n = 5381; for (const ch of String(text || '')) n = (n * 33 ^ ch.codePointAt(0)) >>> 0; return n.toString(36) + ':' + String(text || '').length; };
+
   function fromInteractiveCatalog(data) {
     check(data.characters.length <= 1000, 'Catalogul de catalog interactiv depășește 1.000 de fișe.');
     const characters = data.characters.map(row => {
       check(object(row) && ['Aprobat', 'De făcut'].includes(row.status), 'Fișă de catalog interactiv cu stare incompatibilă.');
       const character = {id:row.id, name:row.name, status:row.status === 'Aprobat' ? 'ready' : 'draft'};
-      if (row.desc != null) Object.assign(character, {tag:row.desc, persona:row.desc});
+      if (row.desc != null) Object.assign(character, {tag:cutTag(row.desc), persona:row.desc});
+      const prompt = promptOf(row);
+      if (prompt) character.persona = prompt;
+      if (prompt && typeof row.desc === 'string' && row.desc.length > fields.tag) {
+        const full = prompt + '\n\nDescriere din catalog: ' + row.desc.trim();
+        if (full.length <= fields.persona) character.persona = full;
+      }
       if (row.age != null) character.age = row.age;
       if (row.img) character.photo = row.img;
       if (row.collection != null) character.collection = row.collection;
@@ -248,7 +279,8 @@
     }
     if (zip) for (const path of zip.paths) check(path === 'manifest.json' || paths.has(path), 'Fișier nespecificat în manifest: ' + path);
     entries.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    return {id:manifest.catalogId, revision:manifest.revision, entries, photos,
+    const prompts = legacy ? promptInfo(source) : {ids:new Set(), ignored:[]};
+    return {id:manifest.catalogId, revision:manifest.revision, entries, photos, prompts:prompts.ids, ignoredPrompts:prompts.ignored,
       fingerprint:await digest(new TextEncoder().encode(JSON.stringify(entries)))};
   }
 
@@ -359,5 +391,5 @@
     }
   }
 
-  globalThis.TaifasCatalog = {parse, readJSON, isManifest, isInteractiveCatalog, empty, plan, apply, review, linked, complete, equal};
+  globalThis.TaifasCatalog = {parse, readJSON, isManifest, isInteractiveCatalog, empty, plan, apply, review, linked, complete, equal, promptSig};
 })();

@@ -108,6 +108,8 @@
 .bc-sheet .bc-scroll{max-height:30vh;overflow:auto}
 .bc-sheet .bc-scroll.tall{max-height:42vh}
 .bc-sheet .bc-check{display:block;padding:8px 2px}
+.bc-sheet .bc-pm{display:block;margin:2px 0 0 26px;font-size:.82em;opacity:.72}
+.bc-sheet .bc-sub{padding:0 2px 10px 26px;font-size:.92em}
 .bc-sheet .srow{border-bottom:1px solid #ffffff10}
 
 /* hub: tabla asociației + cutiile poștale */

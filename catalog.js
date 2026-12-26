@@ -281,7 +281,22 @@
   }
 
   // Recruitment is independent of catalog revision installation: selected subsets do not replace the catalog.
-  async function communityImport(candidate, selected) {
+  // 17.24: ce s-ar întâmpla cu fiecare fișă: personaj nou sau existent, cu prompt nou, identic sau diferit de cel din Taifas.
+  const sameName = (list, e) => { const n = t => String(t || '').normalize('NFC').trim().toLocaleLowerCase('ro'); return list.filter(x => n(x.name) === n(e.values.name)); };
+  function communityPreview(candidate) {
+    return Object.fromEntries(candidate.entries.map(e => {
+      const key = candidate.id + '/' + e.id, link = C.linked(state,key,chars), named = link ? [link] : sameName(chars,e);
+      const c = named.length === 1 ? named[0] : null, has = candidate.prompts.has(e.id), text = e.values.persona || '';
+      let prompt = has ? 'nou' : '';
+      if (has && c) {
+        const mine = String(c.persona || '').trim(), fromCatalog = c.promptSig === C.promptSig(c.persona) || (link && state.entries[key].applied?.persona === c.persona);
+        prompt = mine === text ? 'identic' : !mine || fromCatalog || mine === String(c.tag || '').trim() ? 'actualizare' : 'modificat';
+      }
+      return [e.id, {exists:!!c, ready:named.length > 1 ? false : !!c || C.complete(e), prompt, size:has ? text.length : 0}];
+    }));
+  }
+
+  async function communityImport(candidate, selected, replace = new Set()) {
     const result = [];
     await commit((catalog, disk, write) => {
       const chosen = candidate.entries.filter(e => selected.has(e.id));
@@ -289,7 +304,8 @@
       const norm = n => String(n || '').normalize('NFC').trim().toLocaleLowerCase('ro');
       for (const e of chosen) {
         const key = candidate.id + '/' + e.id;
-        let c = C.linked(catalog,key,disk);
+        let c = C.linked(catalog,key,disk), prompt = false;
+        const has = !!candidate.prompts?.has(e.id), text = e.values.persona;
         if (!c) {
           const matches = disk.filter(x => norm(x.name) === norm(e.values.name));
           if (matches.length > 1) throw Error('Nume ambiguu: ' + e.values.name + '. Rezolvă asocierea în catalog.');
@@ -302,13 +318,19 @@
               ...write, copyPhoto:(source,target)=>{const b=candidate.photos.get(source); if(b) write.photo(target,b); else write.copyPhoto(source,target);}
             });
             c = C.linked(catalog,key,disk);
+            if (c && has) { c.promptSig = C.promptSig(text); prompt = true; }
           }
         }
         if (!c) throw Error('Asociere imposibilă: '+e.values.name);
-        result.push({id:String(c.id),name:c.name});
+        if (has && replace.has(e.id) && c.persona !== text) {
+          c.persona = text; c.promptSig = C.promptSig(text); prompt = true;
+          const row = catalog.entries[key];
+          if (row?.characterId === c.id) { row.values = {...row.values, persona:text}; row.applied = {...row.applied, persona:text}; }
+        }
+        result.push({id:String(c.id),name:c.name,prompt});
       }
     });
     return result;
   }
-  globalThis.TaifasCatalogUI = {communityImport, load, stage, apply, review, markup, images, clearImages, clearPreview, recruit, assignProfile, profilePhotos};
+  globalThis.TaifasCatalogUI = {communityImport, communityPreview, load, stage, apply, review, markup, images, clearImages, clearPreview, recruit, assignProfile, profilePhotos};
 })();
