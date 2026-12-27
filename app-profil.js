@@ -826,6 +826,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
       age:canonicalPhotoAge(c),ageSource:photoAgeSource(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)});
     if(!publishDirect && sceneOpt.composition && !chatIdentity) throw Object.assign(new Error('Poza a rămas nepublicată: lipsește portretul necesar verificării cadrului individual.'),{photoKind:'local',reviewBlob:R.blob,photoDiagnostic:{...diagnosticBase(),status:'nepublicată'}});
     if(R.bodyFar?.length) R.lookWarn = [...(R.lookWarn || []), ...R.bodyFar.map(k => k + ' diferit de profil')];   // 17.27
+    if(R.faceFar != null) R.lookWarn = [...(R.lookWarn || []), 'fața seamănă ' + R.faceFar + '%'];   // 17.28
     if(R.faceSoft?.length) R.lookWarn = [...(R.lookWarn || []), ...R.faceSoft];
     if(R.anatomyLog?.some(x => x.verdict === 'neverificată')) R.lookWarn = [...(R.lookWarn || []), 'poza n-a putut fi verificată'];
     if(R.anatomyLog?.some(x => x.noBody)) R.lookWarn = [...(R.lookWarn || []), 'corpul n-a putut fi comparat cu profilul'];

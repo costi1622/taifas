@@ -346,7 +346,7 @@ function sheetPick(c, shot, n = 2){
   const v = sheetOf(c).filter(x => faceSheetActive(x) && !refOut(c, x.k)); if(!v.length || n <= 0) return [];
   const t = String(shot || '').toLowerCase(), sc = {l34:1, r34:.9, smile:.8, high:.7, warm:.5, sun:.5, side:.3, down:.4, low:.3, side2:.3, serious:.5, laugh:.4, l34s:.95, r34s:.85, close:.9, indoor:.6, window:.55, tilt:.5};   // 12.2
   // 9.99 (3): selfie-ul ținut de sus; lumina scenei (seara / lumânări / bar → caldă; afară / plajă / soare → zi)
-  if(/\bselfie\b|from above|high angle|looking up at the camera/.test(t)) sc.high = 1.6;
+  if(/\bselfie\b|from above|high angle|looking up at the camera/.test(t) && !/\bmirror\b/.test(t)) sc.high = 1.6;   // 17.28: în oglindă camera e la nivelul ochilor
   if(/\b(evening|night|lamp|candle\w*|bar|pub|restaurant|dinner|cozy|bedroom|warm (light|glow)|dim)\b/.test(t)) sc.warm = 2.2;
   if(/\b(outdoors?|outside|sun\w*|beach|park|garden|street|daylight|hike|hiking|terrace|balcony|mountain\w*|sea|lake)\b/.test(t)) sc.sun = 2;
   if(/\b(profile|side view|from the side|in profile|looking (away|out|to the side|sideways|out of the window)|turned away|over (her|his|the) shoulder)\b/.test(t)){ sc.side = /\bleft\b/.test(t) ? 2.9 : 3; sc.side2 = /\bleft\b/.test(t) ? 3 : 2.9; }

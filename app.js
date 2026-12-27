@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.27.3';
+const APP_VER = '17.28.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -292,7 +292,7 @@ async function faceThumb(k, b){
   })().catch(e => (jErr(e,'faceThumb'),'')).finally(() => faceThBusy.delete(k));
   faceThBusy.set(k, p); return p;
 }
-async function delImg(k){ if(!k) return; DB.del(thKey('g', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('a', k)).catch(e => jErr(e,'delImg')); for(const x of [k, thKey('a', k), thKey('m', k), thKey('s', k), thKey('g', k)]){ const u = urlCache.get(x); if(u) URL.revokeObjectURL(u); urlCache.delete(x); }
+async function delImg(k){ if(!k) return; DB.del(thKey('g', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('a', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('h', k)).catch(e => jErr(e,'delImg')); for(const x of [k, thKey('a', k), thKey('m', k), thKey('s', k), thKey('g', k)]){ const u = urlCache.get(x); if(u) URL.revokeObjectURL(u); urlCache.delete(x); }
   if(imeta[k]){ delete imeta[k]; imetaSave(); } await DB.del(k); DB.del(thKey('m', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('s', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('x', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('y', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('z', k)).catch(e => jErr(e,'delImg')); }
 // șterge tot ce ține de un mesaj: poza, variantele ei și înregistrările vocale (fără poza de profil)
 async function purgeMsg(m, c){

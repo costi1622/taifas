@@ -161,19 +161,82 @@ function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
   const face = faceWords(c, id, scene), body = bodyWords(c, id, scene, fr), own = ownerWords(c), lead = leadWords(c, id, scene, fr), eyes = eyewearWords(c, id, scene), S1 = upFirst(W.she);
   const looks = age ? ` ${S1} look${W.s} exactly ${age}, with the complexion ${age >= 45 ? 'and the natural lines ' : ''}seen in image 1.` : ` ${S1} ${W.is} exactly as old as in image 1.`;
   const hair = photoHairAllowsMoisture(scene) ? '' : ' The hair keeps the color, length, texture and volume from image 1.';
+  const marks = visibleMarks(c, id, scene, fr).filter(x => !own.includes(x));
   const wear = c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
   const out = [
     `Photo of a ${[age ? age + '-year-old' : '', lead.adj].filter(Boolean).join(' ')} ${W.noun}${lead.with}, the same person as in image 1.`.replace(/ {2,}/g, ' '),
-    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build and the same proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes are cut for this body and follow its outline.` : body ? `Body: ${body}.` : '',
-    `The face, skin tone and hair are identical to image 1.${looks}${hair}`,
+    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build and the same proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes follow its outline.` : body ? `Body: ${body}.` : '',
+    `The face, skin tone and hair are identical to image 1.${looks}${hair}${wear || !CLOTHES_SAID.test(scene) ? '' : ' The outfit is the one in the scene.'}`,
     [face && 'Face: ' + face, eyes && upFirst(eyes)].filter(Boolean).join('. '),
     own && 'Always true: ' + own,
-    refs.angle ? `Image 3 is ${refs.angle}` : '',
+    marks.length ? `On ${W.her} skin, in plain view: ${marks.join('; ')}` : '',
+    refs.angle || '',
     'Scene: ' + scene + (miss.length ? '. Clearly visible: ' + miss.join('; ') : '') + '.' + wear + layerWords(scene + ' ' + wear) + (refs.place ? srefText(refs.place) : ''),
     fix ? 'Most important: ' + fix : '',
     cameraWords(scene, fr, opt, W, fix),
     REQUEST_STYLE];
   return out.filter(Boolean).map(x => { const t = String(x).trim(); return /[.!?]$/.test(t) ? t : t + '.'; }).join(' ').replace(/\s+/g, ' ').replace(/\.\s*\.(?=\s|$)/g, '.').trim();
+}
+
+/* ── semnele permanente de pe corp ── */
+/* 17.28: tatuajele, cicatricile și piercing-urile intră în cerere doar când locul lor chiar se vede: cadrul le prinde și haina nu le acoperă.
+   Numite degeaba, motorul le desenează pe haine. Petele și pistruii de pe față rămân treaba reperului. */
+function visibleMarks(c, id, scene, fr){
+  if(!id || id.none || fr && fr.faceOnly) return [];
+  const t = String(scene || '').toLowerCase(), swim = /\b(?:swimsuit|bikini|bathing suit)\b/.test(t), bareTop = swim || /\b(?:tank top|sleeveless|strapless|off[- ]the[- ]shoulder|camisole|halter|sundress|summer dress|crop top)\b/.test(t);
+  const sleeves = !bareTop && /\b(?:long[- ]sleeved?|cardigan|sweater|jumper|pullover|hoodie|coat|jacket|blazer|robe|turtleneck|pyjamas?|pajamas)\b/.test(t), legs = /\b(?:trousers|pants|jeans|leggings|tights|stockings|long skirt|maxi|pyjamas?|pajamas|coat)\b/.test(t), k = fr ? fr.k : 'full';
+  return marksFor(c, id, scene).filter(m => {
+    const x = String(m).toLowerCase(), has = r => new RegExp('\\b(?:' + r + ')s?\\b').test(x);
+    if(has('pierc\\w*|nose ring|nose stud')) return k !== 'full' || has('navel|belly') && swim;
+    if(has('face|cheek|nose|forehead|chin|lip|eye|eyebrow|temple|jaw|tooth|teeth')) return false;
+    if(has('neck|throat|nape|ear')) return !/\b(?:turtleneck|scarf)\b/.test(t);
+    if(k === 'close') return has('shoulder|collarbone') && bareTop;
+    if(has('hand|finger|wrist|knuckle')) return !/\bgloves?\b/.test(t);
+    if(has('forearm|arm|elbow|biceps?')) return !sleeves;
+    if(has('shoulder|collarbone')) return bareTop;
+    if(has('leg|shin|calf|ankle|knee|foot|feet')) return k === 'full' && !legs;
+    return swim;
+  }).slice(0, 3);
+}
+
+/* ── fața: decupajul care pleacă la motor ── */
+const sceneFaceCache = new Map();
+/* 17.28: decupajul feței pleacă pe fond neutru (fără covorul, vitrina sau alți oameni din poza de profil) și, când fața e mică în poză,
+   mărit o singură dată în telefon. Trăsăturile rămân cele din fotografia de profil, nu dintr-o imagine generată. */
+async function sceneFace(head, key, photo){
+  if(!head) return head; if(key && sceneFaceCache.has(key)) return sceneFaceCache.get(key);
+  const store = photo ? thKey('h', photo) : '', slot = String(key || '').slice(String(photo || '').length);
+  const job = (async () => {
+    let out = head, whole = true;
+    try{
+      const kept = store ? await DB.get(store).catch(e => (jErr(e,'sceneFace'),null)) : null; if(kept && kept[slot] && kept[slot].size) return kept[slot];
+      let u = URL.createObjectURL(out), im; try{ im = await loadImgEl(u); } finally { URL.revokeObjectURL(u); }
+      if(S.sr !== 'off' && Math.max(im.naturalWidth, im.naturalHeight) < 512){
+        let live = true; const up = await Promise.race([srUpscale(out, () => live), sleep(8000).then(() => null)]).catch(e => (jErr(e,'sceneFace'),null)); live = false;   // 8 s cel mult; ce nu e gata se oprește, nu mai lucrează în fundal
+        if(!up) whole = false;
+        if(up){ out = up; u = URL.createObjectURL(out); try{ im = await loadImgEl(u); } finally { URL.revokeObjectURL(u); } }
+      }
+      const W = im.naturalWidth, H = im.naturalHeight, N = 256, m = await segMask(im); let n = 0; for(let i = 0; i < N * N; i++) if(m[i] >= .5) n++;
+      if(n > N * N * .15 && n < N * N * .97){
+        const mk = document.createElement('canvas'); mk.width = mk.height = N; const mg = mk.getContext('2d'), d = mg.createImageData(N, N), R = 5;   // margine lată: părul creț nu se taie
+        for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){ let v = 0; for(let dy = -R; dy <= R; dy++) for(let dx = -R; dx <= R; dx++){ const yy = y + dy, xx = x + dx; if(yy >= 0 && yy < N && xx >= 0 && xx < N){ const q = m[yy * N + xx] * (1 - Math.hypot(dx, dy) / (R * 2.2)); if(q > v) v = q; } } d.data[(y * N + x) * 4 + 3] = Math.min(255, Math.max(0, (v - .15) / .35) * 255); }
+        mg.putImageData(d, 0, 0);
+        const p = document.createElement('canvas'); p.width = W; p.height = H; const pg = p.getContext('2d'); pg.imageSmoothingQuality = 'high'; pg.drawImage(mk, 0, 0, W, H); pg.globalCompositeOperation = 'source-in'; pg.drawImage(im, 0, 0);
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.fillStyle = '#b9b9b9'; g.fillRect(0, 0, W, H); g.drawImage(p, 0, 0);
+        out = await new Promise(r => cv.toBlob(r, 'image/jpeg', .95)) || out;
+      }
+      if(store && whole) await DB.set(store, {...(await DB.get(store).catch(e => (jErr(e,'sceneFace'),null)) || {}), [slot]:out});   // o singură dată pe poză de profil
+    }catch(e){jErr(e,'sceneFace');}
+    return out;
+  })();
+  if(key){ sceneFaceCache.set(key, job); if(sceneFaceCache.size > 24) sceneFaceCache.delete(sceneFaceCache.keys().next().value); }
+  return job;
+}
+// 17.28: portretul de aproape din fișă, pentru detaliile feței, într-un loc de reper rămas liber
+async function closeFaceRef(c){
+  const x = closeOf(c); if(!x || refOut(c, x.img)) return null;
+  const b = await DB.get(x.img).catch(e => (jErr(e,'closeFaceRef'),null)); if(!b) return null;
+  return sceneFace(b, x.img + '|close', x.img);
 }
 
 /* ── corpul: poza de profil e reperul principal ── */
@@ -274,6 +337,25 @@ const AGE_LOW = 'vârstă prea mică', AGE_HIGH = 'vârstă prea mare', CUP_MANY
 /* 17.27.1: corpul se compară imagine lângă imagine (poza nouă + reperul de corp), nu cu o notă dată din memorie. */
 const CMP_LEVEL = x => { const t = String(x || '').toLowerCase(); return /hidden|unclear|unsure|same|^$/.test(t) ? 0 : (/much/.test(t) ? 2 : 1) * (/small|slim|narrow/.test(t) ? -1 : 1); };
 const CMP_KEYS = ['bust', 'build', 'hips'];
+/* 17.28: fața din pozele din chat se măsoară pe telefon, gratuit, cu aceleași praguri ca până acum (idMax). Peste prag → retușul feței care
+   exista deja, păstrat doar dacă telefonul măsoară că s-a apropiat; apoi, o dată, o poză nouă; la final, semn pe poză. */
+const FACE_FIX = 'The face is exactly the face from image 1: the same eyes, eyebrows, nose, lips, jaw and hairline.';
+const faceHidden = scene => /\b(?:from behind|from the back|back view|rear view|back to the camera|silhouette)\b/i.test(String(scene || ''));
+async function guardFace(c, r, shot){
+  if(!c || !c.photo || (c.stil || 'photo') !== 'photo' || faceHidden(shot)) return null;
+  if(r && r.fd != null) return r.fd;
+  return Promise.race([localFace(r && r.blob ? r.blob : r, c).then(x => x.d), sleep(25000).then(() => null)]).catch(e => (jErr(e,'guardFace'),null));
+}
+async function guardFaceFix(c, r, fd, shot, signal){
+  if(!fixBudget()) return {r, fd};
+  if(signal) pstage(signal, '✨ Potrivește fața cu profilul', 80);
+  try{
+    const y = await retouchBest(c, r && r.blob ? r.blob : r, signal, rwFor('ancorat') ? 'ancorat' : 'eco', shot, 'retus');
+    if(y) addUsage(c.id, imgPrice(), 'img', null, 'retus');
+    if(y && y.used) return {r:r && r.blob ? {...r, blob:y.blob, fd:y.d, retouched:true, runwareMeta:rwImageMeta.get(r.blob) || r.runwareMeta || null} : y.blob, fd:y.d};
+  }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'guardFaceFix'); }
+  return {r, fd};
+}
 async function guardBodyRef(c, shot, opt = {}){
   if(!c || !c.photo || looksYoung(c) || (c.stil || 'photo') !== 'photo' || exposureMode(shot) !== 'clothed' || framingOf(shot).faceOnly || S.imgCheck === 'off' || !aiReady()) return null;
   try{ return (await bodyRefFor(c, shot, opt))?.blob || null; }catch(e){ jErr(e,'guardBodyRef'); return null; }
@@ -306,13 +388,17 @@ function propFix(k, ph){
 /* Cererea pleacă: aceeași pentru Klein și FLUX 3, cu aceleași repere, în aceeași ordine (1 = fața, 2 = corpul, 3 = încă un unghi al feței). */
 async function sendRequest(c, shot, signal, fix, opt, id, fr, R){
   if(Object.hasOwn(opt, 'ownFix')) fix = opt.ownFix || '';
-  const body = R.body ? R.body.blob : null, imgs = [R.face, body, R.ang].filter(Boolean);
-  const angle = R.ang ? (body ? R.angTxt : '') : '', place = R.sref && imgs.length < 4 ? imgs.length + 1 : 0;
-  const text = buildRequest(c, id, shot, fr, opt, {body:body ? (R.body.upper ? 'upper' : 'full') : '', angle, place}, fix)
-    + (R.ang && !body ? ` Image 2 is ${R.angTxt}` : '');
+  const body = R.body ? R.body.blob : null, imgs = [R.face, body, R.ang].filter(Boolean), say = [];
+  // ordinea: 1 fața, 2 corpul, 3 unghiul potrivit scenei, 4 portretul de aproape (sau decorul pozei dinainte, când scena continuă)
+  if(R.ang) say.push(`Image ${imgs.length} is ${String(R.angTxt).split(':')[0].trim()}, for the same facial features.`);
+  const place = R.sref && imgs.length < 4 ? imgs.length + 1 : 0;
+  const near = !place && imgs.length < 4 && !/prim-plan|aproape/.test(R.angLbl || '') ? await closeFaceRef(c) : null;
+  if(near){ imgs.push(near); say.push(`Image ${imgs.length} is a close-up of the same face, for its fine details.`); }
+  const angle = say.join(' ');
+  const text = buildRequest(c, id, shot, fr, opt, {body:body ? (R.body.upper ? 'upper' : 'full') : '', angle, place}, fix);
   const alone = buildRequest(c, id, shot, fr, opt, {}, fix);   // varianta cu un singur reper (rezerva)
   if(place) imgs.push(R.sref);
-  const refs = ['față', R.body && 'corp: ' + (R.body.profile ? 'poza de profil' : BSHEET_RO[R.body.pose]), R.ang && R.angLbl, place && 'decorul pozei dinainte'].filter(Boolean).join(' + ');
+  const refs = ['față', R.body && 'corp: ' + (R.body.profile ? 'poza de profil' : BSHEET_RO[R.body.pose]), R.ang && R.angLbl, near && 'portretul de aproape', place && 'decorul pozei dinainte'].filter(Boolean).join(' + ');
   if(useF3()){
     let blob = await f3Image(text, imgs, S.wkSize, signal), ret = false;
     if(!opt.publishDirect && rwReady()){
@@ -321,7 +407,7 @@ async function sendRequest(c, shot, signal, fix, opt, id, fr, R){
     }
     return {prompt:text, blob, engine:'flux3', refs, retouched:ret, sref:!!place};
   }
-  const second = body || R.ang || (place ? R.sref : null);
+  const second = imgs[1] || null;
   const extra = imgs.slice(2);
   const o = {model:R.model, p1:alone, one:R.face, why:opt.why || 'chat', size:opt.size, px1:1024, px2:1024, multi:opt.multi || 0, extra, force:{two:!!second, px:1024}};
   let blob = await genImage(second ? text : alone, R.face, signal, second, o);
