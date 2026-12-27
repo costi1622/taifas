@@ -84,7 +84,7 @@ const SKIN_SPOTS = /freckl|spot|blemish|acne|pimple|pockmark|redness|rosacea|sca
 // silueta în prima frază: motorul dă greutate mai ales primelor cuvinte
 const LEAD = {build:['', 'very slim', 'slim', '', 'full-figured', 'heavy, plus-size'], hips:['', 'narrow hips', '', '', 'wide hips', 'very wide hips'], bust:['', 'a small bust', '', 'a large bust', 'a very large, heavy bust', 'an extremely large, heavy bust']};
 function bodyLevels(c, id, scene){
-  const P = physRefOk(c) ? c.physRef.v : {}, skip = physChangeAsked(scene), man = personWords(c, id).noun === 'man';
+  const P = physRefOk(c) ? c.physRef.v : levelsFromText(writtenBody(c, id)), skip = physChangeAsked(scene), man = personWords(c, id).noun === 'man';
   return {build:skip.has('build') ? 0 : P.build || 0, hips:skip.has('hips') ? 0 : P.hips || 0, bust:skip.has('bust') || man ? 0 : bustRefOk(c) ? c.bustRef.lvl : P.bust || 0};
 }
 function leadWords(c, id, scene, fr){
@@ -113,7 +113,7 @@ function bodyWords(c, id, scene, fr){
   if(!skip.has('hips') && P.hips && !(fr && fr.k === 'close')) out.push(PHYS.hips.w[P.hips]);
   const b = skip.has('bust') || personWords(c, id).noun === 'man' ? 0 : bustRefOk(c) ? c.bustRef.lvl : P.bust || 0;
   if(b) out.push(BUST_WORDS[b] + (bustRefOk(c) && c.bustRef.note ? ' (' + c.bustRef.note + ')' : ''));
-  if(!P.build && !skip.has('build')){ const B = bodySrc(c, id); if(B.t) out.push(idCut(B.t, 170)); }
+  if(!P.build && !skip.has('build')){ const t = writtenBody(c, id); if(t) out.push(idCut(t, 200)); }
   return out.join('; ');
 }
 // ce ai scris tu la „Cum arată” și trăsăturile obligatorii: au prioritate peste orice
@@ -141,7 +141,7 @@ function cameraWords(scene, fr, opt, W, fix){
   const cam = {direct:`Arm's-length front-camera selfie, ${crop}.`, mirror:`Mirror selfie, ${crop}, one reflection.`, timer:`Photo from a phone standing on a shelf, ${crop}.`, pov:`Photo taken at eye level by the person facing ${{her:'her', his:'him'}[W.her] || 'this person'}, ${crop}.`, normal:`Eye-level photo, ${crop}.`}[mode];
   let hands;
   if(opt.faceOnly || fr.faceOnly || String(fix || '').includes(HANDS_OUT)) hands = HANDS_OUT;
-  else if(mode === 'mirror') hands = `One hand holds the phone out beside ${W.her} shoulder, so the whole face is visible in even light${said ? '' : '; the other hand hangs relaxed'}.`;
+  else if(mode === 'mirror') hands = `One hand holds the phone low, at waist height and slightly to the side; the whole face and the upper body are in plain view${said ? '' : '; the other hand hangs relaxed'}.`;
   else if(mode === 'direct') hands = fr.k === 'close' && !said ? HANDS_OUT : `One arm reaches toward the camera and leaves the frame at the edge${said ? '; only the other hand is in the picture' : `; ${W.her} other hand rests relaxed and empty`}.`;
   else if(said) hands = '';
   else hands = fr.k === 'close' ? HANDS_OUT : `${upFirst(W.her)} hands are empty and relaxed.`;
@@ -212,6 +212,44 @@ async function bodyOnNeutral(blob, key){
 async function profileBodyRef(c){
   const b = c && c.photo ? await DB.get(c.photo).catch(e => (jErr(e,'profileBodyRef'),null)) : null;
   return b ? {blob:await headHide(await bodyOnNeutral(b, 'n:' + c.photo), 'hn:' + c.photo), pose:'full', full2:null, profile:true} : null;
+}
+
+/* ── întrebările cu imagini puse lui Claude ── */
+/* 17.27.2: o măsurare sau o verificare căzută se vedea ca „totul e bine”. Acum: loc destul pentru răspuns, a doua încercare cu mai mult loc,
+   a treia pe modelul principal; dacă tot nu merge, motivul exact ajunge în diagnosticul pozei. Un refuz nu se reia: cine întreabă scoate
+   partea refuzată sau renunță. */
+const evalFails = new Map();
+async function evalJSON(sys, msgs, opts = {}, good = j => !!j && typeof j === 'object'){
+  const tries = [];
+  for(let i = 0; i < 3; i++){
+    const meta = {}, o = {...opts, meta, max:i ? 6000 : Math.max(1500, opts.max || 0), ...(i === 2 ? {aux:false, tag:'pozeai'} : {})};
+    try{
+      const out = await stream(sys, msgs, o);
+      if(meta.stop === 'refusal') throw Object.assign(new Error('refuz'), {refusal:true});
+      if(!String(out || '').trim()) throw new Error('răspuns gol' + (meta.stop ? ' (' + meta.stop + ')' : ''));
+      const j = parseJSON(out); if(!good(j)) throw new Error('răspuns fără câmpurile cerute'); return j;
+    }catch(e){
+      if(e.name === 'AbortError') throw e;
+      tries.push((meta.model || (o.aux ? modelFor(true) : S.model || '')) + ': ' + String(e.message || e).replace(/(?:sk-ant-|Bearer\s+)[\w.-]+/gi, '[ascuns]').slice(0, 160));
+      if(e.refusal || geCredit(e) || /^40[13]\b/.test(String(e.message))) throw Object.assign(new Error(tries.join(' | ')), {why:tries.join(' | '), refusal:!!e.refusal});
+    }
+  }
+  throw Object.assign(new Error(tries.join(' | ')), {why:tries.join(' | ')});
+}
+// fără măsurători, mărimile se citesc din descrierea scrisă a corpului (a ta, a creatorului sau din pașaport)
+function writtenBody(c, id){
+  const B = bodySrc(c, id); if(B.t) return B.t;
+  const own = String(c && c.physEn || ''), m = own.match(EN_BODY_RE); if(m) return m[1].trim();
+  if(BODY_WORDS.test(own)) return own.split(/(?<=[.;])\s+/).filter(x => BODY_WORDS.test(x)).join(' ');
+  const p = String(id && id.phys || '').match(/(?:^|; )body: ([^;]+)/); return p && !/not visible/i.test(p[1]) ? p[1].trim() : '';
+}
+function levelsFromText(t){
+  t = String(t || '').toLowerCase(); const out = {}, w = '[^,.;]{0,24}?';
+  const big = n => t.match(new RegExp('((?:[a-z-]+[ ,]+){0,4})(?:' + n + ')\\b')), size = x => /extreme|huge|enormous|massive/.test(x) ? 5 : /very (?:large|big|full|heavy|wide|broad)|heavy/.test(x) ? 4 : /large|big|full|ample|generous|prominent|wide|broad/.test(x) ? 4 : /small|flat|narrow/.test(x) ? 1 : /medium|average|moderate/.test(x) ? 3 : 0;
+  const b = big('bust|breasts?|chest'); if(b){ const s = size(b[1]); if(s) out.bust = s === 1 ? 1 : s === 3 ? 2 : s === 4 && !/very|heavy/.test(b[1]) ? 3 : s; }
+  const h = big('hips?'); if(h){ const s = size(h[1]); if(s) out.hips = /very/.test(h[1]) && s === 4 ? 5 : s; }
+  if(/obese|plus-size|heavyset|overweight|very heavy/.test(t)) out.build = 5; else if(/full-figured|curvy|plump|chubby|stocky|heavy build|heavy full/.test(t)) out.build = 4; else if(/very slim|petite slim|skinny|very thin/.test(t)) out.build = 1; else if(/slim|slender|thin build/.test(t)) out.build = 2; else if(/average build|medium build/.test(t)) out.build = 3;
+  return out;
 }
 
 /* ── controlul la recepție ── */

@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.27.1';
+const APP_VER = '17.27.2';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -592,8 +592,18 @@ async function stream(sys, msgs, opts = {}){
     }
   }
 }
+/* 17.27.2: la modelele care „gândesc” înainte de răspuns, gândirea intră în aceeași limită (max_tokens). La cererile mici (100–400 de tokeni)
+   limita se putea termina înaintea primului cuvânt: răspuns gol, iar verificarea sau măsurarea cădea pe tăcute. Dacă se întâmplă o dată,
+   cererea se repetă cu loc destul și modelul primește de atunci loc în plus de la început (se plătește doar ce scrie, nu limita). */
+const thinkPad = new Set(), THINK_ROOM = 3000;
 async function stream0(sys, msgs, opts = {}){
-  try{ return await streamOnce(sys, msgs, opts); }
+  try{
+    if(opts.groupSession) return await streamOnce(sys, msgs, opts);
+    const meta = opts.meta || {}, room = o => thinkPad.has(modelFor(o.aux || o.eco)) ? {...o, meta, max:(o.max || 700) + THINK_ROOM} : {...o, meta};
+    const out = await streamOnce(sys, msgs, room(opts)), thought = (meta.blocks || []).some(b => /thinking/.test(b));
+    if(meta.stop !== 'max_tokens' || !thought && String(out).trim() || thinkPad.has(meta.model) || opts.onText && String(out).trim()) return out;
+    thinkPad.add(meta.model); return await streamOnce(sys, msgs, room(opts));
+  }
   catch(e){
     // dacă modelul mic nu e disponibil pe cont, revenim o dată la modelul principal
     if(!opts.groupSession && !geStopError(e) && (opts.aux || opts.eco) && !auxBroken && /model|not_found|404/i.test(e.message || '')){ auxBroken = true; return await streamOnce(sys, msgs, {...opts, aux:false, eco:false, model:null}); }
