@@ -1,0 +1,255 @@
+// Taifas — cererea exactă către Runware pentru pozele îmbrăcate (parte din aplicație; se încarcă după app-fidelitate.js)
+/* ═════════ 17.27 Cererea către Runware, scurtă și fără contradicții ═════════
+   Capturile din 17.26 au arătat ce primea de fapt motorul la o poză simplă din chat: ~1.000 de cuvinte, vârsta scrisă în profil
+   lipsea cu totul, un selfie cerea și „fără telefon”, și „exact un telefon în oglindă”, hainele din reper băteau scena, mâinile și
+   brațele erau pomenite de peste zece ori, iar la prima încercare apăreau „corecții din încercarea anterioară”.
+   Un model de imagine ia fiecare substantiv ca pe ceva de desenat; negațiile nu îl opresc, îl îndeamnă. De aceea aici:
+     1. cine e: vârsta exactă, apoi trăsăturile măsurate din poza de profil;
+     2. corpul: din poza de profil, când se vede în ea;
+     3. scena, o singură dată, curățată de obiectele pe care nu le-a cerut nimeni;
+     4. camera și mâinile, o singură frază, la afirmativ;
+     5. stilul, pe scurt.
+   Pozele de alt fel (stiluri desenate, detalii, cadrele neîmbrăcate) rămân pe drumul lor de dinainte. */
+
+/* ── obiectele neinvitate ── */
+const DRINK_NP = '(?:(?:coffee|tea|wine|beer|water|champagne|whisk(?:e)?y|juice|cocktail)[- ])?(?:cups?|mugs?|teacups?|tumblers?|wine ?glass(?:es)?|glass(?:es)?(?= of\\b)|coffees?|teas?|espresso|cappuccino|latte|wine|beers?|drinks?)(?:\\s+of\\s+(?:\\w+\\s+){0,2}?(?:coffee|tea|wine|water|beer|juice|milk|chocolate|champagne|whisk(?:e)?y|cappuccino|latte|espresso|drink|lemonade))?';
+const DRINK_ANY = /\b(?:cups?|mugs?|teacups?|coffees?|espresso|cappuccino|latte|teas?|(?:wine ?)?glass(?:es)? of|wine ?glass(?:es)?|wine|beers?|drinks?|drinking|sipp?(?:s|ing)?)\b/i;
+// cuvinte care aduc o cană în cadru fără să fie vorba de băutură
+function photoCleanWords(text){
+  return String(text || '')
+    .replace(/\bcoffee[- ]tables?\b/gi, 'low table').replace(/\btea[- ]towels?\b/gi, 'kitchen towel').replace(/\btea[- ]lights?\b/gi, 'small candles')
+    .replace(/\bcoffee[- ](?:shop|house)s?\b/gi, 'café').replace(/\b(?:coffee|tea)[- ](?:maker|machine|pot|kettle)s?\b/gi, 'kitchen appliance').replace(/\bteapots?\b/gi, 'kitchen pot')
+    .replace(/\b(?:coffee|tea)[- ](?:colou?red|brown)\b/gi, 'brown').replace(/\bwine[- ](?:red|colou?red)\b/gi, 'burgundy').replace(/\btea[- ]length\b/gi, 'midi')
+    .replace(/\b(?:drinking )?glass(?:es)? cabinets?\b/gi, 'cabinet');
+}
+function stripDrinks(text){
+  const t = photoCleanWords(text); if(!DRINK_ANY.test(t)) return t;
+  const det = '(?:(?:a|an|the|her|his|their|some|two|three|several|one|another)\\s+)?', adj = '(?:(?!of\\b|on\\b|in\\b|at\\b|with\\b|and\\b|by\\b|to\\b)[\\w-]+\\s+){0,3}?', np = det + adj + DRINK_NP;
+  const inHand = '(?:\\s+(?:in|with|between)\\s+(?:(?:her|his|one|both|the|other|free|left|right)\\s+){1,3}hands?)?';
+  const where = '(?:\\s+(?:(?:is|are|stands?|sits?|rests?|drying|standing|sitting|resting|steaming|placed|left|waiting)\\s+)?(?:on|beside|next to|near|in front of|by)\\s+(?:(?:her|his|the|a|it|them)\\b\\s*)?(?:[a-z-]+\\s+)?(?:table|counter|rack|desk|side|shelf|windowsill|nightstand|armrest|stove|floor|bench|sink|tray|her|him|it)\\b)?';
+  const R = [
+    new RegExp('(?:,?\\s*\\b(?:and|while|with)\\s+)?\\b(?:her|his|one|both|the other)\\s+(?:\\w+\\s+)?hands?\\s+(?:is |are )?(?:wrapped around|around|holding|holds?|cradling|resting on|reaching for|on)\\s+' + np, 'gi'),
+    new RegExp('(?:,?\\s*\\b(?:and|while|with)\\s+)?\\b(?:holding|holds?|cradling|cradles|sipping|sips|sip|drinking|drinks|drink|enjoying|enjoys|having|clutching|raising|carrying|lifting|nursing|stirring|warming (?:her|his) hands (?:on|around))\\s+(?:from\\s+)?' + np + inHand, 'gi'),
+    new RegExp('(?:,?\\s*\\b(?:and|with|beside|next to|near|behind|over)\\s+)?' + '\\b' + np + where, 'gi')];
+  const parts = t.split(/(?<=[,;.])\s+/).map(p => {
+    if(!DRINK_ANY.test(p)) return p;
+    const end = (p.match(/[,;.]$/) || [''])[0]; let q = p.replace(/[,;.]$/, '');
+    for(const re of R) q = q.replace(re, '');
+    q = q.replace(/\s{2,}/g, ' ').replace(/\s+(?:and|with|while|of|on|in)\s*$/i, '').trim();
+    return DRINK_ANY.test(q) || q.replace(/[^a-z]/gi, '').length < 4 ? '' : q + end;
+  }).filter(Boolean);
+  return parts.join(' ').replace(/\s+([,.;])/g, '$1').replace(/^[\s,;.]+/, '').replace(/[,;]\s*$/, '').trim();
+}
+/* Băutura rămâne doar dacă e pomenită ACUM (ultimele 4 mesaje) și nu e refuzată. Până la 17.26 se uita la 10 mesaje, cu un tipar atât
+   de larg încât „vineri”, „vine”, „beretă” sau chiar „fără cană!” însemnau că s-a vorbit de băut, iar cana inventată rămânea. */
+const DRINK_SAID = /(?<!\p{L})(?:cafea(?:ua)?|cafele(?:le)?|cafelu\p{L}*|espresso|cappuccino|latte|ceai(?:ul|uri|urile|ului)?|can[ăa]|c[ăa]ni(?:le)?|cea[șşs]c\p{L}+|ce[șşs]ti(?:le)?|pahar\p{L}*|(?:un|ni[șşs]te|de) vin|vinul(?:ui)?|vin (?:ro[șşs]u|alb|rose|fiert)|bere|berea|beri(?:le)?|limonad\p{L}+|suc(?:ul)?|ciocolat\p{L}+ cald\p{L}+|beau|bei|bea|bem|be[țţt]i|sorb\p{L}*|coffee|tea|cups?|mugs?|wine|beer|drink\p{L}*)(?!\p{L})/iu;
+const DRINK_REFUSED = new RegExp('(?<!\\p{L})(?:f[ăa]r[ăa]|nicio|niciun|nu (?:mai )?(?:vreau|beau|bea|pune|ține|tine|am|e|apar[ăa])|scoate|las[ăa] jos|f[ăa]r[ăa] nicio|am b[ăa]ut|am terminat|no|without)(?!\\p{L})[^.!?\\n]{0,30}' + DRINK_SAID.source, 'iu');
+const drinkSaid = t => { const s = String(t || '').normalize('NFC'); return DRINK_REFUSED.test(s) ? false : DRINK_SAID.test(s) ? true : null; };
+function drinkWanted(ch, exclude){
+  for(const m of (ch && ch.msgs || []).filter(m => m !== exclude && m.text && !m.err).slice(-4).reverse()){ const v = drinkSaid(m.text); if(v !== null) return v; }
+  return false;
+}
+// scena așa cum pleacă spre motor: fără prefixele interne, fără cuvintele-capcană
+function requestScene(shot, opt = {}, name = '', noun = 'she'){
+  let t = cleanPhotoScene(String(shot || '').replace(/^PRIORITY OUTFIT: fully clothed\..*?Scene: /s, ''), opt);
+  t = photoCleanWords(t).replace(/\bThe free hand is empty and relaxed\.?/gi, '').replace(/\bAs requested: /g, '');
+  if(name.trim().length > 1) t = t.replace(new RegExp('(?<!\\p{L})' + name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\p{L})', 'gu'), 'the ' + noun);
+  return t.replace(/\s+/g, ' ').replace(/\.{2,}/g, '.').replace(/\s+([,.;])/g, '$1').replace(/[.,;\s]+$/, '').trim();
+}
+
+/* ── vârsta ── */
+// vârsta citită din poza de profil: întâi de evaluator (aceeași scară cu verificarea de după), apoi din pașaport
+function profileSeenAge(c, id){
+  if(physRefOk(c) && c.physRef.age >= 18) return c.physRef.age;
+  id = id || (c && c.faceBox && c.faceBox.k === c.photo ? c.faceBox : null);
+  const t = String(id && (id.subj + ' ; ' + id.phys) || '').toLowerCase();
+  let m = t.match(/\b(early|mid|late)?[- ]?(\d)0s\b/); if(m) return +m[2] * 10 + ({early:2, mid:5, late:8}[m[1]] ?? 5);
+  m = t.match(/\b(?:aged?|about|around|approximately)\s+(\d{2})\b|\b(\d{2})[- ]years?[- ]old\b/); return m ? +(m[1] || m[2]) : null;
+}
+/* Vârsta scrisă de tine câștigă. O vârstă dedusă din descriere cedează doar când poza de profil arată clar altceva (peste 12 ani):
+   altfel textul și imaginea trag în direcții opuse, iar rezultatul iese când prea tânăr, când prea bătrân. */
+function requestAge(c, id){
+  const said = canonicalPhotoAge(c), seen = profileSeenAge(c, id), manual = !!(c && (c.photoAgeManual || (c.physAuto === false && c.physUser)));
+  if(said != null) return !manual && seen >= 25 && Math.abs(said - seen) > 12 ? seen : said;
+  return seen >= 18 ? seen : null;
+}
+function personWords(c, id){
+  let g = typeof genderOf === 'function' ? genderOf(c) : '';
+  if(!g){ const m = String(id && id.subj || '').match(/\b(woman|man)\b/i); g = m ? (m[1].toLowerCase() === 'man' ? 'm' : 'f') : ''; }
+  return g === 'f' ? {noun:'woman', her:'her', she:'she', is:'is', s:'s'} : g === 'm' ? {noun:'man', her:'his', she:'he', is:'is', s:'s'} : {noun:'person', her:"this person's", she:'this person', is:'is', s:'s'};   // fără „they”: pluralul poate aduce încă un om în cadru
+}
+
+/* ── persoana, în cuvinte puține ── */
+const upFirst = t => t ? t[0].toUpperCase() + t.slice(1) : '';
+function faceWords(c, id, scene){
+  const P = physRefOk(c) ? c.physRef : null, skip = physChangeAsked(scene), out = [];
+  if(P){
+    const v = P.v, w = k => !skip.has(k) && v[k] ? PHYS[k].w[v[k]] : '';
+    if(P.faceShape) out.push(P.faceShape.replace(/\s*face( shape)?$/i, '') + ' face shape');
+    if(v.face && v.face !== 3) out.push(w('face'));
+    if(P.eyes) out.push(P.eyes.replace(/\s*eyes$/i, '') + ' eyes');
+    if(P.brows) out.push(P.brows.replace(/\s*(?:eye)?brows$/i, '') + ' eyebrows');
+    out.push(w('nose'), w('lips'), w('skin'));
+    if(P.marks && !/freckl|spots?\b|blemish/i.test(P.marks)) out.push(P.marks);
+  }
+  return out.filter(Boolean).join(', ');
+}
+function bodyWords(c, id, scene, fr){
+  if(!c || looksYoung(c) || fr && fr.faceOnly) return '';
+  const P = physRefOk(c) ? c.physRef.v : {}, skip = physChangeAsked(scene), out = [];
+  if(!skip.has('build') && P.build) out.push(PHYS.build.w[P.build]);
+  if(!skip.has('hips') && P.hips && !(fr && fr.k === 'close')) out.push(PHYS.hips.w[P.hips]);
+  const b = skip.has('bust') || personWords(c, id).noun === 'man' ? 0 : bustRefOk(c) ? c.bustRef.lvl : P.bust || 0;
+  if(b) out.push(BUST_WORDS[b] + (bustRefOk(c) && c.bustRef.note ? ' (' + c.bustRef.note + ')' : ''));
+  if(!P.build && !skip.has('build')){ const B = bodySrc(c, id); if(B.t) out.push(idCut(B.t, 170)); }
+  return out.join('; ');
+}
+// ce ai scris tu la „Cum arată” și trăsăturile obligatorii: au prioritate peste orice
+function ownerWords(c){
+  const {permanent, must} = chatIdentitySpec(c), out = [permanent, ...must.map(x => x.en)];
+  if(c.physEn && c.physUser && c.physAuto !== true) out.push(canonicalAgeText(c, looksYoung(c) ? stripBodyEn(c.physEn) : String(c.physEn)));
+  return idCut([...new Set(out.filter(Boolean).map(x => String(x).trim().replace(/[.;\s]+$/, '')))].join('; '), 300);
+}
+function eyewearWords(c, id, scene){
+  const e = eyewearOf(c, id, scene);
+  return e === 'nu' ? BARE_EYES : e === 'da' ? 'wearing the same glasses as in image 1 (' + idCut(id.glasses, 80) + ')' : '';
+}
+// o persoană într-o poză cu mai mulți: vârsta, fața, corpul, pe scurt
+function personBrief(c, id, scene){
+  const W = personWords(c, id), a = requestAge(c, id);
+  return [`a ${a ? a + '-year-old ' : ''}${W.noun}`, faceWords(c, id, scene), eyewearWords(c, id, scene).replace(' as in image 1', ''), bodyWords(c, id, scene, null), ownerWords(c)].filter(Boolean).join('; ');
+}
+
+/* ── camera și mâinile ── */
+const HANDS_SAID = /\bhands?\b|\bhold(?:s|ing)?\b|\bcarr(?:y|ies|ying)\b|\barms? (?:crossed|folded|around|raised|resting)\b|\b(?:cooking|stirring|writing|typing|knitting|reading|waving|gardening|washing|chopping|driving|playing|drinking|sipping)\b/i;
+const HANDS_OUT = 'Both hands are outside the frame.';
+function cameraWords(scene, fr, opt, W, fix){
+  const mode = opt.pov || fr.pov ? 'pov' : photoCameraMode(scene), said = HANDS_SAID.test(scene), S1 = upFirst(W.she);
+  const crop = opt.faceOnly || fr.faceOnly ? 'the face fills the frame, from the hairline to just below the chin' : fr.k === 'close' ? 'framed from the head to the upper chest' : fr.k === 'full' ? 'the whole body in frame, from head to shoes' : 'framed from the head to the thighs';
+  const cam = {direct:`Arm's-length front-camera selfie, ${crop}.`, mirror:`Mirror selfie, ${crop}, one reflection.`, timer:`Photo from a phone standing on a shelf, ${crop}.`, pov:`Photo taken at eye level by the person facing ${{her:'her', his:'him'}[W.her] || 'this person'}, ${crop}.`, normal:`Eye-level photo, ${crop}.`}[mode];
+  let hands;
+  if(opt.faceOnly || fr.faceOnly || String(fix || '').includes(HANDS_OUT)) hands = HANDS_OUT;
+  else if(mode === 'mirror') hands = `One hand holds the phone${said ? '' : ', the other hangs relaxed'}.`;
+  else if(mode === 'direct') hands = fr.k === 'close' && !said ? HANDS_OUT : `One arm reaches toward the camera and leaves the frame at the edge${said ? '; only the other hand is in the picture' : `; ${W.her} other hand rests relaxed and empty`}.`;
+  else if(said) hands = '';
+  else hands = fr.k === 'close' ? HANDS_OUT : `${upFirst(W.her)} hands are empty and relaxed.`;
+  return cam + (hands ? ' ' + hands : '') + (DRINK_ANY.test(scene) && !/\b(?:two|three|several|cups|mugs|glasses)\b/i.test(scene) ? ' There is a single drink in the whole photo.' : '');
+}
+const CLOTHES_SAID = /\b(?:wear(?:s|ing)?|dressed|dress|gown|blouse|shirt|t-shirt|tee|top|sweater|jumper|cardigan|hoodie|coat|jacket|skirt|trousers|pants|jeans|shorts|leggings|robe|pyjamas?|pajamas|nightgown|suit|uniform|apron|outfit|swimsuit|bikini)\b/i;
+const REQUEST_STYLE = 'Candid unedited smartphone photo, natural skin texture with visible pores and fine lines, true-to-life colors, soft realistic light from the light sources of the place, sharp subject, ordinary real surroundings.';
+
+/* refs = {body:'full'|'upper'|'', angle:text, place:nr} — ce imagini pleacă împreună cu textul */
+function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
+  const W = personWords(c, id), scene = requestScene(shot, opt, c.name, W.noun), age = requestAge(c, id), miss = askMissing(photoRequestDetails(opt.asked || []).filter(x => !/^exactly one person|^no visible|unobstructed face$/i.test(x)), scene);
+  const face = faceWords(c, id, scene), body = bodyWords(c, id, scene, fr), own = ownerWords(c), eyes = eyewearWords(c, id, scene), S1 = upFirst(W.she);
+  const looks = age ? ` ${S1} look${W.s} exactly ${age}, with the skin texture, lines and firmness seen in image 1.` : ` ${S1} ${W.is} exactly as old as in image 1.`;
+  const hair = photoHairAllowsMoisture(scene) ? '' : ' The hair keeps the color, length, texture and volume from image 1.';
+  const wear = c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
+  const out = [
+    `Photo of a ${age ? age + '-year-old ' : ''}${W.noun}, the same person as in image 1: identical face, skin tone and hair.${looks}${hair}`,
+    [face && 'Face: ' + face, eyes && upFirst(eyes)].filter(Boolean).join('. '),
+    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build and the same proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes drape over this exact silhouette.` : body ? `Body: ${body}.` : '',
+    own && 'Always true: ' + own,
+    refs.angle ? `Image 3 is ${refs.angle}` : '',
+    'Scene: ' + scene + (miss.length ? '. Clearly visible: ' + miss.join('; ') : '') + '.' + wear + (refs.place ? srefText(refs.place) : ''),
+    fix ? 'Most important: ' + fix : '',
+    cameraWords(scene, fr, opt, W, fix),
+    REQUEST_STYLE];
+  return out.filter(Boolean).map(x => { const t = String(x).trim(); return /[.!?]$/.test(t) ? t : t + '.'; }).join(' ').replace(/\s+/g, ' ').replace(/\.\s*\.(?=\s|$)/g, '.').trim();
+}
+
+/* ── corpul: poza de profil e reperul principal ── */
+const BODY_SEEN = {none:0, bust:1, hips:2, full:3}, BODY_NEED = {close:1, mid:2, full:3};
+/* Reperul „corp întreg” e o imagine generată: dacă a ieșit cu altă siluetă decât profilul, o transmitea tuturor pozelor.
+   Poza de profil câștigă când arată destul din corp pentru cadrul cerut sau când reperul generat diferă de ea. */
+function profileBodyWins(c, frame){
+  if(!c || !c.photo || looksYoung(c) || !physRefOk(c)) return false;
+  const P = c.physRef, seen = BODY_SEEN[P.seen] || 0; if(seen < 1) return false;
+  if(c.photoFull === c.photo) return true;
+  if(!c.photoFull) return frame !== 'full' || seen === 3;
+  return P.far === true || (!c.fullOwn && seen >= (BODY_NEED[frame] || 2));
+}
+const bodyRefCache = new Map();
+/* Reperul de corp pleacă decupat pe persoană, pe fond neutru: decorul lui, găleata, cana de pe masă nu mai ajung în poza nouă. */
+async function bodyOnNeutral(blob, key){
+  if(!blob) return blob; if(key && bodyRefCache.has(key)) return bodyRefCache.get(key);
+  let out = null; const u = URL.createObjectURL(blob);
+  try{
+    const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight, N = 256, m = await segMask(im);
+    let x0 = N, y0 = N, x1 = -1, y1 = -1, n = 0;
+    for(let y = 0; y < N; y++) for(let x = 0; x < N; x++) if(m[y * N + x] >= .5){ n++; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; }
+    if(n > N * N * .05 && n < N * N * .92){
+      const px = (x1 - x0) * .06 + 3, py = (y1 - y0) * .04 + 3;
+      const bx = Math.max(0, (x0 - px) / N * W), by = Math.max(0, (y0 - py) / N * H), bw = Math.min(W, (x1 + px) / N * W) - bx, bh = Math.min(H, (y1 + py) / N * H) - by;
+      const s = Math.min(2, 1024 / Math.max(bw, bh)), cw = Math.max(64, Math.round(bw * s)), chh = Math.max(64, Math.round(bh * s));
+      // masca, lărgită cu 2 puncte: marginea corpului nu se taie niciodată (o siluetă îngustată ar fi exact greșeala de evitat)
+      const mk = document.createElement('canvas'); mk.width = mk.height = N; const mg = mk.getContext('2d'), d = mg.createImageData(N, N);
+      for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){ let v = 0; for(let dy = -2; dy <= 2; dy++) for(let dx = -2; dx <= 2; dx++){ const yy = y + dy, xx = x + dx; if(yy >= 0 && yy < N && xx >= 0 && xx < N && m[yy * N + xx] > v) v = m[yy * N + xx]; } d.data[(y * N + x) * 4 + 3] = v >= .5 ? 255 : v * 2 * 255; }
+      mg.putImageData(d, 0, 0);
+      const p = document.createElement('canvas'); p.width = cw; p.height = chh; const pg = p.getContext('2d');
+      pg.drawImage(mk, bx / W * N, by / H * N, bw / W * N, bh / H * N, 0, 0, cw, chh); pg.globalCompositeOperation = 'source-in'; pg.drawImage(im, bx, by, bw, bh, 0, 0, cw, chh);
+      const cv = document.createElement('canvas'); cv.width = cw; cv.height = chh; const g = cv.getContext('2d'); g.fillStyle = '#b9b9b9'; g.fillRect(0, 0, cw, chh); g.drawImage(p, 0, 0);
+      out = await new Promise(r => cv.toBlob(r, 'image/jpeg', .94));
+    }
+  }catch(e){jErr(e,'bodyOnNeutral');} finally { URL.revokeObjectURL(u); }
+  out = out || await wholeRef(blob);
+  if(key){ bodyRefCache.set(key, out); if(bodyRefCache.size > 24) bodyRefCache.delete(bodyRefCache.keys().next().value); }
+  return out;
+}
+async function profileBodyRef(c){
+  const b = c && c.photo ? await DB.get(c.photo).catch(e => (jErr(e,'profileBodyRef'),null)) : null;
+  return b ? {blob:await headHide(await bodyOnNeutral(b, 'n:' + c.photo), 'hn:' + c.photo), pose:'full', full2:null, profile:true} : null;
+}
+
+/* ── controlul la recepție ── */
+// vârsta comparată: aceeași scară (evaluatorul a citit și poza de profil), deci eroarea lui se anulează
+function ageTarget(c){
+  if(!physRefOk(c) && canonicalPhotoAge(c) == null) return null;
+  const said = requestAge(c), seen = physRefOk(c) && c.physRef.age >= 18 ? c.physRef.age : null;
+  if(said == null && seen == null) return null;
+  const at = seen != null && (said == null || Math.abs(said - seen) <= 12) ? seen : said;
+  return {at, show:said ?? seen, tol:Math.max(7, Math.round(at * .2)) + (seen == null ? 3 : 0)};
+}
+function drinkProps(scene){
+  const s = String(scene || ''); if(/\b(?:bottle|can|glass|drinks?|bar counter|cheers|toast|bar|restaurant|café|cafe|party|cake)\b/i.test(s)) return {};
+  return DRINK_ANY.test(s) ? /\b(?:two|three|several|cups|mugs|glasses)\b/i.test(s) ? {} : {drinkMax:1} : {drink:true};
+}
+const AGE_LOW = 'vârstă prea mică', AGE_HIGH = 'vârstă prea mare', CUP_MANY = 'mai multe căni sau pahare', HAND_EXTRA = 'o mână în plus';
+function propFix(k, ph){
+  const a = ph && ph.props && ph.props.age;
+  if(k === AGE_LOW && a) return `The face clearly shows ${a.show} years of age: the same fine lines, skin texture and jawline as in image 1.`;
+  if(k === AGE_HIGH && a) return `The face shows ${a.show} years of age: the same smooth areas, skin firmness and hair color as in image 1.`;
+  if(k === CUP_MANY) return 'There is a single drink in the whole photo; the surfaces around are clear.';
+  return PROP_FIX[k] || '';
+}
+
+/* Cererea pleacă: aceeași pentru Klein și FLUX 3, cu aceleași repere, în aceeași ordine (1 = fața, 2 = corpul, 3 = încă un unghi al feței). */
+async function sendRequest(c, shot, signal, fix, opt, id, fr, R){
+  if(Object.hasOwn(opt, 'ownFix')) fix = opt.ownFix || '';
+  const body = R.body ? R.body.blob : null, imgs = [R.face, body, R.ang].filter(Boolean);
+  const angle = R.ang ? (body ? R.angTxt : '') : '', place = R.sref && imgs.length < 4 ? imgs.length + 1 : 0;
+  const text = buildRequest(c, id, shot, fr, opt, {body:body ? (R.body.upper ? 'upper' : 'full') : '', angle, place}, fix)
+    + (R.ang && !body ? ` Image 2 is ${R.angTxt}` : '');
+  const alone = buildRequest(c, id, shot, fr, opt, {}, fix);   // varianta cu un singur reper (rezerva)
+  if(place) imgs.push(R.sref);
+  const refs = ['față', R.body && 'corp: ' + (R.body.profile ? 'poza de profil' : BSHEET_RO[R.body.pose]), R.ang && R.angLbl, place && 'decorul pozei dinainte'].filter(Boolean).join(' + ');
+  if(useF3()){
+    let blob = await f3Image(text, imgs, S.wkSize, signal), ret = false;
+    if(!opt.publishDirect && rwReady()){
+      const lf = await localFace(blob, c);
+      if(lf.d != null && lf.d > FACE_OK){ try{ const r = await retouchBest(c, blob, signal, 'ancorat', shot, 'retus'); if(r && r.used){ blob = r.blob; ret = true; addUsage(c.id, imgPrice(), 'img', null, 'retus'); } }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'sendRequest'); } }
+    }
+    return {prompt:text, blob, engine:'flux3', refs, retouched:ret, sref:!!place};
+  }
+  const second = body || R.ang || (place ? R.sref : null);
+  const extra = imgs.slice(2);
+  const o = {model:R.model, p1:alone, one:R.face, why:opt.why || 'chat', size:opt.size, px1:1024, px2:1024, multi:opt.multi || 0, extra, force:{two:!!second, px:1024}};
+  let blob = await genImage(second ? text : alone, R.face, signal, second, o);
+  if(Array.isArray(blob)) return {prompt:text, blob:blob[0], blobs:blob, engine:'creator', refs, sref:!!place};
+  let tried = false;
+  if(!opt.bounded && !opt.publishDirect && !idBoostOn(c, opt)){
+    const lf = await localFace(blob, c);
+    if(lf.d != null && lf.d > .45){ tried = true; try{ const r = await retouchBest(c, blob, signal, R.model, shot, 'retus'); if(r && r.used){ blob = r.blob; addUsage(c.id, imgPrice(), 'img', null, 'retus'); } }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'sendRequest'); } }
+  }
+  return {prompt:second ? text : alone, blob, engine:'creator', refs, sref:!!place, retTried:tried};
+}

@@ -745,7 +745,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
       if(!edited){ const r = await makeScenePhoto(cx, shot, busy.signal, {together:false, asked}); edited = r; }
     }
     else if(target && mode === 'same' && target.scene){
-      shot = target.scene; where = target.where || null; asked = target.asked || []; sceneOpt = await sceneOptSame(c, target, opt);
+      where = target.where || null; asked = target.asked || []; shot = exposureMode(target.scene) === 'clothed' && !asked.some(x => DRINK_ANY.test(x)) ? stripDrinks(target.scene) || target.scene : target.scene; sceneOpt = await sceneOptSame(c, target, opt);
       if(duoBoth){
         peopleIn = target.people || {duo:true,self:true,names:[duoNm(c0, 1 - who)]};
         edited = await duoBothPhoto(c0, who, shot, busy.signal, asked);
@@ -818,13 +818,15 @@ async function askPhoto0(spont, target, mode, opt = {}){
       verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,usePortraitBody:chatBodyKey(c) === c.photo};
     const R = edited ? await finishPerson(c, edited, shot, busy.signal, {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))})
       : (publishDirect || together || sceneOpt.partner || duoBoth || peopleIn) && (sceneOpt.requestedExposure || exposureMode(shot)) === 'clothed'
-        ? await anatomyGuard(fix => renderPerson(c, shot, busy.signal, fix ? {...renderOpt, fixNote:fix} : renderOpt), {shot, people:together || sceneOpt.partner || duoBoth ? 2 : peopleIn ? 'more than one' : 1, signal:busy.signal, cid:c.id, tm, phys:chatIdentity ? physCheck(c, framingOf(shot), shot) : null})   // 17.12: garda de anatomie unde poarta obișnuită nu ajungea
+        ? await anatomyGuard(fix => renderPerson(c, shot, busy.signal, fix ? {...renderOpt, fixNote:fix} : renderOpt), {shot, people:together || sceneOpt.partner || duoBoth ? 2 : peopleIn ? 'more than one' : 1, signal:busy.signal, cid:c.id, tm, phys:chatIdentity ? physCheck(c, framingOf(shot), shot) : {v:{}, props:drinkProps(photoCleanWords(shot))}})   // 17.12: garda de anatomie unde poarta obișnuită nu ajungea
         : await renderPerson(c,shot,busy.signal,renderOpt);
     const tVerify = performance.now();
     reviewScene = shot;
     const diagnosticBase = () => ({version:APP_VER,composition:sceneOpt.composition,asked,faceOnly:!!sceneOpt.faceOnly,requestedExposure:sceneOpt.requestedExposure,
       age:canonicalPhotoAge(c),ageSource:photoAgeSource(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)});
     if(!publishDirect && sceneOpt.composition && !chatIdentity) throw Object.assign(new Error('Poza a rămas nepublicată: lipsește portretul necesar verificării cadrului individual.'),{photoKind:'local',reviewBlob:R.blob,photoDiagnostic:{...diagnosticBase(),status:'nepublicată'}});
+    if(R.bodyFar?.length) R.lookWarn = [...(R.lookWarn || []), ...R.bodyFar.map(k => k + ' diferit de profil')];   // 17.27
+    if(R.anatomyLog?.some(x => x.verdict === 'neverificată')) R.lookWarn = [...(R.lookWarn || []), 'poza n-a putut fi verificată'];
     let bodyNotice = '';
     if(verifyIdentity){
       try{
@@ -1176,7 +1178,7 @@ JSON: {"name":"the name (or a fitting Romanian first name if none)","gender":"wo
 // poza doar cu cealaltă persoană (fără personaj): portretul ei e reperul feței; verificare că nu seamănă cu personajul
 async function otherPhoto(c, pp, shot, signal, asked){
   const st = c.stil || 'photo', fr = framingOf(shot), face = await cropFace(pp.blob, pp.box || null);
-  const prompt = `${stilLead(st)}${asked && asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ` : ''}${stilFrame(st, fr.p)}. ${shot}. The reference image is a close-up of ${pp.name}'s face: keep exactly this face and identity. ${pp.name}: ${pp.desc}. This photo shows ${pp.name}, not ${c.name}. An adult, fully clothed, ordinary everyday photo. ${STIL_TAG[st]}`;
+  const prompt = `${stilLead(st)}${asked && asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ` : ''}${stilFrame(st, fr.p)}. ${requestScene(shot)}. The reference image is a close-up of ${pp.name}'s face: keep exactly this face and identity. ${pp.name}: ${pp.desc}. This photo shows ${pp.name}, not ${c.name}. An adult, fully clothed, ordinary everyday photo. ${st === 'photo' ? REQUEST_STYLE : STIL_TAG[st]}`;
   const gen = async extra => useF3() ? await f3Image(prompt + extra, [face], S.wkSize, signal) : await genImage(prompt + extra, face, signal, null, {model:S.wkChat || 'ancorat', force:{two:false, px:512}, p1:prompt + extra, why:'oameni'});
   let blob = await gen('');
   const d = (await localFace(blob, c)).d;

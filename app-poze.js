@@ -826,7 +826,7 @@ ${clothingRule}1. If ${u} asked for a specific photo (place, pose, outfit, activ
 5. Use the requested subject to determine the crop. When the request centers on inspecting a small visible detail (a body part, garment feature or object), use a tight close-up of that detail even if the request does not say "close-up". Keep it sharp and unobstructed. Do not frame the face or whole body by default. For other photos without specified framing, use the usual selfie, timer or mirror framing.
 ${detailEligible ? '5b. For an ordinary solo detail photo, put the entire generator-ready close-up description in "detail_shot": begin with the exact visible target and its requested condition, then add only relevant hands, objects, background or lighting. Omit earlier actions and props unless linked to this request. Keep a setting, object or wider view explicitly requested by the user. Leave "detail_shot" empty for portraits, wider shots and shared photos. The "asked" list must contain only requirements from the current request and correction.\n' : ''}
 6. Light must match the time of day and the place (at night indoors: lamps, warm and a bit dim).
-7. Make it look like a real, ordinary moment: real furniture, a bit of everyday mess, nothing staged. HANDS: an object goes in the hands ONLY if the latest messages or the request say she/he is holding or using it right now; otherwise the free hand is empty and relaxed. Never add a cup, mug, coffee, tea or a glass by default.
+7. Make it look like a real, ordinary moment: real furniture, a bit of everyday mess, nothing staged. HANDS: an object goes in the hands ONLY if the latest messages or the request say she/he is holding or using it right now; otherwise the free hand is empty and relaxed. Never add a cup, mug, coffee, tea or a glass, in the hands or on any surface, unless the latest messages are about drinking it; if a piece of furniture is needed, write "low table", never "coffee table". Say plainly what the visible hand does. In a selfie only ONE hand can be visible (the other one holds the phone, outside the photo).
 8. Never describe the face, hair, skin or body shape (they come from the reference photo). Describe only place, pose, clothes, expression, light.
 10. Other people: if ${u} asks for a photo of someone ${c.name} talks about (a friend, sister, colleague, ex, neighbour…), or of ${c.name} together with that person, list them in "people" (name or relation, and what the conversation says about how they look). "self" is false when the photo shows only that person, true when ${c.name} is in it too. Then "shot" describes the photo with that person by name (and ${c.name} only if self is true). Other people are always adults, fully clothed, in an ordinary everyday photo. If ${u} asks for a photo of ${c.name} alone, "people" is [] and "self" is true.
 9. If the photo is in a room of the home that is not in the list above, invent its look once (concrete: colors, furniture, window, floor) consistent with the character and the conversation, and return it in "home". Also return in "home" any NEW concrete detail of a room that the conversation revealed.
@@ -1444,7 +1444,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
       : '';
   // 9.85 (1): și la pozele cu haine, corpul vine dintr-o poză (întreagă sau din fișa de corp, după poziție), nu doar din text
   let clothedBody = null;
-  if(!bodyRef && exposure === 'clothed' && st === 'photo' && !fr.faceOnly){ try{ clothedBody = await bodyRefFor(c, shot, opt); if(opt.bounded && clothedBody) clothedBody = {...clothedBody, full2:null}; if(clothedBody && fr.k === 'close') clothedBody = {...clothedBody, blob:await upperBodyCrop(clothedBody.blob), full2:null, upper:true}; }catch(e){jErr(e,'creatorScene'); clothedBody = null; } }   // 17.15: și la cadrul apropiat (doar partea de sus a corpului)
+  if(!bodyRef && exposure === 'clothed' && st === 'photo' && !fr.faceOnly){ try{ clothedBody = await bodyRefFor(c, shot, opt); if(opt.bounded && clothedBody) clothedBody = {...clothedBody, full2:null}; if(clothedBody && fr.k === 'close') clothedBody = {...clothedBody, blob:clothedBody.profile && physRefOk(c) && c.physRef.seen !== 'full' ? clothedBody.blob : await upperBodyCrop(clothedBody.blob), full2:null, upper:true}; }catch(e){jErr(e,'creatorScene'); clothedBody = null; } }   // 17.15: și la cadrul apropiat (doar partea de sus a corpului)
   // 9.83 (2): scena cere un unghi pe care portretul nu-l arată (profil, zâmbet larg) → și unghiul din fișa de identitate
   let angRef = null, angName = '', angTxt = '', angLbl = '', ang2 = null;   // 10.6 (B) + 11.0 (C2): după scor; fără corp în cadru, două
   if(standard && clothedBody && S.idAnchor !== 'off'){
@@ -1481,6 +1481,8 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   if(closeOnly) prompt=closeScenePrompt(c,shot,fr,asked,fix,st,opt) + (physLock ? ' ' + physLock : '');
   const permanent = (opt.chatIdentity ? chatIdentityText(c, id, {shot, faceOnly:fr.faceOnly, noGlasses:!closeOnly, exposure}) : '') + (opt.sceneWardrobe ? ' ' + chatMediaRules(shot, [...asked, opt.mediaRequest || '']).text + ' ' + wardrobe : '');
   prompt += permanent;
+  // 17.27: pozele îmbrăcate pleacă toate cu cererea scurtă din app-cerere.js; cadrele neîmbrăcate și stilurile desenate rămân cum erau
+  if(exposure === 'clothed' && st === 'photo') return await sendRequest(c, opt.mediaShot || shot, signal, fix, opt, id, fr, {face, body:clothedBody, ang:angRef, angTxt, angLbl, ang2, sref, model});
   if(useF3()){   // 9.43/9.53: FLUX 3 folosește fața + reperul de corp și prioritizează proporțiile bustului la cereri topless/nud
     const fb = !standard && c.photoFull ? await DB.get(c.photoFull).catch(e => (jErr(e,'creatorScene'),null)) : null;
     const body = fr.faceOnly ? bodyRef : bodyRef || clothedBody?.blob || (fb ? await headHide(await fullBodyRef(fb, c.fullBox), 'hx:' + c.photoFull) : null);   // 13.6: capul estompat
@@ -1549,16 +1551,11 @@ function identityOutfit(c, shot, opt = {}){
 // 16.0.6.7: ordinary photo camera geometry, independent of identity.
 /* 17.15: cana de cafea care apărea „din oficiu”. Băutura rămâne în scenă doar dacă cineva a pomenit-o în ultimele mesaje
    (cafea, ceai, cană, ceașcă, pahar, bea…); altfel fraza cu ea iese din descriere, iar mâna liberă rămâne goală. */
-const DRINK_EN = /\b(?:cup|cups|mug|mugs|coffee|espresso|cappuccino|latte|tea|teacup|glass of|wine|beer|drink(?:ing)?|sipp?(?:ing)?)\b/i;
-const DRINK_RO = /\b(?:cafe(?:a|ua|le|lele)?|cafeluț\w*|ceai\w*|can[ăa]|cana|căni|ceașc\w*|ceasc\w*|pahar\w*|vin\w*|ber[ei]\w*|b(?:ea|eau|ei|eu|ăut|aut)\w*|sorb\w*|coffee|tea|cup|mug|drink\w*)\b/i;
+const DRINK_EN = /\b(?:cup|cups|mug|mugs|coffee|espresso|cappuccino|latte|tea|teacup|glass of|wine|beer|drink(?:ing)?|sipp?(?:ing)?)\b/i;   // 17.27: regulile noi sunt în app-cerere.js (stripDrinks, drinkWanted)
 function dropInventedDrink(shot, ch, exclude){
-  const t = String(shot || ''); if(!DRINK_EN.test(t)) return t;
-  const recent = (ch && ch.msgs || []).filter(m => m !== exclude && m.text && !m.err).slice(-10).map(m => m.text).join(' ');
-  if(DRINK_RO.test(recent.normalize('NFC'))) return t;   // s-a vorbit de băutură: rămâne
-  const parts = t.split(/(?<=[,;.])\s+/), kept = parts.filter(x => !DRINK_EN.test(x));
-  let out = kept.join(' ').replace(/[,;]\s*$/, '').trim();
-  out = out.replace(/\b(?:holding|holds|with)\s+(?:a|an|the|her|his)\s+(?:steaming\s+|hot\s+|white\s+|ceramic\s+)*(?:cup|mug|glass)(?:\s+of\s+\w+)?/gi, '').replace(/\s{2,}/g, ' ').replace(/\s+([,.;])/g, '$1').trim();
-  return out.length >= 15 ? out + (/[.]$/.test(out) ? '' : '.') + ' The free hand is empty and relaxed.' : t;
+  const t = photoCleanWords(shot); if(!DRINK_ANY.test(t) || drinkWanted(ch, exclude)) return t;
+  const out = stripDrinks(t);
+  return out.length >= 15 ? out + (/[.]$/.test(out) ? '' : '.') + ' The free hand is empty and relaxed.' : t.replace(new RegExp(DRINK_ANY.source, 'gi'), '').replace(/\s{2,}/g, ' ').trim();
 }
 function ordinarySceneGeometry(shot, opt = {}){
   let text = cleanPhotoScene(shot,opt);
@@ -1635,7 +1632,7 @@ function bustLine(c, fr){
    intră explicit în prompt și se compară după generare, în același apel cu garda de anatomie. Pragurile identității faciale
    (distanța feței) rămân neatinse: aceasta e doar o descriere în plus, nu o poartă. */
 const PHYS = {
-  build:{body:true, ro:'siluetă', w:['', 'very slim, petite frame', 'slim build', 'average build', 'full-figured build, soft and rounded, not slim', 'heavy, plus-size build, large soft body']},
+  build:{body:true, ro:'siluetă', w:['', 'very slim, petite frame', 'slim build', 'average build', 'full-figured build, soft and rounded', 'heavy, plus-size build, large soft body']},
   hips:{body:true, ro:'șolduri', w:['', 'narrow hips', 'slightly narrow hips', 'average hips', 'wide hips, clearly wider than the waist', 'very wide, broad hips']},
   bust:{body:true, ro:'bust', w:BUST_WORDS},
   face:{ro:'față (plinătate)', w:['', 'very lean, angular face with prominent cheekbones', 'lean face', 'average face fullness', 'full, soft face with rounded cheeks', 'very full, round face with soft jawline']},
@@ -1645,7 +1642,7 @@ const PHYS = {
 };
 const PHYS_KEYS = Object.keys(PHYS);
 const physJobs = new Map();
-function physRefKey(c){ return bustRefKey(c) + '|' + (c.photo || ''); }
+function physRefKey(c){ return bustRefKey(c) + '|' + (c.photo || '') + '|v2'; }   // 17.27: v2 = poza de profil e sursa, cu vârsta aparentă și cât corp se vede
 const physRefOk = c => !!(c && c.physRef && c.physRef.k === physRefKey(c) && c.physRef.v);
 // ce schimbă cererea explicit (atunci referința nu se impune pe acea trăsătură)
 function physChangeAsked(shot){
@@ -1668,7 +1665,7 @@ async function physRefOf(c, signal){
     const bk = bustRefKey(c), bb = bk && bk !== c.photo ? await DB.get(bk).catch(e => (jErr(e,'physRefOf'),null)) : null;
     const images = [await blobToB64(await toJpeg(fb, 1024, .86))]; if(bb) images.push(await blobToB64(await toJpeg(bb, 1024, .86)));
     const out = await stream('You measure physique and facial features in reference photos for an image generator. Answer with JSON only.', [{role:'user', images, text:
-`${bb ? 'Image 1 is the face/profile reference and image 2 the body reference of the same adult person.' : 'The image is the profile reference of an adult person.'} Measure the main person on these fixed scales, judged against her/his own frame. Describe what is there; do not soften, flatter or average toward a typical model. Use 0 when the feature is not visible.
+`${bb ? 'Image 1 is the PROFILE photo of an adult person and the source of truth. Image 2 is a second, generated picture of the same person. Fill the main fields ONLY from image 1; use 0 for what image 1 does not show. Then rate image 2 separately in "second".' : 'The image is the profile reference of an adult person.'} Measure the main person on these fixed scales, judged against her/his own frame. Describe what is there; do not soften, flatter or average toward a typical model. Use 0 when the feature is not visible.
 build: 1 very slim · 2 slim · 3 average · 4 full-figured · 5 heavy/plus-size
 hips: 1 narrow · 2 slightly narrow · 3 average · 4 wide · 5 very wide
 bust: 1 small · 2 medium · 3 large · 4 very large · 5 extremely large (far larger than average, dominates the torso silhouette), including under clothing
@@ -1676,14 +1673,19 @@ face (fullness): 1 very lean/angular · 2 lean · 3 average · 4 full/soft · 5 
 lips: 1 thin · 2 slightly thin · 3 medium · 4 full · 5 very full
 nose (size): 1 very small · 2 small · 3 medium · 4 large · 5 very large
 skin (tone): 1 very fair · 2 fair · 3 light olive/light tan · 4 olive/tan · 5 brown · 6 dark brown
+seen: how much of the body image 1 shows, including under clothes: none (face only) · bust (chest visible) · hips (visible down to the hips) · full (down to the knees or lower)
+age: the apparent age in image 1, in years, one honest number
 Also, in short plain English (max 8 words each, "" if unclear): faceShape (oval, round, square, heart, long, diamond…), eyes (colour and shape), brows, marks (freckles, moles, dimples, lines, scars; "" if none).
-JSON: {"build":0,"hips":0,"bust":0,"face":0,"lips":0,"nose":0,"skin":0,"faceShape":"","eyes":"","brows":"","marks":""}`}], {max:260, signal, cid:c.id, aux:true, tag:'profil'});
+JSON: {"build":0,"hips":0,"bust":0,"face":0,"lips":0,"nose":0,"skin":0,"seen":"none|bust|hips|full","age":0,"faceShape":"","eyes":"","brows":"","marks":""${bb ? ',"second":{"build":0,"hips":0,"bust":0}' : ''}}`}], {max:340, signal, cid:c.id, aux:true, tag:'profil'});
     const j = parseJSON(out); if(!j || typeof j !== 'object') return null;
-    const v = {};
-    for(const k of PHYS_KEYS){ const n = Math.round(+j[k] || 0); if(n >= 1 && n <= (PHYS[k].max || 5)) v[k] = n; }
+    const v = {}, sec = {}, lvl = (o, k) => { const n = Math.round(+(o || {})[k] || 0); return n >= 1 && n <= (PHYS[k].max || 5) ? n : 0; };
+    for(const k of PHYS_KEYS){ const n = lvl(j, k), s = bb && PHYS[k].body ? lvl(j.second, k) : 0; if(s) sec[k] = s; if(n || s) v[k] = n || s; }
+    // 17.27: reperul generat e „departe” când o măsură diferă cu 2 trepte sau mai multe măsuri diferă împreună
+    const gap = ['build', 'hips', 'bust'].map(k => lvl(j, k) && sec[k] ? Math.abs(lvl(j, k) - sec[k]) : 0), far = gap.some(x => x >= 2) || gap.reduce((a, x) => a + x, 0) >= 2;
+    const seen = ['none', 'bust', 'hips', 'full'].includes(String(j.seen || '').toLowerCase().trim()) ? String(j.seen).toLowerCase().trim() : '', age = Math.round(+j.age || 0);
     const tx = x => String(x || '').replace(/[^\p{L}\p{N} ,'\-/]/gu, '').trim().slice(0, 60);
-    c.physRef = {k:key, v, faceShape:tx(j.faceShape), eyes:tx(j.eyes), brows:tx(j.brows), marks:tx(j.marks), at:Date.now()};
-    if(v.bust && !bustRefOk(c)) c.bustRef = {k:bk, lvl:v.bust, note:'', at:Date.now()};
+    c.physRef = {k:key, v, faceShape:tx(j.faceShape), eyes:tx(j.eyes), brows:tx(j.brows), marks:tx(j.marks), seen, far, age:age >= 18 && age <= 110 ? age : 0, sec, at:Date.now()};
+    if(v.bust && (!bustRefOk(c) || lvl(j, 'bust') && seen && seen !== 'none')) c.bustRef = {k:bk, lvl:v.bust, note:'', at:Date.now()};
     saveChars(); return c.physRef;
   })().catch(e => (jErr(e,'physRefOf'),null)).finally(() => physJobs.delete(c.id + key));
   physJobs.set(c.id + key, job); return job;
@@ -1710,7 +1712,9 @@ function physCheck(c, fr, shot){
     if(lvl >= 1) v[k] = lvl;
   }
   const props = {}, gl = eyewearOf(c, null, shot); if(gl) props.glasses = gl;
-  if(!DRINK_EN.test(String(shot || '')) && !/\b(?:bottle|can|glass|drinks?|bar counter|cheers|toast)\b/i.test(String(shot || ''))) props.drink = true;
+  const scene = photoCleanWords(shot); Object.assign(props, drinkProps(scene));   // 17.27
+  const ag = ageTarget(c); if(ag) props.age = ag;
+  props.mode = photoCameraMode(scene);
   return Object.keys(v).length || Object.keys(props).length ? {v, props} : null;
 }
 const PROP_FIX = {
@@ -1726,7 +1730,7 @@ function physFix(m, v){
 }
 function physDiagLine(d){
   const a = (d && d.anatomy || []).filter(x => x && x.ref); if(!a.length) return '';
-  return 'Fizic (referință → poză): ' + a.map(x => Object.keys(x.ref).map(k => `${PHYS[k] ? PHYS[k].ro : k} ${x.ref[k]}→${x.m && x.m[k] >= 1 ? x.m[k] : '?'}`).join(', ') + ((x.px || []).length ? ' · ' + x.px.join(', ') : '') + (x.retry ? ' (refăcută)' : '')).join(' · ');
+  return 'Fizic (referință → poză): ' + a.map(x => Object.keys(x.ref).map(k => `${PHYS[k] ? PHYS[k].ro : k} ${x.ref[k]}→${x.m && x.m[k] >= 1 ? x.m[k] : '?'}`).join(', ') + (x.age ? ' · vârstă ' + x.ageRef + '→' + x.age : '') + (x.hands != null ? ' · mâini ' + x.hands : '') + ((x.px || []).length ? ' · ' + x.px.join(', ') : '') + (x.retry ? ' (refăcută)' : '')).join(' · ');
 }
 const AUDIT_SCALE = {
   bust:'bust — rate the visible bust size, including under clothing: 1 small, 2 medium, 3 large, 4 very large, 5 extremely large',
@@ -1737,73 +1741,84 @@ const AUDIT_SCALE = {
   nose:'nose (size): 1 very small, 2 small, 3 medium, 4 large, 5 very large',
   skin:'skin (tone): 1 very fair, 2 fair, 3 light olive/light tan, 4 olive/tan, 5 brown, 6 dark brown'
 };
+/* 17.27: evaluatorul nu mai dă doar un verdict. Enumeră fiecare mână văzută, numără brațele, cănile din jurul persoanei și citește vârsta;
+   aplicația numără singură. Un „ok” spus din grabă nu mai trece o a treia mână. */
 async function anatomyAudit(blob, shot, people, signal, cid, bust){
   const pr = bust && bust.props || {};   // 17.18: ochelari și obiecte neinvitate
   const keys = !bust ? [] : bust.v ? Object.keys(bust.v) : ['bust'];   // 17.17: bust = {v:{cheie:nivel}} (sau vechiul {lvl})
-  const img = await blobToB64(await toJpeg(blob, 768, .86));
+  const cupAsk = pr.drink || pr.drinkMax;
+  const img = await blobToB64(await toJpeg(blob, 1024, .86));
   const out = await stream('You audit generated photos for anatomy defects only. Be precise; answer with JSON only.', [{role:'user', images:[img], text:
-`Requested scene: "${String(shot || '').slice(0, 600)}". Expected number of people in the photo: ${people || 1}.
+`Requested scene: "${requestScene(shot).slice(0, 600)}". Expected number of people in the photo: ${people || 1}.
+Look at the main person first. List EVERY hand you can see that belongs to her/him in "hands" (one short item per hand: which side, what it does, partly hidden hands included), then count her/his arms in "arms", including an arm that reaches toward the camera. In a mirror photo count only the reflection.
 Audit ONLY anatomy and physical coherence, not identity, style or beauty. For every person, trace each visible arm to a shoulder and each hand to an arm; count arms and hands per person. Mark "bad" only for a DEFINITE defect clearly visible at this size:
 - a person with more than two arms or more than two hands, or a hand/arm attached to nobody (floating, coming out of the body, from behind an object with no owner);
 - clearly extra, missing or fused fingers on a hand that is fully visible;
 - two people merged, sharing a limb, or limbs passing through bodies; the same person or face duplicated; a person in the photo who was not requested;
 - an object held in a hand that is melted, doubled or impossibly gripped; a limb or joint bent in an impossible way.
 Cropping, occlusion, hands out of frame, motion blur and small background people are NOT defects. If unsure, answer "ok".
-${pr.glasses ? 'Also report "glasses": "yes" if the main person wears any glasses or sunglasses on the face, "no" if the face is clearly bare of them, "unsure" otherwise. This does not change the anatomy verdict.\n' : ''}${pr.drink ? 'Also report "drink": "yes" only if the main person clearly holds a cup, mug, glass, bottle or can in a hand, otherwise "no". This does not change the anatomy verdict.\n' : ''}${keys.length ? 'Also rate the main person on these fixed scales, judged against her/his own frame; describe what is there, do not flatter; 0 if not visible or unsure. This does not change the anatomy verdict.\n' + keys.map(k => AUDIT_SCALE[k]).join('\n') + '\n' : ''}JSON: {"verdict":"ok|bad","people":0,"issue":"","fix":""${keys.map(k => ',"' + k + '":0').join('')}${pr.glasses ? ',"glasses":"yes|no|unsure"' : ''}${pr.drink ? ',"drink":"yes|no"' : ''}}
-"issue": the defect in Romanian, max 8 words ("" if ok). "fix": one short English instruction for regenerating, saying exactly where each of the affected person's two arms and hands should be (e.g. "her left hand rests on the table, her right arm holds the phone out of frame") ("" if ok).`}], {max:220, signal, cid, aux:true, tag:'pozeai'});
+${pr.glasses ? 'Also report "glasses": "yes" if the main person wears any glasses or sunglasses on the face, "no" if the face is clearly bare of them, "unsure" otherwise. This does not change the anatomy verdict.\n' : ''}${cupAsk ? 'Also report "cups": how many cups, mugs, drinking glasses, bottles or cans are in the main person\'s hands or on the surface right in front of or beside her/him (0 if none; ignore far background shelves).' + (pr.drink ? ' And "drink": "yes" only if one of them is in a hand, otherwise "no".' : '') + ' This does not change the anatomy verdict.\n' : ''}${pr.age ? 'Also report "age": the apparent age of the main person in years, one honest number, judged from the face; 0 if the face is not clear. This does not change the anatomy verdict.\n' : ''}${keys.length ? 'Also rate the main person on these fixed scales, judged against her/his own frame; describe what is there, do not flatter; 0 if not visible or unsure. This does not change the anatomy verdict.\n' + keys.map(k => AUDIT_SCALE[k]).join('\n') + '\n' : ''}JSON: {"hands":["left: …"],"arms":0,"verdict":"ok|bad","people":0,"issue":"","fix":""${keys.map(k => ',"' + k + '":0').join('')}${pr.glasses ? ',"glasses":"yes|no|unsure"' : ''}${cupAsk ? ',"cups":0' : ''}${pr.drink ? ',"drink":"yes|no"' : ''}${pr.age ? ',"age":0' : ''}}
+"issue": the defect in Romanian, max 8 words ("" if ok). "fix": one short English instruction for regenerating, saying exactly where each of the affected person's two arms and hands should be (e.g. "her left hand rests on the table, her right arm holds the phone out of frame") ("" if ok).`}], {max:320, signal, cid, aux:true, tag:'pozeai'});
   const j = parseJSON(out);
-  const verdict = j && j.verdict === 'bad' ? 'bad' : j && j.verdict === 'ok' ? 'ok' : 'unknown';
+  const hands = Array.isArray(j?.hands) ? j.hands.filter(x => String(x || '').trim().length > 1 && !/^(?:none|no hands?)\b/i.test(String(x).trim())) : [], arms = Math.round(+j?.arms || 0);
+  const extra = (+people || 1) === 1 && (hands.length > 2 || arms > 2);
+  const verdict = extra || j && j.verdict === 'bad' ? 'bad' : j && j.verdict === 'ok' ? 'ok' : 'unknown';
   const m = {}; for(const k of keys) m[k] = Math.round(+j?.[k] || 0);
   const px = [];   // obiectele care nu corespund
-  const yn = x => String(x || '').trim().toLowerCase();
+  const yn = x => String(x || '').trim().toLowerCase(), cups = Math.round(+j?.cups || 0), age = Math.round(+j?.age || 0);
   if(pr.glasses === 'nu' && yn(j?.glasses) === 'yes') px.push('ochelari în plus');
   if(pr.glasses === 'da' && yn(j?.glasses) === 'no') px.push('fără ochelarii din profil');
-  if(pr.drink && yn(j?.drink) === 'yes') px.push('cană sau pahar în plus');
-  return {m, px, bust:m.bust || 0, verdict, people:Number.isFinite(+j?.people) ? +j.people : null, issue:faraLiniute(String(j?.issue || '').trim()).slice(0, 80) || (verdict === 'bad' ? 'anatomie greșită' : ''), fix:String(j?.fix || '').trim().slice(0, 300)};
+  if(pr.drink && (yn(j?.drink) === 'yes' || cups > 0)) px.push('cană sau pahar în plus');
+  if(pr.drinkMax && cups > pr.drinkMax) px.push(CUP_MANY);
+  if(pr.age && age > 0 && Math.abs(age - pr.age.at) > pr.age.tol) px.push(age < pr.age.at ? AGE_LOW : AGE_HIGH);
+  const issue = faraLiniute(String(j?.issue || '').trim()).slice(0, 80);
+  return {m, px, hands:hands.length, arms, cups, ...(age ? {age} : {}), extra, bust:m.bust || 0, verdict, people:Number.isFinite(+j?.people) ? +j.people : null, issue:verdict === 'bad' ? issue || (extra ? HAND_EXTRA : 'anatomie greșită') : issue, fix:String(j?.fix || '').trim().slice(0, 300)};
 }
-// make(fix) generează poza (fix = corecția de anatomie pentru reîncercare); returnează {blob,...} sau un blob
+/* make(fix) generează poza (fix = corecția pentru reîncercare); returnează {blob,...} sau un blob.
+   17.27: o singură socoteală pentru tot: cel mult o.max refaceri (2 în chat, 1 la cele făcute singure), fiecare cu corecția a ceea ce s-a
+   văzut greșit. La final: anatomie greșită, vârstă greșită, căni sau ochelari nepotriviți → poza NU se publică singură (o vezi și hotărăști tu);
+   doar corpul puțin diferit → se publică varianta cea mai apropiată de profil, cu semn. */
 async function anatomyGuard(make, o = {}){
-  let r = await make(''), tries = 0;
+  let r = await make('');
   if(S.anatomyGuard === 'off' || S.imgCheck === 'off' || !aiReady()) return r;
   const ph = o.phys || (o.bust ? {v:{bust:o.bust.lvl}} : null);   // 17.17: toate trăsăturile măsurate (bustul inclus)
-  const log = [];
-  for(;;){
-    const blob = r && r.blob ? r.blob : r;
-    let a;
-    const tA = performance.now();
-    try{ a = await anatomyAudit(blob, o.shot, o.people, o.signal, o.cid, ph); }
-    catch(e){ if(e.name === 'AbortError') throw e; console.warn('Garda de anatomie: verificarea n-a mers', e); return r; }   // evaluatorul indisponibil nu blochează poza
-    finally{ if(o.tm && o.tm.s) o.tm.s.anatomie = (o.tm.s.anatomie || 0) + performance.now() - tA; }
-    log.push({verdict:a.verdict, issue:a.issue, ...(ph ? {m:a.m, ref:ph.v, px:a.px} : {})});
-    if(r && typeof r === 'object' && !(r instanceof Blob)) r.anatomyLog = log;
-    if(a.verdict !== 'bad'){
-      // 17.16/17.17: o trăsătură măsurată e cu 2+ trepte față de referință → o singură refacere cu corecție explicită; se păstrează varianta mai apropiată
-      const drift = ph ? [...a.px || [], ...physDrift(a.m, ph.v)] : [];
-      if(drift.length && !o.physTried){
-        o.physTried = true; const prev = r, prevS = physScore(a.m, ph.v) + 3 * (a.px || []).length;
-        if(o.signal) pstage(o.signal, `👗 Refac poza (${drift.map(k => PHYS[k] ? PHYS[k].ro + ' diferit de profil' : k).join(', ')})`, 70);
-        let r2; try{ r2 = await make([...(a.px || []).map(k => PROP_FIX[k]), physFix(a.m, ph.v)].filter(Boolean).join(' ')); }catch(e){ if(e.name === 'AbortError') throw e; return prev; }
-        let a2; try{ a2 = await anatomyAudit(r2 && r2.blob ? r2.blob : r2, o.shot, o.people, o.signal, o.cid, ph); }catch(e){ if(e.name === 'AbortError') throw e; return prev; }
-        log.push({verdict:a2.verdict, issue:a2.issue, m:a2.m, ref:ph.v, px:a2.px, retry:drift.join(',')});
-        if(a2.verdict === 'bad' || physScore(a2.m, ph.v) + 3 * (a2.px || []).length > prevS){ if(prev && typeof prev === 'object' && !(prev instanceof Blob)) prev.anatomyLog = log; return prev; }
-        if(r2 && typeof r2 === 'object' && !(r2 instanceof Blob)) r2.anatomyLog = log;
-        return r2;
-      }
-      return r;
+  const log = [], max = o.max ?? 2, isRes = x => x && typeof x === 'object' && !(x instanceof Blob); let best = null, last = null, bodyTry = 0;
+  const done = x => { if(isRes(x)) x.anatomyLog = log; return x; };
+  const hold = (blob, why) => Object.assign(new Error(`Poza a rămas nepublicată: ${why} (și după ${log.length} încercări). Verifică manual fotografia sau cere-o din nou.`), {photoKind:'local', reviewBlob:blob, anatomyLog:log, photoDiagnostic:{version:APP_VER, status:'nepublicată', anatomy:log}});
+  for(let t = 0;; t++){
+    const blob = r && r.blob ? r.blob : r, tA = performance.now(); let a = null;
+    for(let q = 0; q < 2 && !a; q++){
+      try{ a = await anatomyAudit(blob, o.shot, o.people, o.signal, o.cid, ph); }
+      catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'anatomyGuard'); }   // evaluatorul indisponibil nu blochează poza; se mai întreabă o dată
     }
-    if(tries >= (o.max ?? 2)){
-      throw Object.assign(new Error(`Poza a rămas nepublicată: ${a.issue} (și după ${tries + 1} încercări). Verifică manual fotografia sau cere-o din nou.`), {photoKind:'local', reviewBlob:blob, anatomyLog:log, photoDiagnostic:{version:APP_VER, status:'nepublicată', anatomy:log}});
-    }
-    tries++;
-    if(o.signal) pstage(o.signal, `🖐 Refac poza (${a.issue})`, 70);
-    r = await make([a.fix, 'Natural human anatomy: exactly two arms and two hands per person, five fingers on each fully visible hand, nothing extra or merged.'].filter(Boolean).join(' '));
+    if(o.tm && o.tm.s) o.tm.s.anatomie = (o.tm.s.anatomie || 0) + performance.now() - tA;
+    if(!a){ if(best) break; log.push({verdict:'neverificată', issue:''}); return done(r); }
+    const px = a.px || [], drift = ph ? physDrift(a.m, ph.v || {}) : [], bad = a.verdict === 'bad';
+    log.push({verdict:a.verdict, issue:a.issue, hands:a.hands, arms:a.arms, ...(a.age ? {age:a.age, ageRef:ph.props.age.at} : {}), ...(ph ? {m:a.m, ref:ph.v || {}, px} : {}), ...(t ? {retry:last} : {})});
+    if(!bad && !px.length && !drift.length) return done(r);
+    const score = (ph ? physScore(a.m, ph.v || {}) : 0) + 20 * px.length + (bad ? 1000 : 0);
+    if(!best || score < best.score) best = {r, blob, score, px, drift, bad, issue:a.issue};
+    if(t >= max || (!bad && !px.length && bodyTry >= 1)) break;   // corpul: o singură refacere (scara e aproximativă)
+    if(!bad && !px.length) bodyTry++;
+    last = [bad ? a.issue : '', ...px, ...drift].filter(Boolean).join(',');
+    if(o.signal) pstage(o.signal, bad ? `🖐 Refac poza (${a.issue})` : `👗 Refac poza (${[...px, ...drift].map(k => PHYS[k] ? PHYS[k].ro + ' diferit de profil' : k).join(', ')})`, 70);
+    // o mână în plus: dacă scena nu are nevoie de mâini, cadrul nou le lasă afară; altfel, corecția spune unde stă fiecare
+    const handsFree = bad && a.extra && !(+o.people > 1) && !HANDS_SAID.test(requestScene(o.shot)) && photoCameraMode(o.shot) !== 'mirror' && framingOf(String(o.shot || '')).k !== 'full';
+    const fix = [bad ? (handsFree ? HANDS_OUT : [a.fix, 'Natural human anatomy: exactly two arms and two hands per person, five fingers on each fully visible hand, nothing extra or merged.'].filter(Boolean).join(' ')) : '',
+      ...px.map(k => propFix(k, ph)), drift.length ? physFix(a.m, ph.v) : ''].filter(Boolean).join(' ');
+    try{ r = await make(fix); }catch(e){ if(e.name === 'AbortError' || bad) throw e; jErr(e,'anatomyGuard'); break; }
   }
+  if(best.bad) throw hold(best.blob, best.issue);
+  if(best.px.length) throw hold(best.blob, best.px.join(', '));
+  if(isRes(best.r)) best.r.bodyFar = best.drift.map(k => PHYS[k].ro);
+  return done(best.r);
 }
 // 17.18: pozele făcute singure (stories, statusuri) trec prin aceeași verificare ca pozele din chat; una greșită nu se publică
 async function guardedAuto(c, shot, o){
-  const clothed = exposureMode(shot) === 'clothed';
+  const clothed = exposureMode(shot) === 'clothed', {words = '', ...ro} = o || {};
+  if(clothed) shot = drinkSaid(words) ? photoCleanWords(shot) : stripDrinks(shot) || photoCleanWords(shot);   // 17.27: cana doar dacă textul postării e despre ea
   if(clothed && S.anatomyGuard !== 'off') await physRefOf(c).catch(e => (jErr(e,'guardedAuto'),null));
-  return anatomyGuard(fix => renderPerson(c, shot, undefined, fix ? {...o, fixNote:fix} : o), {shot, people:1, cid:c.id, max:1, phys:clothed ? physCheck(c, framingOf(shot), shot) : null});
+  return anatomyGuard(fix => renderPerson(c, shot, undefined, fix ? {...ro, fixNote:fix} : ro), {shot, people:1, cid:c.id, max:1, phys:clothed ? physCheck(c, framingOf(shot), shot) : null});
 }
 function anatomyIssue(check, shot){
   if(!check) return '';
@@ -1837,6 +1852,7 @@ function ordinaryQualityReview(check, shot, mediaRules){
 }
 async function scenePhoto(c, shot, signal, fix, opt = {}){
   const mediaScene = cleanPhotoScene(shot,opt);
+  const ownFix = fix; opt = {...opt, mediaShot:mediaScene, ownFix};   // 17.27: scena și corecția curate, pentru cererea scurtă
   shot = ordinarySceneGeometry(identityOutfit(c, mediaScene, opt), opt);
   if(opt.sceneWardrobe && !isDetailPhoto(mediaScene)){
     const rules = chatMediaRules(mediaScene,[...(opt.asked || []),opt.mediaRequest || '']);
@@ -1864,10 +1880,11 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     const u = P ? P.name : S.userName.trim() || 'the user', uPhys = P ? P.desc : S.userPhys;
     const cb = id && !id.none ? id : null, ub = P ? (P.box || null) : S.userBox || null;
     const ref = await pairRef(full, me, cb, ub);
-    const head = `${togetherFraming(shot)}. ${shot}.${fix ? ` Important corrections from the previous attempt: ${fix}.` : ''} Exactly two people in this photo, ${c.name} and ${u}, together in the scene described above.`;
-    const tail = `Keep both identities exactly as in the references: the same faces, facial features, skin tones, hair and body types. This is ONE single natural photo of the two of them together: not a collage, not a split screen, no border, no gray background; the location, clothing, poses and light come only from the scene description. ${stil}`;
-    const pPair = `${head} The reference image shows the two of them side by side: on the LEFT is ${c.name}${physFull(c, id) ? ' (' + physFull(c, id) + ')' : ''}; on the RIGHT is ${u}${uPhys ? ' (' + uPhys + ')' : ''}. ${tail}${P ? ` ${u} is a different person from ${c.name}; both are adults, fully clothed, ordinary everyday photo.` : ''}`;
-    const pTwo = `${head} Image 1 is a close-up of ${c.name}'s face${physFull(c, id) ? ' (' + physFull(c, id) + ')' : ''}; image 2 is a close-up of ${u}'s face${uPhys ? ' (' + uPhys + ')' : ''}. ${tail}${P ? ` ${u} is a different person from ${c.name}; both are adults, fully clothed, ordinary everyday photo.` : ''}`;
+    const sc = requestScene(mediaScene, opt), meT = personBrief(c, id, sc), photoSt = (c.stil || 'photo') === 'photo';   // 17.27: aceeași scenă curată, câte o descriere scurtă de persoană
+    const head = `${togetherFraming(sc)}. ${sc}.${ownFix ? ` Most important: ${ownFix}` : ''} Exactly two people in this photo, ${c.name} and ${u}, together in the scene described above. ${MULTI_ANATOMY}`;
+    const tail = `Keep both identities exactly as in the references: the same faces, ages, skin tones, hair and body types. One single continuous photograph; the location, clothing, poses and light come only from the scene description. ${photoSt ? REQUEST_STYLE : stil}`;
+    const pPair = `${head} The reference image shows the two of them side by side: on the LEFT is ${c.name} (${meT}); on the RIGHT is ${u}${uPhys ? ' (' + idCut(uPhys, 300) + ')' : ''}. ${tail}${P ? ` ${u} is a different person from ${c.name}; both are adults, fully clothed, ordinary everyday photo.` : ''}`;
+    const pTwo = `${head} Image 1 is a close-up of ${c.name}'s face (${meT}); image 2 is a close-up of ${u}'s face${uPhys ? ' (' + idCut(uPhys, 300) + ')' : ''}. ${tail}${P ? ` ${u} is a different person from ${c.name}; both are adults, fully clothed, ordinary everyday photo.` : ''}`;
     const model = S.imgProv === 'worker' ? (S.wkChat || S.wkModel) : undefined;
     if(useF3()) return {prompt:pTwo, blob: await f3Image(pTwo, [await cropFace(full, cb), await cropFace(me, ub)], S.wkSize, signal)};   // 9.43
     if(S.imgProv === 'worker') return {prompt:pTwo, blob: await genImage(pTwo, await cropFace(full, cb), signal, await cropFace(me, ub), {model, p1:pPair, one:ref})};

@@ -1004,6 +1004,10 @@ function chatBodyPoses(shot,opt,frame){
 async function selectChatBodyReference(c,shot,opt){
   if((opt.requestedExposure || exposureMode(shot)) !== 'clothed' || (c.stil || 'photo') !== 'photo') return chatBodyReference(c,opt);
   const frame = chatBodyFrame(shot,opt);
+  if(!opt.faceOnly && !framingOf(shot).faceOnly && !(c.chatBodyPortrait === c.photo) && profileBodyWins(c,frame)){   // 17.27: poza de profil e reperul principal al corpului
+    const b = await DB.get(c.photo).catch(e => (jErr(e,'selectChatBodyReference'),null));
+    if(b) return {k:c.photo,b,pose:'full',source:'profile'};
+  }
   if(frame === 'close') return null;
   if(opt.usePortraitBody || looksYoung(c)) return chatBodyReference(c,opt);
   const rows = bsheetOf(c).filter(r => r.k && !r.weak && r.approved !== false && (r.bv || 0) === bodyVer(c));
@@ -1034,10 +1038,11 @@ function chatBodyRefLabel(ref){
   if(!ref) return 'fără reper de corp';
   if(ref.source === 'sheet') return 'fișa de corp · ' + (BSHEET_RO[ref.pose] || ref.pose);
   if(ref.source === 'portrait') return 'portret';
+  if(ref.source === 'profile') return 'poza de profil (reperul principal)';
   return ref.source === 'approved' ? 'reper de corp aprobat' : 'poza întreagă';
 }
 async function requireChatBodyReference(c, shot, opt){
-  if(chatBodyFrame(shot,opt) !== 'full') return;
+  if(chatBodyFrame(shot,opt) !== 'full' || opt.chatBodyRef?.source === 'profile') return;
   const fail = message => Object.assign(new Error(message), {photoKind:'local'});
   const addBody = 'Adaugă în fișa personajului o fotografie din cap până la pantofi.';
   const ref = await chatBodyReference(c, opt);
@@ -1051,8 +1056,11 @@ async function requireChatBodyReference(c, shot, opt){
 async function bodyRefFor(c, shot, opt = {}){
   const primary = opt.sceneWardrobe ? chatBodyKey(c) : c.photoFull;
   if(looksYoung(c)) return null;
+  const dressed = (opt.requestedExposure || exposureMode(shot)) === 'clothed' && (c.stil || 'photo') === 'photo';
+  if(dressed && (opt.chatIdentity ? opt.chatBodyRef?.source === 'profile' || !Object.hasOwn(opt,'chatBodyRef') && profileBodyWins(c,framingOf(shot).k) : profileBodyWins(c,framingOf(shot).k))){ const p = await profileBodyRef(c); if(p) return p; }   // 17.27
   if(opt.chatIdentity){
     const ref = await chatBodyReference(c,opt);
+    if(ref && dressed) return {blob:await headHide(await bodyOnNeutral(ref.b,'n:'+ref.k),'hn:'+ref.k),pose:ref.pose || 'full',full2:null};
     return ref ? {blob:await headHide(await wholeRef(ref.b),'chat-body:'+ref.k),pose:ref.pose || 'full',full2:null} : null;
   }
   if(!primary && rwFor('ancorat')){const r=await viBodyFallback(c);if(r)return {blob:await headHide(await wholeRef(r.b),'vi-body:'+r.k),pose:'full',full2:null};}
@@ -2960,12 +2968,12 @@ async function duoBothPhoto(c0, who, shot, signal, asked){
   const bodyOf = async c => (c.photoFull && await DB.get(c.photoFull).catch(e => (jErr(e,'bodyOf'),null))) || await DB.get(c.photo).catch(e => (jErr(e,'bodyOf'),null));
   const [bA, bB] = await Promise.all([bodyOf(A), bodyOf(B)]);
   if(!fA || !fB) throw new Error('lipsește poza de profil a uneia dintre ele');
-  const nA = A.name, nB = B.name, pA = physFull(A, idA, shot), pB = physFull(B, idB, shot);
+  const nA = A.name, nB = B.name, pA = personBrief(A, idA, shot), pB = personBrief(B, idB, shot); shot = requestScene(shot);
   const prompt = `${togetherFraming(shot)}. ${shot}. Exactly two people in this photo, ${nA} and ${nB}, together in the scene described above. Follow the requested mood and composition. Respect the stated ages and keep both characters clothed.
 Image 1 is a close-up of ${nA}'s face; image 2 is a close-up of ${nB}'s face; image 3 shows ${nA}'s whole appearance (body shape, proportions, height, hair); image 4 shows ${nB}'s whole appearance.
 ${nA}: ${pA || 'exactly as in images 1 and 3'}.
 ${nB}: ${pB || 'exactly as in images 2 and 4'}.
-They are two different people: keep each one's face, facial features, skin tone, hair and body type exactly as in her own references; do not blend, average or swap their features. This is ONE single natural photo of the two of them: not a collage, not a split screen, no border; the location, clothing, poses and light come only from the scene description. Realistic photo, no text.`;
+They are two different people: keep each one's face, facial features, skin tone, hair and body type exactly as in her own references; do not blend, average or swap their features. One single continuous photograph of the two of them. ${MULTI_ANATOMY} The location, clothing, poses and light come only from the scene description. ${REQUEST_STYLE}`;
   const one = async () => {
     if(useF3()) return await f3Image(prompt, [fA, fB, bA, bB].filter(Boolean), S.wkSize, signal, 'quiet');
     return await genImage(prompt, fA, signal, fB, {model:'ancorat', force:{two:true}, px1:768, px2:768, extra:[bA, bB].filter(Boolean), quiet:true, why:'duo'});

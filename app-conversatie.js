@@ -461,7 +461,7 @@ LATER.status = async (out, d, cid) => {
   if(wantPic && j.poza && capLeft() >= (neurPerPhoto() || 5000)){
     try{
       const shot = String(j.poza).trim().replace(/[.\s]+$/, '');
-      let {blob:b} = await guardedAuto(c, shot, {tag:'statusuri', kind:'post'});   // 9.92: motorul unic
+      let {blob:b} = await guardedAuto(c, shot, {tag:'statusuri', kind:'post', words:text});   // 9.92: motorul unic
       try{ if(b.type === 'image/png') b = await toJpeg(b, 2048, .92); }catch(e){jErr(e,'status');}
       p.img = await saveImg(b); p.scene = shot; addUsage(c.id, imgPrice(), 'img', null, 'statusuri');
     }catch(e){jErr(e,'status'); /* statusul pleacă și fără poză */ }
@@ -681,10 +681,10 @@ async function makeStory(c){
   const out = await stream(`Ești ${c.name}. ${c.persona ? c.persona.slice(0, 900) : ''}`, [{role:'user', text:
 `${nowNote()}${charTimeNote(c)} ${lf ? '(După programul tău, acum: ' + lf.w + '.)' : ''}${ev ? ` (${evDayLabel(ev.d)} ai: ${ev.t}${ev.h ? ', la ' + ev.h : ''}.)` : ''}${wx ? ' (Vremea la tine: ' + wxLine(wx) + '.)' : ''}${charBdayToday(c) ? ' (Azi e ziua ta de naștere.)' : ''}
 Postezi un story: o poză făcută chiar acum, din ce faci sau unde ești, ca pe Instagram. Alege un moment fotogenic și firesc din ziua ta${ev ? ' (poate legat de ce ai azi, dacă se potrivește cu ora)' : ''}. Textul de pe story e foarte scurt: 0-8 cuvinte, poate un emoji, în română, la persoana I, nu te adresezi lui ${u}.
-Răspunde STRICT cu JSON: {"text":"textul de pe story (poate fi gol)","poza":"one English sentence: framing (selfie / mirror selfie / photo taken by a friend / scenery with you in it), exact place and what is around, your pose and what your hands do, outfit, light matching the time and weather; no face description"}`}], {max:300, cid:c.id, aux:true, tag:'stories'});
+Răspunde STRICT cu JSON: {"text":"textul de pe story (poate fi gol)","poza":"one English sentence: framing (selfie / mirror selfie / photo taken by a friend / scenery with you in it), exact place and what is around, your pose and what your hands do (empty hands unless the story is about an object; no cups or drinks unless the text is about them), outfit, light matching the time and weather; no face description"}`}], {max:300, cid:c.id, aux:true, tag:'stories'});
   const j = parseJSON(out), shot = giftDetail(c, String(j.poza || '').trim().replace(/[.\s]+$/, ''), null);
   if(shot.length < 10) throw new Error('story-ul n-a ieșit');
-  let {blob:b} = await guardedAuto(c, shot, {tag:'stories', kind:'story'});   // 9.92: motorul unic
+  let {blob:b} = await guardedAuto(c, shot, {tag:'stories', kind:'story', words:String(j.text || '')});   // 9.92: motorul unic
   try{ if(b.type === 'image/png') b = await toJpeg(b, 2048, .92); }catch(e){jErr(e,'makeStory');}
   const p = {id:uid(), cid:c.id, ts:Date.now(), text:faraLiniute(String(j.text || '').trim()).slice(0, 80), life:lf ? lf.w : '', img:await saveImg(b), scene:shot, story:1};
   addUsage(c.id, imgPrice(), 'img', null, 'stories');
