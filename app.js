@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.27.2';
+const APP_VER = '17.27.3';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -266,7 +266,33 @@ function makeThumbs(k, im){
     }catch(e){jErr(e,'makeThumbs');} finally { thBusy.delete(k); }
   });
 }
-async function delImg(k){ if(!k) return; DB.del(thKey('g', k)).catch(e => jErr(e,'delImg')); for(const x of [k, thKey('m', k), thKey('s', k), thKey('g', k)]){ const u = urlCache.get(x); if(u) URL.revokeObjectURL(u); urlCache.delete(x); }
+/* 17.27.3: poza rotundă e centrată pe față. Înainte se lua mijlocul imaginii: la o poză de profil din cap până în picioare rămâneau bluza și
+   fusta. Locul feței vine din ce a măsurat deja telefonul (faceLoc / faceBox), fără modele încărcate la pornire și fără cost; cât nu e
+   cunoscut, se arată partea de sus a pozei. */
+const FACE_ROUND = '.av,.duoav img,.fx-img,.bc-img,.bc-cimg';
+function faceSpot(k){
+  const c = (typeof chars !== 'undefined' ? chars : []).find(x => x && x.photo === k); if(!c) return null;
+  const b = c.faceLoc && c.faceLoc.k === k && c.faceLoc.b || (c.faceBox && c.faceBox.k === k && !c.faceBox.none ? c.faceBox : null);
+  return b && b.w > .01 && b.h > .01 && b.x >= 0 && b.y >= 0 && b.x + b.w <= 1.02 && b.y + b.h <= 1.02 ? b : null;
+}
+const faceThBusy = new Map();
+async function faceThumb(k, b){
+  const sig = [b.x, b.y, b.w, b.h].map(v => Math.round(v * 200)).join(','), m = imeta[k];
+  if(m && m.a === sig){ const u = await imgUrl(thKey('a', k)); if(u) return u; }   // lipsește după o restaurare: se reface
+  if(faceThBusy.has(k)) return faceThBusy.get(k);
+  const p = (async () => {
+    const blob = await DB.get(k); if(!blob) return '';
+    const bm = await createImageBitmap(blob), W = bm.width, H = bm.height, side = Math.min(W, H, Math.max(b.w * W, b.h * H) * 2.1);
+    const x = Math.min(Math.max(0, (b.x + b.w / 2) * W - side / 2), W - side), y = Math.min(Math.max(0, (b.y + b.h * .48) * H - side / 2), H - side);
+    const o = Math.max(64, Math.min(240, Math.round(side))), cv = document.createElement('canvas'); cv.width = cv.height = o;
+    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bm, x, y, side, side, 0, 0, o, o); bm.close();
+    const out = await new Promise(r => cv.toBlob(r, 'image/jpeg', .9)); if(!out) return '';
+    const key = thKey('a', k), old = urlCache.get(key); if(old){ URL.revokeObjectURL(old); urlCache.delete(key); }
+    await DB.set(key, out); (imeta[k] = imeta[k] || {}).a = sig; imetaSave(); return imgUrl(key);
+  })().catch(e => (jErr(e,'faceThumb'),'')).finally(() => faceThBusy.delete(k));
+  faceThBusy.set(k, p); return p;
+}
+async function delImg(k){ if(!k) return; DB.del(thKey('g', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('a', k)).catch(e => jErr(e,'delImg')); for(const x of [k, thKey('a', k), thKey('m', k), thKey('s', k), thKey('g', k)]){ const u = urlCache.get(x); if(u) URL.revokeObjectURL(u); urlCache.delete(x); }
   if(imeta[k]){ delete imeta[k]; imetaSave(); } await DB.del(k); DB.del(thKey('m', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('s', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('x', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('y', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('z', k)).catch(e => jErr(e,'delImg')); }
 // șterge tot ce ține de un mesaj: poza, variantele ei și înregistrările vocale (fără poza de profil)
 async function purgeMsg(m, c){
@@ -312,6 +338,7 @@ document.addEventListener('load', e => { const i = e.target; if(!(i instanceof H
 async function hydrate(root = document){
   await pool([...root.querySelectorAll('img[data-k]')], 6, async el => {   // 11.7: în paralel
     const k = el.dataset.k, t = el.dataset.t; if(!k) return; let u = '';
+    if(el.matches(FACE_ROUND) && !el.matches('.group-profile-photo')){ el.style.objectPosition = '50% 18%'; const b = faceSpot(k); if(b) u = await faceThumb(k, b); if(u){ el.src = u; el.decoding = 'async'; el.dataset.face = '1'; el.removeAttribute('data-k'); return; } }   // 17.27.3
     if(t && imeta[k] && imeta[k][t] === 1){ u = await imgUrl(thKey(t, k)); if(!u){ delete imeta[k][t]; imetaSave(); } }   // după o restaurare, miniaturile se refac
     if(!u) u = await imgUrl(k);
     if(t && !(imeta[k] && imeta[k][t] && imeta[k].lq)) el.addEventListener('load', () => makeThumbs(k, el), {once:true});

@@ -150,6 +150,11 @@ function cameraWords(scene, fr, opt, W, fix){
 const CLOTHES_SAID = /\b(?:wear(?:s|ing)?|dressed|dress|gown|blouse|shirt|t-shirt|tee|top|sweater|jumper|cardigan|hoodie|coat|jacket|skirt|trousers|pants|jeans|shorts|leggings|robe|pyjamas?|pajamas|nightgown|suit|uniform|apron|outfit|swimsuit|bikini)\b/i;
 const REQUEST_STYLE = 'Candid unedited smartphone photo, natural skin, true-to-life colors, soft realistic light from the light sources of the place, sharp subject, ordinary real surroundings.';
 
+// 17.27.3: o haină deschisă iese uneori ca două (mâneci dintr-una, fața din alta): se spune o dată că e una singură
+function layerWords(scene){
+  const m = String(scene || '').match(/\b(cardigan|jacket|coat|blazer|hoodie|sweater|jumper|robe|vest|waistcoat)\b/i); if(!m) return '';
+  const g = m[1].toLowerCase(); return /vest|waistcoat/.test(g) ? ` The ${g} is sleeveless, with the sleeves of the garment under it in view.` : ` The ${g} is a single garment, its sleeves and front made of the same fabric in the same color.`;
+}
 /* refs = {body:'full'|'upper'|'', angle:text, place:nr} — ce imagini pleacă împreună cu textul */
 function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
   const W = personWords(c, id), scene = requestScene(shot, opt, c.name, W.noun), age = requestAge(c, id), miss = askMissing(photoRequestDetails(opt.asked || []).filter(x => !/^exactly one person|^no visible|unobstructed face$/i.test(x)), scene);
@@ -164,7 +169,7 @@ function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
     [face && 'Face: ' + face, eyes && upFirst(eyes)].filter(Boolean).join('. '),
     own && 'Always true: ' + own,
     refs.angle ? `Image 3 is ${refs.angle}` : '',
-    'Scene: ' + scene + (miss.length ? '. Clearly visible: ' + miss.join('; ') : '') + '.' + wear + (refs.place ? srefText(refs.place) : ''),
+    'Scene: ' + scene + (miss.length ? '. Clearly visible: ' + miss.join('; ') : '') + '.' + wear + layerWords(scene + ' ' + wear) + (refs.place ? srefText(refs.place) : ''),
     fix ? 'Most important: ' + fix : '',
     cameraWords(scene, fr, opt, W, fix),
     REQUEST_STYLE];
