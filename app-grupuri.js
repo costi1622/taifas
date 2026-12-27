@@ -985,7 +985,7 @@ async function gPhoto(g, ph, signal, gc = gchat){
   let blob;
   let warn = {};
   if(people.length === 1) await physRefOf(people[0], signal).catch(e => (jErr(e,'gPhoto'),null));
-  const gd = {shot, people:people.length, signal, cid:by.id, phys:people.length === 1 ? physCheck(people[0], framingOf(shot), shot) : {v:{}, props:drinkProps(shot)}};   // 17.12: și pozele din grup trec prin garda de anatomie
+  const gd = {shot, people:people.length, signal, cid:by.id, char:people.length === 1 ? people[0] : null, phys:people.length === 1 ? physCheck(people[0], framingOf(shot), shot) : {v:{}, props:drinkProps(shot)}};   // 17.12: și pozele din grup trec prin garda de anatomie
   if(people.length === 1){ const r = await anatomyGuard(fix => renderPerson(people[0], shot, signal, {kind:'group', tag:'grup', ...(fix ? {fixNote:fix} : {})}), gd); blob = r.blob; warn = {faceWarn:r.faceWarn, bodyWarn:r.bodyWarn}; }   // 9.92: motorul unic
   else ({blob, warn} = await anatomyGuard(fix => photoTogether(people, shot, signal, by, 'grup', fix), gd));   // 9.98: aceeași funcție și pentru pozele din viața lor
   try{ if(blob.type === 'image/png') blob = await toJpeg(blob, 2048, .92); }catch(e){jErr(e,'gPhoto');}

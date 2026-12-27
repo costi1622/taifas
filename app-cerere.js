@@ -80,6 +80,18 @@ function personWords(c, id){
 }
 
 /* ── persoana, în cuvinte puține ── */
+const SKIN_SPOTS = /freckl|spot|blemish|acne|pimple|pockmark|redness|rosacea|scar|moles\b|uneven|texture|pores|lines|wrinkl/i;
+// silueta în prima frază: motorul dă greutate mai ales primelor cuvinte
+const LEAD = {build:['', 'very slim', 'slim', '', 'full-figured', 'heavy, plus-size'], hips:['', 'narrow hips', '', '', 'wide hips', 'very wide hips'], bust:['', 'a small bust', '', 'a large bust', 'a very large, heavy bust', 'an extremely large, heavy bust']};
+function bodyLevels(c, id, scene){
+  const P = physRefOk(c) ? c.physRef.v : {}, skip = physChangeAsked(scene), man = personWords(c, id).noun === 'man';
+  return {build:skip.has('build') ? 0 : P.build || 0, hips:skip.has('hips') ? 0 : P.hips || 0, bust:skip.has('bust') || man ? 0 : bustRefOk(c) ? c.bustRef.lvl : P.bust || 0};
+}
+function leadWords(c, id, scene, fr){
+  if(!c || looksYoung(c) || fr && fr.faceOnly) return {adj:'', with:''};
+  const L = bodyLevels(c, id, scene), w = [LEAD.bust[L.bust], fr && fr.k === 'close' ? '' : LEAD.hips[L.hips]].filter(Boolean).join(' and ');
+  return {adj:LEAD.build[L.build], with:w ? ' with ' + w : ''};
+}
 const upFirst = t => t ? t[0].toUpperCase() + t.slice(1) : '';
 function faceWords(c, id, scene){
   const P = physRefOk(c) ? c.physRef : null, skip = physChangeAsked(scene), out = [];
@@ -90,7 +102,7 @@ function faceWords(c, id, scene){
     if(P.eyes) out.push(P.eyes.replace(/\s*eyes$/i, '') + ' eyes');
     if(P.brows) out.push(P.brows.replace(/\s*(?:eye)?brows$/i, '') + ' eyebrows');
     out.push(w('nose'), w('lips'), w('skin'));
-    if(P.marks && !/freckl|spots?\b|blemish/i.test(P.marks)) out.push(P.marks);
+    const marks = String(P.marks || '').split(/[,;]/).map(x => x.trim()).filter(x => x && !SKIN_SPOTS.test(x)).join(', '); if(marks) out.push(marks);   // 17.27.1: petele, acneea și pistruii le dă imaginea; numite în text, ies îngroșate
   }
   return out.filter(Boolean).join(', ');
 }
@@ -129,26 +141,27 @@ function cameraWords(scene, fr, opt, W, fix){
   const cam = {direct:`Arm's-length front-camera selfie, ${crop}.`, mirror:`Mirror selfie, ${crop}, one reflection.`, timer:`Photo from a phone standing on a shelf, ${crop}.`, pov:`Photo taken at eye level by the person facing ${{her:'her', his:'him'}[W.her] || 'this person'}, ${crop}.`, normal:`Eye-level photo, ${crop}.`}[mode];
   let hands;
   if(opt.faceOnly || fr.faceOnly || String(fix || '').includes(HANDS_OUT)) hands = HANDS_OUT;
-  else if(mode === 'mirror') hands = `One hand holds the phone${said ? '' : ', the other hangs relaxed'}.`;
+  else if(mode === 'mirror') hands = `One hand holds the phone out beside ${W.her} shoulder, so the whole face is visible in even light${said ? '' : '; the other hand hangs relaxed'}.`;
   else if(mode === 'direct') hands = fr.k === 'close' && !said ? HANDS_OUT : `One arm reaches toward the camera and leaves the frame at the edge${said ? '; only the other hand is in the picture' : `; ${W.her} other hand rests relaxed and empty`}.`;
   else if(said) hands = '';
   else hands = fr.k === 'close' ? HANDS_OUT : `${upFirst(W.her)} hands are empty and relaxed.`;
   return cam + (hands ? ' ' + hands : '') + (DRINK_ANY.test(scene) && !/\b(?:two|three|several|cups|mugs|glasses)\b/i.test(scene) ? ' There is a single drink in the whole photo.' : '');
 }
 const CLOTHES_SAID = /\b(?:wear(?:s|ing)?|dressed|dress|gown|blouse|shirt|t-shirt|tee|top|sweater|jumper|cardigan|hoodie|coat|jacket|skirt|trousers|pants|jeans|shorts|leggings|robe|pyjamas?|pajamas|nightgown|suit|uniform|apron|outfit|swimsuit|bikini)\b/i;
-const REQUEST_STYLE = 'Candid unedited smartphone photo, natural skin texture with visible pores and fine lines, true-to-life colors, soft realistic light from the light sources of the place, sharp subject, ordinary real surroundings.';
+const REQUEST_STYLE = 'Candid unedited smartphone photo, natural skin, true-to-life colors, soft realistic light from the light sources of the place, sharp subject, ordinary real surroundings.';
 
 /* refs = {body:'full'|'upper'|'', angle:text, place:nr} — ce imagini pleacă împreună cu textul */
 function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
   const W = personWords(c, id), scene = requestScene(shot, opt, c.name, W.noun), age = requestAge(c, id), miss = askMissing(photoRequestDetails(opt.asked || []).filter(x => !/^exactly one person|^no visible|unobstructed face$/i.test(x)), scene);
-  const face = faceWords(c, id, scene), body = bodyWords(c, id, scene, fr), own = ownerWords(c), eyes = eyewearWords(c, id, scene), S1 = upFirst(W.she);
-  const looks = age ? ` ${S1} look${W.s} exactly ${age}, with the skin texture, lines and firmness seen in image 1.` : ` ${S1} ${W.is} exactly as old as in image 1.`;
+  const face = faceWords(c, id, scene), body = bodyWords(c, id, scene, fr), own = ownerWords(c), lead = leadWords(c, id, scene, fr), eyes = eyewearWords(c, id, scene), S1 = upFirst(W.she);
+  const looks = age ? ` ${S1} look${W.s} exactly ${age}, with the complexion ${age >= 45 ? 'and the natural lines ' : ''}seen in image 1.` : ` ${S1} ${W.is} exactly as old as in image 1.`;
   const hair = photoHairAllowsMoisture(scene) ? '' : ' The hair keeps the color, length, texture and volume from image 1.';
   const wear = c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
   const out = [
-    `Photo of a ${age ? age + '-year-old ' : ''}${W.noun}, the same person as in image 1: identical face, skin tone and hair.${looks}${hair}`,
+    `Photo of a ${[age ? age + '-year-old' : '', lead.adj].filter(Boolean).join(' ')} ${W.noun}${lead.with}, the same person as in image 1.`.replace(/ {2,}/g, ' '),
+    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build and the same proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes are cut for this body and follow its outline.` : body ? `Body: ${body}.` : '',
+    `The face, skin tone and hair are identical to image 1.${looks}${hair}`,
     [face && 'Face: ' + face, eyes && upFirst(eyes)].filter(Boolean).join('. '),
-    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build and the same proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes drape over this exact silhouette.` : body ? `Body: ${body}.` : '',
     own && 'Always true: ' + own,
     refs.angle ? `Image 3 is ${refs.angle}` : '',
     'Scene: ' + scene + (miss.length ? '. Clearly visible: ' + miss.join('; ') : '') + '.' + wear + (refs.place ? srefText(refs.place) : ''),
@@ -215,6 +228,30 @@ function drinkProps(scene){
   return DRINK_ANY.test(s) ? /\b(?:two|three|several|cups|mugs|glasses)\b/i.test(s) ? {} : {drinkMax:1} : {drink:true};
 }
 const AGE_LOW = 'vârstă prea mică', AGE_HIGH = 'vârstă prea mare', CUP_MANY = 'mai multe căni sau pahare', HAND_EXTRA = 'o mână în plus';
+/* 17.27.1: corpul se compară imagine lângă imagine (poza nouă + reperul de corp), nu cu o notă dată din memorie. */
+const CMP_LEVEL = x => { const t = String(x || '').toLowerCase(); return /hidden|unclear|unsure|same|^$/.test(t) ? 0 : (/much/.test(t) ? 2 : 1) * (/small|slim|narrow/.test(t) ? -1 : 1); };
+const CMP_KEYS = ['bust', 'build', 'hips'];
+async function guardBodyRef(c, shot, opt = {}){
+  if(!c || !c.photo || looksYoung(c) || (c.stil || 'photo') !== 'photo' || exposureMode(shot) !== 'clothed' || framingOf(shot).faceOnly || S.imgCheck === 'off' || !aiReady()) return null;
+  try{ return (await bodyRefFor(c, shot, opt))?.blob || null; }catch(e){ jErr(e,'guardBodyRef'); return null; }
+}
+function cmpFix(cmp){
+  const say = {bust:['smaller', 'larger'], build:['slimmer', 'heavier'], hips:['narrower', 'wider']};
+  return Object.keys(cmp || {}).filter(k => cmp[k]).map(k => `The ${k} must match image 2 exactly, clearly ${say[k][cmp[k] < 0 ? 1 : 0]} than in the previous attempt.`).join(' ');
+}
+/* Corpul greșit se îndreaptă chiar pe poza ieșită: fața, mâinile, hainele și camera erau bune și rămân. Se păstrează doar dacă fața nu
+   se îndepărtează; evaluatorul o verifică apoi din nou, ca pe orice poză. */
+async function bodyRepair(c, r, ref, shot, signal, cmp){
+  const blob = r && r.blob ? r.blob : r; if(!ref || !(rwFor('ancorat') || useF3())) return null;
+  const id = c.faceBox && c.faceBox.k === c.photo ? c.faceBox : null, W = personWords(c, id), body = bodyWords(c, id, requestScene(shot), null), way = Object.keys(cmp || {}).filter(k => cmp[k]).map(k => k + (cmp[k] < 0 ? ' fuller' : ' reduced')).join(', ');
+  const text = `Edit image 1: give the ${W.noun} the body from image 2, the same person's real figure${body ? ': ' + body : ''}.${way ? ` Compared with image 1: ${way}.` : ''} The same clothes stay on, fitted around this figure. Everything else stays as in image 1: the face, glasses, hair, expression, pose, hands, colors of the clothes, room, framing and light. One photorealistic smartphone photo.`;
+  const size = await exactSize(blob), px = Math.max(...String(size || '768x1024').split('x').map(Number));
+  const out = await genImage(text, blob, signal, ref, {model:'ancorat', force:{two:true}, size, px1:px, px2:1024, quiet:true, why:'corp'});
+  addUsage(c.id, imgPrice(), 'img', null, 'poze');
+  const [a, b] = [(await localFace(blob, c)).d, (await localFace(out, c)).d];
+  if(a != null && (b == null || b > a + .04)) return null;
+  return r && r.blob ? {...r, blob:out, fd:b ?? r.fd, bd:undefined, bodyFixed:true, runwareMeta:rwImageMeta.get(out) || null} : out;
+}
 function propFix(k, ph){
   const a = ph && ph.props && ph.props.age;
   if(k === AGE_LOW && a) return `The face clearly shows ${a.show} years of age: the same fine lines, skin texture and jawline as in image 1.`;

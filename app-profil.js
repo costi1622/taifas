@@ -818,7 +818,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
       verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,usePortraitBody:chatBodyKey(c) === c.photo};
     const R = edited ? await finishPerson(c, edited, shot, busy.signal, {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))})
       : (publishDirect || together || sceneOpt.partner || duoBoth || peopleIn) && (sceneOpt.requestedExposure || exposureMode(shot)) === 'clothed'
-        ? await anatomyGuard(fix => renderPerson(c, shot, busy.signal, fix ? {...renderOpt, fixNote:fix} : renderOpt), {shot, people:together || sceneOpt.partner || duoBoth ? 2 : peopleIn ? 'more than one' : 1, signal:busy.signal, cid:c.id, tm, phys:chatIdentity ? physCheck(c, framingOf(shot), shot) : {v:{}, props:drinkProps(photoCleanWords(shot))}})   // 17.12: garda de anatomie unde poarta obișnuită nu ajungea
+        ? await anatomyGuard(fix => renderPerson(c, shot, busy.signal, fix ? {...renderOpt, fixNote:fix} : renderOpt), {shot, people:together || sceneOpt.partner || duoBoth ? 2 : peopleIn ? 'more than one' : 1, signal:busy.signal, cid:c.id, tm, char:chatIdentity ? c : null, opt:renderOpt, phys:chatIdentity ? physCheck(c, framingOf(shot), shot) : {v:{}, props:drinkProps(photoCleanWords(shot))}})   // 17.12: garda de anatomie unde poarta obișnuită nu ajungea
         : await renderPerson(c,shot,busy.signal,renderOpt);
     const tVerify = performance.now();
     reviewScene = shot;
@@ -826,6 +826,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
       age:canonicalPhotoAge(c),ageSource:photoAgeSource(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)});
     if(!publishDirect && sceneOpt.composition && !chatIdentity) throw Object.assign(new Error('Poza a rămas nepublicată: lipsește portretul necesar verificării cadrului individual.'),{photoKind:'local',reviewBlob:R.blob,photoDiagnostic:{...diagnosticBase(),status:'nepublicată'}});
     if(R.bodyFar?.length) R.lookWarn = [...(R.lookWarn || []), ...R.bodyFar.map(k => k + ' diferit de profil')];   // 17.27
+    if(R.faceSoft?.length) R.lookWarn = [...(R.lookWarn || []), ...R.faceSoft];
     if(R.anatomyLog?.some(x => x.verdict === 'neverificată')) R.lookWarn = [...(R.lookWarn || []), 'poza n-a putut fi verificată'];
     let bodyNotice = '';
     if(verifyIdentity){
