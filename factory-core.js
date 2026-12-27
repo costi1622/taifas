@@ -21,14 +21,14 @@
     };
   }
 
-  function order(state, title, quantity, id) {
+  function order(state, title, quantity, id, extra = {}) {
     if (!title || title.length > 120 || !Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
       throw Error('Introdu un nume și o cantitate între 1 și 500.');
     }
     if (state.orders.length >= 100 || state.lots.length + Math.ceil(quantity / 20) > 500) {
       throw Error('Registrul de producție a atins capacitatea.');
     }
-    const row = {id: id(), title, quantity};
+    const row = {id: id(), title, quantity, ...(extra.at ? {at: extra.at} : {}), ...(extra.due ? {due: extra.due} : {})};   // 17.20: termen
     state.orders.push(row);
     for (let remaining = quantity; remaining > 0; remaining -= 20) {
       state.lots.push({id: id(), order: row.id, quantity: Math.min(20, remaining),
@@ -52,7 +52,10 @@
     const row = state.incidents.find(item => item.id === incidentId);
     if (!row || row.status !== 'pending') throw Error('Incidentul nu mai așteaptă o decizie.');
     const lot = state.lots.find(item => item.id === row.lot);
-    if (row.kind === 'equipment' && action === 'repair') row.status = 'repairing';
+    if (row.kind === 'equipment' && action === 'repair') { row.status = 'repairing'; delete state.patched; }
+    else if (row.kind === 'equipment' && action === 'patch' && !row.again) {   // 17.20: improvizație: linia merge, dar utilajul cedează iar peste două loturi
+      row.status = 'closed'; state.patched = 2;
+    }
     else if (row.kind === 'quality' && ['rework', 'scrap'].includes(action)) {
       lot.stage = action === 'rework' ? 'production' : 'scrapped';
       row.status = 'closed';
@@ -105,15 +108,19 @@
       if (stage === 'materials') state.stock -= lot.quantity;
       if (stage === 'production') {
         lot.attempts++;
-        if (++state.cycles % 5 === 0 && state.incidents.length < 500) {
+        state.cycles++;
+        const again = state.patched > 0, broke = again ? --state.patched === 0 : state.cycles % 5 === 0;
+        if (broke && state.incidents.length < 500) {
           incident(state, lot, 'equipment', time, W.id);
-          W.event(world, 'Incident', 'Oprire utilaj. Mentenanța așteaptă aprobarea.', time, member.id);
+          if (again) { state.incidents.at(-1).again = true; delete state.patched; }
+          W.event(world, 'Incident', again ? 'Utilajul improvizat a cedat din nou.' : 'Oprire utilaj. Mentenanța așteaptă aprobarea.', time, member.id);
         }
       }
       if (stage === 'quality' && lot.attempts === 1 &&
           (state.lots.indexOf(lot) + 1) % 3 === 0 && state.incidents.length < 500) {
         lot.stage = 'held';
         incident(state, lot, 'quality', time, W.id);
+        W.event(world, 'Incident', 'Un lot a fost oprit la controlul de calitate.', time, member.id);
       }
       const title = state.orders.find(row => row.id === lot.order).title;
       W.event(world, 'Producție', title + ' · lot ' + lot.id.slice(0, 6) + ' · ' +
@@ -121,9 +128,59 @@
     }
   }
 
+  // 17.20: o comandă e gata când niciun lot nu mai e în lucru sau în carantină
+  function finish(world, state, time, W) {
+    const done = [];
+    for (const row of state.orders) {
+      if (row.doneAt) continue;
+      const lots = state.lots.filter(lot => lot.order === row.id);
+      if (lots.some(lot => activeStage(lot) || lot.stage === 'held')) continue;
+      row.doneAt = time; done.push(row);
+      const lost = lots.filter(lot => lot.stage === 'scrapped').reduce((n, lot) => n + lot.quantity, 0);
+      W.event(world, 'Comandă', `„${row.title}” e gata: ${row.quantity - lost} din ${row.quantity} bucăți${row.due ? time > row.due ? ', cu întârziere' : ', la timp' : ''}.`, time);
+    }
+    return done;
+  }
+
+  function progress(state, row) {
+    const lots = state.lots.filter(lot => lot.order === row.id), of = stage => lots.filter(lot => lot.stage === stage).length;
+    const points = lots.reduce((n, lot) => n + (['shipped', 'scrapped'].includes(lot.stage) ? 4 : lot.stage === 'held' ? 2 : phases.indexOf(lot.stage)), 0);
+    return {lots: lots.length, shipped: of('shipped'), scrapped: of('scrapped'), held: of('held'), pct: lots.length ? Math.round(points / (lots.length * 4) * 100) : 0,
+      stages: Object.fromEntries(phases.map(stage => [stage, of(stage)]))};
+  }
+
+  const shortage = state => Math.max(0, state.lots.filter(lot => lot.stage === 'materials').reduce((n, lot) => n + lot.quantity, 0) - state.stock);
+
+  // de ce stă pe loc o comandă (primul motiv care contează), '' dacă se lucrează
+  function blocker(world, state, row, time, W) {
+    const lots = state.lots.filter(lot => lot.order === row.id && activeStage(lot));
+    if (!lots.length) return state.lots.some(lot => lot.order === row.id && lot.stage === 'held') ? 'Un lot așteaptă decizia ta' : '';
+    const why = lots.map(lot => {
+      if (lot.stage === 'production' && productionBlocked(state)) return state.incidents.some(i => i.kind === 'equipment' && i.status === 'pending') ? 'Utilaj oprit: așteaptă decizia ta' : staffed('repair') === 2 ? 'Utilajul se repară' : 'Utilajul așteaptă pe cineva care să-l repare';
+      if (lot.stage === 'materials' && state.stock < lot.quantity) return 'Lipsesc materiale';
+      const n = staffed(lot.stage);
+      return n === 2 ? '' : n === 1 ? `${labels[lot.stage]}: nimeni la lucru acum` : `${labels[lot.stage]}: nimeni repartizat`;
+    });
+    return why.includes('') ? '' : why[0];
+    function staffed(stage) {
+      const team = world.members.filter(m => m.department && m.department === state.departments[stage] && W.find(world.locations, m.location)?.department === m.department);
+      return !team.length ? 0 : team.some(m => W.presence(world, m, time).status === 'La lucru') ? 2 : 1;
+    }
+  }
+
+  function remove(state, orderId) {
+    const lots = new Set(state.lots.filter(lot => lot.order === orderId).map(lot => lot.id));
+    if (state.incidents.some(i => lots.has(i.lot) && i.kind === 'equipment' && i.status !== 'closed')) throw Error('Rezolvă întâi utilajul oprit.');
+    const gone = new Set(state.incidents.filter(i => lots.has(i.lot)).map(i => i.id));
+    state.orders = state.orders.filter(o => o.id !== orderId); state.lots = state.lots.filter(lot => !lots.has(lot.id));
+    state.incidents = state.incidents.filter(i => !gone.has(i.id)); state.decisions = state.decisions.filter(d => !gone.has(d.incident));
+  }
+
   function advance(world, time, W) {
     const state = world.production;
     if (!state || world.sceneMode) return;
+    if (state.cursor > time + step) state.cursor = Math.floor(time / step) * step;   // ceasul a fost dat înapoi: producția merge mai departe de acum
+    finish(world, state, time, W);
     if (!state.lots.some(activeStage) && !state.incidents.some(row => row.status === 'repairing') &&
         !world.tasks.some(task => task.effort && task.status !== 'done')) {
       state.cursor = Math.max(state.cursor, Math.floor(time / step) * step);
@@ -137,7 +194,7 @@
     for (let tick = state.cursor + step; tick <= time; tick += step) {
       stepFactory(world, state, tick - 1, W);
       state.cursor = tick;
-
+      finish(world, state, tick - 1, W);
     }
   }
 
@@ -227,7 +284,7 @@
       require(new Set(list.map(row => row[identifier])).size === list.length);
       return list;
     }
-    require(s && time(s.cursor) && s.cursor % step === 0 && number(s.stock, 1_000_000) && number(s.cycles));
+    require(s && time(s.cursor) && s.cursor % step === 0 && number(s.stock, 1_000_000) && number(s.cycles) && (s.patched === undefined || number(s.patched, 2)));
     require(s.departments && stages.every(stage => s.departments[stage] === '' ||
       world.departments.some(row => row.id === s.departments[stage])));
     const orders = rows(s.orders, 'id', 100);
@@ -246,13 +303,13 @@
       ['equipment', 'quality'].includes(row.kind) && ['pending', 'repairing', 'closed'].includes(row.status) &&
       number(row.progress, 2) && (row.status !== 'repairing' || row.kind === 'equipment')));
     require(rows(s.decisions, 'incident', 500).every(row => incidents.some(item => item.id === row.incident) &&
-      ['repair', 'rework', 'scrap'].includes(row.action) && time(row.time)));
+      ['repair', 'patch', 'rework', 'scrap'].includes(row.action) && time(row.time)));
     require(rows(s.relationships, 'member', 300).every(row => world.members.some(member => member.id === row.member) &&
       Object.hasOwn(personalLabels, row.stage) && number(row.meetings) && time(row.changed) &&
       (row.lastTalk === null || time(row.lastTalk)) && typeof row.response === 'string' && row.response.length <= 300));
   }
 
-  const api = {labels, stages, personalLabels, stateFor, order, receive, decide, advance, adult, personal, acceptOffer, validate};
+  const api = {phases, progress, shortage, blocker, remove, finish, labels, stages, personalLabels, stateFor, order, receive, decide, advance, adult, personal, acceptOffer, validate};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TaifasFactory = api;
 })(globalThis);

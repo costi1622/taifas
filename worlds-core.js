@@ -22,7 +22,10 @@
 
   function event(world, kind, text, time = at(world), member = '') {
     world.events.push({id: id(), kind, text, time, member});
-    world.events = world.events.slice(-300);
+    if (world.events.length > 300) {   // 17.20: prezențele vechi pleacă primele, ca să rămână ce contează
+      const i = world.events.findIndex(row => row.kind === 'Prezență');
+      world.events.splice(i >= 0 && i < 280 ? i : 0, 1); world.events = world.events.slice(-300);
+    }
   }
 
   const clockMinutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
@@ -58,6 +61,9 @@
   function activity(world, member, time) {
     const status = presence(world, member, time).status;
     if (status !== 'La lucru') return status;
+    const lot = world.production?.lots.find(row => row.worker === member.id);   // 17.20: munca reală, dacă are una
+    if (lot) return ({materials:'pregătește materialele', production:'lucrează', quality:'face controlul de calitate', shipping:'pregătește expedierea'}[lot.stage] || 'lucrează') +
+      ' la comanda „' + world.production.orders.find(row => row.id === lot.order)?.title + '”';
     const items = routines[member.department] || sharedRoutine;
     const offset = member.id.charCodeAt(0);
     return items[((Math.floor(time / sceneInterval) + offset) % items.length + items.length) % items.length];

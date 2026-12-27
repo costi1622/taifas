@@ -257,3 +257,34 @@
 /* 17.19: mesaj nou în privat de la un angajat */
 #fxLive .fx-new{position:absolute;left:3px;top:3px;min-width:18px;height:18px;border-radius:9px;background:#e9a23b;color:#1f2326;font:700 12px/18px sans-serif;text-align:center}
 .fx-home .fx-wrote{color:#f0b65c;font-weight:700}
+
+/* ───────── 17.20: producție, decizii, invitații ───────── */
+.fx-strips{display:flex;flex-direction:column;gap:6px;padding:0 0 8px}
+#fxLive:not(.lb-open) .fx-strips{padding:0 12px 8px}
+#fxLive:not(.lb-open) .fx-strip~.fx-strip{display:none}
+.fx-strip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;padding:7px 10px;border-radius:5px;background:#30383d;border-left:4px solid #e9a23b;color:#e7e3d8;font-size:.86rem;line-height:1.35}
+.fx-strip.warn{background:#3d3420;border-left-color:#f0c419}
+.fx-strip>span:first-child{flex:1 1 180px;min-width:0}
+.fx-sb{display:flex;gap:6px;flex-wrap:wrap}
+.fx-sb button,.fx-sheet .fx-go,.fx-sheet #fxSample,.fx-sheet .fx-stock button{min-height:34px;padding:5px 12px;border-radius:5px;border:1px solid #111517;background:#465057;color:#fff;font:600 .95rem "Fx Label","Barlow Condensed",sans-serif;cursor:pointer}
+.fx-sb button:first-child,.fx-sheet .fx-go{background:#e9a23b;color:#2a1a04;border-color:#8a5a14}
+.fx-sheet .fx-prod h5{margin:16px 0 8px;font:700 1.12rem "Fx Label","Barlow Condensed",sans-serif;color:#fff}
+.fx-sheet .fx-prod small{display:block;color:#b3babd;font-size:.8rem;line-height:1.45}
+.fx-sheet .fx-prod .late,.fx-sheet .late{color:#ffb08a}.fx-sheet .fx-prod .fx-okk{color:#8fd1a0}
+.fx-sheet .fx-mood{color:#d9c08f!important}
+.fx-decide{margin:0 0 12px;padding:10px 12px;border-radius:6px;background:#3d3420;border:1px solid #f0c41966}
+.fx-sheet .fx-decide h5{margin:0 0 8px}
+.fx-decide button{display:block;width:100%;margin-top:6px;padding:9px 12px;border-radius:5px;border:1px solid #6b5a2a;background:#2a2517;color:#fff;text-align:left;font:inherit;cursor:pointer}
+.fx-order{padding:10px 0;border-bottom:1px solid #ffffff14}
+.fx-oh{display:flex;justify-content:space-between;gap:10px}
+.fx-bar{height:8px;margin:6px 0;border-radius:4px;background:#111517;overflow:hidden}.fx-bar i{display:block;height:100%;background:#e9a23b}
+.fx-link{padding:6px 0;border:0;background:none;color:#ffc46b;font:inherit;font-size:.82rem;text-decoration:underline;cursor:pointer}
+.fx-stock,.fx-done{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0}
+.fx-sheet #fxOrder{display:flex;flex-direction:column;gap:10px;padding:10px 0}
+.fx-sheet #fxOrder label,.fx-stage{display:flex;flex-direction:column;gap:4px;font-size:.86rem;color:#c3c7c9}
+.fx-sheet #fxOrder .lw-check{flex-direction:row;align-items:center;gap:8px}.fx-sheet #fxOrder .lw-check input{width:auto}
+.fx-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fx-stage{flex-direction:row!important;align-items:center;justify-content:space-between;padding:5px 0}.fx-stage select{width:58%}
+.fx-prodcard{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px;padding:12px 14px;border-radius:5px;background:#262c30;border:1px solid #4a545b}
+.fx-prodcard .fx-strips{flex:1 1 100%;padding:0}.fx-prodcard b{display:block;color:#fff}.fx-prodcard small{color:#b3babd}
+.fx-sheet #fxOrder input[type=number]{width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid #ffffff1c;background:#17141f;color:#fff;font:inherit;box-sizing:border-box}

@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.24.1';
+const APP_VER = '17.24.2';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -10568,6 +10568,7 @@ function drawSheet(c, box){
   { const dr = box.querySelector('#pfDropRe'); if(dr) dr.onclick = async () => { const a = [...sheetDropOf(c)]; delete c.sheetDrop; if(c.sheetWeakTry) for(const x of a) delete c.sheetWeakTry.a[x]; await saveChars(); dr.disabled = true; dr.innerHTML = '<span class="spin"></span>'; await sheetGen(c, false, null, {only:a,redo:true,coverage:true,retry:true}).catch(() => false); const el = $('#pfKit'); if(el){ const sh = $('#pfSheet'); el.remove(); if(sh) sh.remove(); drawSheet(c, box); } }; }   // 12.2
   { const kg = box.querySelector('#pfKitGo'); if(kg) kg.onclick = async () => { kg.disabled = true; kg.innerHTML = '<span class="spin"></span> Se completează…';
       if(kitBusy.has(c.id)) for(let i = 0; i < 240 && kitBusy.has(c.id); i++) await sleep(500);   // 9.93: se completa deja în fundal: îl așteaptă
+      { const why = await faceWhy(c); if(why){ kitWhy.set(c.id, why); if(profIs(c)) drawPics(c); toast(why, 8000); return; } }   // 17.24.2
       await kitBuild(c, {gen:true, force:true, toast:true, onStep:st => { if(kg.isConnected && st) kg.innerHTML = '<span class="spin"></span> ' + esc((K.items.find(x => x.k === st) || {l:st}).l) + (refProg.n && (st === 'fisa' || st === 'fisaCorp') ? ` · ${refProg.i} din ${refProg.n}` : ''); }}).catch(() => {});
       { const K2 = kitState(c), left = K2.items.filter(x => !x.ok && !x.warn), warn = K2.items.filter(x => x.warn);
         toast(left.length ? '⏳ N-au ieșit încă: ' + left.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + '. Vezi pozițiile lipsă în fișă.' : warn.length ? '✅ Gata. ⚠️ ' + warn.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + ': vezi motivul în listă.' : '✅ Pachetul de identitate e complet.', 5000); }
@@ -10826,10 +10827,28 @@ function fidHead(c){
 /* 17.24.1: de ce nu se pot face reperele, spus pe nume și păstrat pe ecran. Fără fața din portret nu se poate verifica nicio poză,
    deci nu se mai pornesc generări care ar costa degeaba. */
 const kitWhy = new Map();
+/* 17.24.2: fișiere care lipsesc de pe site (404), nu din cauza internetului. O încărcare incompletă pe GitHub lasă aplicația să
+   pornească, dar fără recunoașterea feței. HEAD trece pe lângă service worker, deci răspunsul e al site-ului. */
+const SITE_FILES = ['vendor/face-api/face-api.js', 'vendor/face-api/tfjs-backend-wasm-simd.wasm',
+  ...['tiny_face_detector_model', 'face_landmark_68_model', 'face_recognition_model', 'ssd_mobilenetv1_model', 'age_gender_model'].flatMap(m => [`vendor/face-api/model/${m}.bin`, `vendor/face-api/model/${m}-weights_manifest.json`]),
+  'vendor/arc/w600k_mbf.onnx.0', 'vendor/arc/w600k_mbf.onnx.1', 'vendor/arc/w600k_mbf.onnx.2', 'vendor/ort/ort.wasm.min.js', 'vendor/ort/ort-wasm-simd-threaded.mjs',
+  'vendor/ort/ort-wasm-simd-threaded.wasm.0', 'vendor/ort/ort-wasm-simd-threaded.wasm.1', 'vendor/ort/ort-wasm-simd-threaded.wasm.2',
+  'vendor/pose/movenet-lightning.json', 'vendor/pose/movenet-lightning.bin', 'vendor/seg/selfie.json', 'vendor/seg/selfie.bin', 'vendor/sr/x2/model.json', 'vendor/sr/x2/group1-shard1of1.bin',
+  'native.js', 'factory-life.js', 'img/fabrica-hale.jpg'];
+async function siteMissing(){
+  if(APK || !navigator.onLine) return [];
+  const x = await Promise.all(SITE_FILES.map(async f => { try{ return (await fetch(f, {method:'HEAD', cache:'no-store'})).status === 404 ? f : ''; }catch(e){ return ''; } }));
+  return x.filter(Boolean);
+}
+function siteMissTxt(m){
+  const d = [...new Set(m.map(f => f.startsWith('vendor/') ? 'folderul „vendor”' : f.startsWith('img/') ? 'folderul „img”' : f))];
+  return 'Pe site lipsesc fișiere ale aplicației: ' + d.join(', ') + ' (' + m.length + (m.length === 1 ? ' fișier' : ' fișiere') + '). Încarcă-le în repository.';
+}
+async function siteCheck(){ const m = await siteMissing(); if(m.length) toast('⚠️ ' + siteMissTxt(m), 9000); return m; }
 async function faceWhy(c){
   const d = await refDescs(c).catch(() => []); if(d.length) return '';
   if(!await DB.get(c.photo).catch(() => null)) return 'Poza de profil lipsește din telefon. Pune-o din nou din editor.';
-  try{ await faceApi(); await ssdLoad(); }catch(e){ return 'Modelele de recunoaștere a feței nu s-au descărcat (' + String(e && e.message || e).slice(0, 90) + '). Verifică internetul și apasă din nou.'; }
+  try{ await faceApi(); await ssdLoad(); }catch(e){ const m = (await siteMissing()).filter(f => f.startsWith('vendor/face-api/')); if(m.length) return siteMissTxt(m); return 'Modelele de recunoaștere a feței nu s-au descărcat (' + String(e && e.message || e).slice(0, 90) + '). Verifică internetul și apasă din nou.'; }
   if(tfStalled) return 'Recunoașterea feței din telefon s-a blocat. Închide complet Taifas, redeschide-l și apasă din nou.';
   try{ const fs = await faceDescs(await DB.get(c.photo)); if(fs.length){ delete c.faceEmb; return (await refDescs(c)).length ? '' : 'Amprenta feței nu s-a putut calcula. Apasă din nou.'; } }
   catch(e){ return 'Fața nu s-a putut măsura (' + String(e && e.message || e).slice(0, 90) + '). Apasă din nou.'; }
@@ -21568,6 +21587,7 @@ async function init(){
   // 9.42: pozele din chat trec pe motorul „ca în creator” (o dată; motorul vechi se poate alege din Setări → Poze)
   if((S.sv || 0) < 43){ S.photoEngine = 'creator'; S.sv = 43; saveSettings(); }
   if((S.sv || 0) < 44){ if(S.cacheTtl === 'auto') S.cacheTtl = '1h'; S.sv = 44; saveSettings(); }
+  setTimeout(() => { siteCheck().catch(() => {}); }, 9000);   // 17.24.2
   setTimeout(() => { if(S.imgProv === 'worker' && arcOn()) arcLoad().then(() => { if(typeof syncSegs === 'function') syncSegs(); }).catch(() => {}); }, 6000);   // 14.0: ArcFace, din timp
   // 9.70: pe Android, ascultarea pornită cât vorbește ea (întreruperi vocale, „îhî”) îi tăia vocea (focus audio / căști Bluetooth în mod apel); o dată, le oprim
   if((S.sv || 0) < 45){ if(IS_ANDROID){ S.callBarge = 'off'; S.callBack = 'off'; } S.sv = 45; saveSettings(); }

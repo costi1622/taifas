@@ -2,6 +2,7 @@
   'use strict';
   const W = TaifasWorldsCore;
   const F = TaifasFactory;
+  const FL = TaifasFactoryLife;   // 17.20
   const CC = TaifasCatalogUI;
   const C = TaifasCatalog;
   let catalogRole = '';
@@ -604,6 +605,8 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
   new MutationObserver(() => { if (dialog.hidden) { profileId = ''; CC.clearImages(); } }).observe(dialog, {attributes:true, attributeFilter:['hidden']});
 
   dialog.addEventListener('click', async event => {
+    if (event.target.closest('[data-fxopen]')) return prodSheet(selected);   // 17.20
+    const quick = event.target.closest('.fx-prodcard [data-fxdo]'); if (quick) return fxDo(quick, selected);
     const btn = event.target.closest('[data-lw]');
     if (!btn || busy) return;
     const {lw: action, id} = btn.dataset;
@@ -936,7 +939,8 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
           const time = W.at(world, now);
           if (world.sceneMode) { delete world.sceneMode; changed = true; }   // 17.19
           if (time - world.lastTick >= W.minute) {
-            changed = W.tick(world,time) || changed;   // 17.19: mesajele din proprie inițiativă vin în chatul personajului (initiativePick)
+            changed = W.tick(world,time) || changed;
+            if (chars.length) changed = FL.simulate(world,time,W,lifeName) || changed;   // 17.20   // 17.19: mesajele din proprie inițiativă vin în chatul personajului (initiativePick)
           }
           if (isOpen() && world.id === selected && channel?.type === 'person' && tab === 'conversation') {
             changed = W.markRead(world,channel.id) || changed;
@@ -946,7 +950,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
         return W.find(store.worlds, selected);
       };
       const world = navigator.locks ? await navigator.locks.request(key, run) : run();
-      fxRefreshBar();
+      fxRefreshBar(); announce().catch(e => console.warn('Fabrica: vești', e));   // 17.20
       if (!isOpen() || !world || world.id !== selected || busy) return;
       const clock = body.querySelector('[data-lw-clock]');
       if (clock) clock.textContent = dt(W.at(world));
@@ -987,6 +991,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     const rooms = [...world.locations].sort((a, b) => (a.id === here?.id ? -1 : b.id === here?.id ? 1 : 0));
     return `<section class="fx-board"><div class="fx-board-head"><div><h3>Halele</h3><p class="lw-muted">${team.length ? `${team.filter(m => W.presence(world, m, time).status === 'La lucru').length} la lucru din ${team.length} · ora fabricii ${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}` : 'Echipa e goală. Repartizează personaje din Organizare → Echipă.'}</p></div>
       ${team.length ? `<button type="button" class="fx-primary" data-lw="crew">Conversația echipei</button>` : `<button type="button" data-lw="tab" data-id="staff">Repartizează echipa</button>`}</div>
+      ${team.length ? `<div class="fx-prodcard">${strips(world, time)}<div><b>Producție</b><small>${h(prodShort(world, time))}</small></div><button type="button" data-fxopen="prod">Deschide producția</button></div>` : ''}
       <div class="fx-halls">${rooms.map(card).join('')}</div></section>`;
   }
   async function nativeAction(action, id) {
@@ -1033,15 +1038,17 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     bar.dataset.min = Math.floor(time / W.minute);
     const clock = new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'});
     const line = `<button type="button" class="lb-line" data-lbline aria-expanded="${lbIsOpen()}" aria-label="Panoul fabricii"><span class="lb-txt"><b>${h(hall.name)}</b><small>${h(shortName(world))} · ${h(clock)} · ${present.length} aici · ${working} la lucru</small></span><span class="lb-avs">${lbAvatars(present.map(CHAR))}</span><span class="lb-chev" aria-hidden="true">▾</span></button>`;   // 17.10
-    const html = line + `<div class="lb-full"><div class="fx-hero"><span class="lw-room-photo fx-room-photo" data-photo="${roomPhoto(hall)}" aria-hidden="true"></span><div class="fx-id"><span class="fx-plate">Fabrica Taifas · ${h(shortName(world))}</span><strong>${h(hall.name)}</strong><span class="fx-stat"><em>${present.length} în hală</em><em>${working} la lucru</em><time>${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}</time></span></div></div>
-      <nav class="fx-nav" aria-label="Fabrica"><button data-fxa="halls">Mergi în…</button><button data-fxa="team">Echipa</button><button data-fxa="log">Registru</button><button data-fxa="org">Organizare</button></nav>
+    touchSeen(world.id);
+    const html = line + strips(world, time) + `<div class="lb-full"><div class="fx-hero"><span class="lw-room-photo fx-room-photo" data-photo="${roomPhoto(hall)}" aria-hidden="true"></span><div class="fx-id"><span class="fx-plate">Fabrica Taifas · ${h(shortName(world))}</span><strong>${h(hall.name)}</strong><span class="fx-stat"><em>${present.length} în hală</em><em>${working} la lucru</em><time>${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}</time></span></div></div>
+      <nav class="fx-nav" aria-label="Fabrica"><button data-fxa="halls">Mergi în…</button><button data-fxa="prod">Producție</button><button data-fxa="team">Echipa</button><button data-fxa="log">Registru</button><button data-fxa="org">Organizare</button></nav>
       <div class="fx-crew" role="list">${team.sort((a, b) => Number(W.presence(world, b, time).location === hall?.id) - Number(W.presence(world, a, time).location === hall?.id)).map(m => crewCard(world, m, time, hall)).join('')}</div><button type="button" class="lb-fold" data-lbfold>▴ Strânge</button></div>`;
     lbWire(bar);
     if (bar._h === html) return;   // 17.9: bara nu se reconstruiește (cu toate portretele) dacă nu s-a schimbat nimic
     bar._h = html; bar.innerHTML = html;
     hydrate(bar);
     bar.querySelectorAll('[data-fxperson]').forEach(b => b.onclick = () => openChat(b.dataset.fxperson));
-    bar.querySelectorAll('[data-fxa]').forEach(b => b.onclick = () => ({halls:hallsSheet, team:teamSheet, log:logSheet, org:() => openFactory(world.id)})[b.dataset.fxa](world.id));
+    wireFx(bar, world.id);
+    bar.querySelectorAll('[data-fxa]').forEach(b => b.onclick = () => ({halls:hallsSheet, prod:prodSheet, team:teamSheet, log:logSheet, org:() => openFactory(world.id)})[b.dataset.fxa](world.id));
   }
   function fxRefreshBar() {
     try { if (typeof grp === 'undefined' || !grp?.factoryKey || document.getElementById('vGroup').hidden) return; const bar = document.getElementById('fxLive'), world = W.find(load().worlds, grp.factoryKey);
@@ -1058,13 +1065,13 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
   function teamSheet(worldId) {
     const world = W.find(load().worlds, worldId), time = W.at(world);
     fxSheet(`<h4>Echipa ${h(shortName(world))}</h4><div class="pad">${world.members.filter(CHAR).map(m => { const st = W.presence(world, m, time), c = CHAR(m);
-      return `<button class="fx-row ${statusClass(st.status)}" data-fxperson="${h(c.id)}">${c.photo ? `<img class="fx-img" data-k="${h(photoNow(c))}" data-t="s" alt="">` : avatarHTML(c, 'fx-img')}<span><b>${h(c.name)}</b><small>${[named(world.roles, m.role), named(world.departments, m.department)].filter(x => x !== '—').map(h).join(' · ') || 'Fără funcție'} · ${h(m.start)}–${h(m.end)}</small><small class="fx-st">${h(st.status)}${st.location ? ' · ' + h(named(world.locations, st.location)) : ''}</small></span></button>`; }).join('') || '<p>Echipa e goală.</p>'}</div>`, 'team');
+      return `<button class="fx-row ${statusClass(st.status)}" data-fxperson="${h(c.id)}">${c.photo ? `<img class="fx-img" data-k="${h(photoNow(c))}" data-t="s" alt="">` : avatarHTML(c, 'fx-img')}<span><b>${h(c.name)}</b><small>${[named(world.roles, m.role), named(world.departments, m.department)].filter(x => x !== '—').map(h).join(' · ') || 'Fără funcție'} · ${h(m.start)}–${h(m.end)}</small><small class="fx-st">${h(st.status)}${st.location ? ' · ' + h(named(world.locations, st.location)) : ''}</small>${lifeLine(world, m)}</span></button>`; }).join('') || '<p>Echipa e goală.</p>'}</div>`, 'team');
     hydrate(document.querySelector('.sheet')); document.querySelectorAll('.sheet [data-fxperson]').forEach(b => b.onclick = () => { closeSheet(); openChat(b.dataset.fxperson); });
   }
   function logSheet(worldId) {
     const world = W.find(load().worlds, worldId), old = world.messages.filter(m => m.text && m.type === 'location').slice(-40).reverse(),
       lost = world.messages.filter(m => m.text && m.type === 'person' && m.story && m.speaker).slice(-20).reverse();   // 17.19: scrise între 17.8 și 17.19 într-un chat care nu mai apărea
-    fxSheet(`<h4>Registrul fabricii</h4><div class="pad"><ol class="fx-log">${world.events.slice(-30).reverse().map(e => `<li><time>${h(dt(e.time))}</time><span>${h(e.text)}</span></li>`).join('') || '<li><span>Nimic notat încă.</span></li>'}</ol>
+    fxSheet(`<h4>Registrul fabricii</h4><div class="pad"><ol class="fx-log">${world.events.filter(e => e.kind !== 'Prezență').slice(-40).reverse().map(e => `<li><time>${h(dt(e.time))}</time><span>${h(e.text)}</span></li>`).join('') || '<li><span>Nimic notat încă.</span></li>'}</ol>
       ${lost.length ? `<details><summary>Mesaje mai vechi care nu au ajuns la tine (${lost.length})</summary><ol class="fx-log">${lost.map(m => `<li><time>${h(dt(m.time))}</time><span><b>${h(memberName(W.find(world.members, m.speaker)))}:</b> ${h(m.text)}</span></li>`).join('')}</ol></details>` : ''}
       ${old.length ? `<details><summary>Conversațiile vechi din hale (${old.length})</summary><ol class="fx-log">${old.map(m => `<li><time>${h(dt(m.time))} · ${h(named(world.locations, m.channel))}</time><span><b>${h(m.speaker ? memberName(W.find(world.members, m.speaker)) : 'Director')}:</b> ${h(m.text)}</span></li>`).join('')}</ol></details>` : ''}</div>`, 'log');
   }
@@ -1083,6 +1090,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
       + `Fizic în ${hall.name}: ${present.length ? present.map(m => memberName(m) + ' (' + W.activity(world, m, time) + ')').join(', ') : 'nimeni în afară de utilizator'}. `
       + (away.length ? `Nu sunt în ${hall.name} (scriu de la locul lor sau de pe telefon, nu sunt de față): ${away.map(m => { const st = W.presence(world, m, time); return memberName(m) + ' — ' + st.status.toLowerCase() + (st.location ? ', ' + named(world.locations, st.location) : ''); }).join('; ')}. ` : '')
       + (W.notesFor(world, null, 'group').length ? 'Ce știe toată fabrica (stabilit de director, adevărat): ' + W.notesFor(world, null, 'group').join(' | ') + '. ' : '')
+      + prodContext(world, time)
       + 'Vorbiți ca între colegi de la aceeași fabrică; respectați funcțiile și ierarhia. Nu inventa prezența fizică a cuiva care nu e în hală.';
   }
   function memberOfChar(c) { for (const world of load().worlds) { const m = world.members.find(x => x.catalogId === String(c?.id)); if (m) return {world, m}; } return null; }
@@ -1099,6 +1107,15 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     const own = W.notesFor(world, m, scope), common = scope === 'private' ? W.notesFor(world, null, scope) : [];
     if (common.length) lines.push('Ce știe toată fabrica (adevărat): ' + common.join(' | ') + '.');
     if (own.length) lines.push((scope === 'private' ? 'Ce știi tu' : 'Ce știi tu, dar nu toți colegii din grup (nu o dezvălui fără motiv)') + ': ' + own.join(' | ') + '.');
+    // 17.20: munca, starea, colegii și ce ține minte
+    if (st.status === 'La lucru') lines.push(`Acum ${W.activity(world, m, time)}.`);
+    const md = FL.moodText(world, m.id), bd = FL.bondsText(world, m.id, lifeName), mem = (world.life?.mem?.[m.id] || []).slice(-4);
+    if (md) lines.push(`Cum te simți: ${md} (se simte în ton, nu o anunți).`);
+    if (bd.length) lines.push('Cu colegii: ' + bd.join('; ') + '.');
+    if (mem.length) lines.push('Ții minte: ' + mem.map(x => x.text).join(' '));
+    const meet = scope === 'private' && FL.meeting(world, m.id, time);
+    if (meet) lines.push(`Tu și directorul sunteți ACUM față în față, în ${named(world.locations, meet.location)} (${FL.INVITES[meet.kind].label.toLowerCase()}, l-ai invitat tu); vorbiți direct, nu prin mesaje.`);
+    if (scope === 'private') lines.push(prodContext(world, time));
     lines.push(`Acum, la fabrică: ${st.status.toLowerCase()}${st.location ? ', în ' + named(world.locations, st.location) : ''}.`);
     return (scope === 'turn' ? 'Viața ta la fabrică (are prioritate față de fișă): ' : '## Viața ta la fabrică (stabilită de utilizator; are prioritate față de orice altă informație care o contrazice)\nUtilizatorul este directorul fabricii. ') + lines.join(' ');
   }
@@ -1107,7 +1124,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     return data.worlds.map(world => { let time = Date.now(), team = [], working = 0;
       try { time = W.at(world); team = (world.members || []).filter(CHAR); working = team.filter(m => W.presence(world, m, time).status === 'La lucru').length; } catch (e) { /* fabrică incompletă: cardul rămâne, fără statistici */ }
       const wrote = team.filter(m => CHAR(m).unread);   // 17.19
-      return `<button class="fx-home" data-fxhome="${h(world.id)}"><span class="lw-room-photo fx-room-photo" data-photo="floor"></span><span class="fx-home-t"><span class="fx-plate">Fabrica Taifas</span><b>${h(shortName(world))}</b>${wrote.length ? `<small class="fx-wrote">✉ Ți-a scris ${h(wrote.map(m => String(CHAR(m).name).split(' ')[0]).slice(0, 3).join(', '))}</small>` : ''}<small>${team.length ? working + ' la lucru din ' + team.length : 'Fără echipă încă'} · ${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}</small></span></button>`; }).join('');
+      return `<button class="fx-home" data-fxhome="${h(world.id)}"><span class="lw-room-photo fx-room-photo" data-photo="floor"></span><span class="fx-home-t"><span class="fx-plate">Fabrica Taifas</span><b>${h(shortName(world))}</b>${(world.production?.incidents || []).some(i => i.status === 'pending') ? '<small class="fx-wrote">⚠ Te așteaptă o decizie</small>' : ''}${wrote.length ? `<small class="fx-wrote">✉ Ți-a scris ${h(wrote.map(m => String(CHAR(m).name).split(' ')[0]).slice(0, 3).join(', '))}</small>` : ''}<small>${team.length ? working + ' la lucru din ' + team.length : 'Fără echipă încă'} · ${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}</small></span></button>`; }).join('');
   }
   /* ───────── 17.19: inițiativa angajaților și discuțiile dintre colegi ─────────
      Fabrica spune doar CINE, CÂND și DESPRE CE; mesajele le scrie motorul obișnuit Taifas (reply / gLife), în chaturile obișnuite. */
@@ -1135,7 +1152,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
       for (const m of free) {
         const st = W.presence(world, m, time), near = world.members.filter(x => x !== m && CHAR(x) && W.presence(world, x, time).location === st.location).map(memberName);
         const task = world.tasks.find(t => t.member === m.id && t.status !== 'done');
-        out.push({world:world.id, member:m.id, cid:String(CHAR(m).id), note:u => `(Notă de regie, nu o menționa ca atare: ești la fabrică, în ${named(world.locations, st.location)}, ora ${new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'})}, ${st.status === 'În pauză' ? 'în pauză' : W.activity(world, m, time)}${near.length ? '; lângă tine: ' + near.slice(0, 4).join(', ') : ''}. ${u}, directorul, nu e lângă tine.${task ? ` Ai de făcut: „${task.title}”.` : ''} Scrie-i tu, din proprie inițiativă, un mesaj scurt în privat (1-2 propoziții), în felul tău și potrivit cu relația voastră. Despre: ${angles[Math.abs((ini.n || 0) + new Date(now).getDate() + m.id.charCodeAt(m.id.length - 1)) % angles.length]}. Nu repeta ceva ce i-ai mai scris și nu inventa accidente, comenzi sau cifre.)`});
+        out.push({world:world.id, member:m.id, cid:String(CHAR(m).id), note:u => `(Notă de regie, nu o menționa ca atare: ești la fabrică, în ${named(world.locations, st.location)}, ora ${new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'})}, ${st.status === 'În pauză' ? 'în pauză' : W.activity(world, m, time)}${near.length ? '; lângă tine: ' + near.slice(0, 4).join(', ') : ''}. ${u}, directorul, nu e lângă tine.${task ? ` Ai de făcut: „${task.title}”.` : ''} Scrie-i tu, din proprie inițiativă, un mesaj scurt în privat (1-2 propoziții), în felul tău și potrivit cu relația voastră. Despre: ${angles[Math.abs((ini.n || 0) + new Date(now).getDate() + m.id.charCodeAt(m.id.length - 1)) % angles.length]}. Nu repeta ceva ce i-ai mai scris. ${prodContext(world, time)}Alte accidente, comenzi sau cifre nu inventa.)`});
       }
     } catch (e) { console.warn('Fabrica: inițiativa', e); }
     return out;
@@ -1156,13 +1173,157 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     const crew = on(time); let mins = 0;
     while (crew.length > 1 && mins < 600 && on(time - (mins + 15) * W.minute).length > 1) mins += 15;
     const halls = world.locations.map(l => ({l, ppl:crew.filter(m => W.presence(world, m, time).location === l.id)})).filter(x => x.ppl.length);
-    return {ids:crew.map(m => String(CHAR(m).id)), mins, note:`Sunt colegi la ${world.name}, în timpul programului; directorul (utilizatorul) NU a fost cu ei în răstimpul acesta. Unde sunt: ${halls.map(x => x.l.name + ': ' + x.ppl.map(m => memberName(m) + ' (' + W.activity(world, m, time) + ')').join(', ')).join('; ')}. Scriu în grupul echipei despre ce fac concret acum, se ajută, se contrazic pe o soluție, glumesc, vorbesc și despre viața lor. Respectă funcțiile. Nu inventa accidente, comenzi sau cifre și nu dezvălui nimic spus în privat.`};
+    return {ids:crew.map(m => String(CHAR(m).id)), mins, note:`Sunt colegi la ${world.name}, în timpul programului; directorul (utilizatorul) NU a fost cu ei în răstimpul acesta. Unde sunt: ${halls.map(x => x.l.name + ': ' + x.ppl.map(m => memberName(m) + ' (' + W.activity(world, m, time) + ')').join(', ')).join('; ')}. Scriu în grupul echipei despre ce fac concret acum, se ajută, se contrazic pe o soluție, glumesc, vorbesc și despre viața lor. Respectă funcțiile. ${prodContext(world, time)}${crewBonds(world, crew)}Alte accidente, comenzi sau cifre nu inventa și nu dezvălui nimic spus în privat.`};
   }
   async function lifeDone(g, summary) {
     if (!summary) return;
     await withWorld(g.factoryKey, world => W.event(world, 'Discuție', 'Colegii au vorbit între ei: ' + String(summary).slice(0, 300), W.at(world)));
   }
-  window.TaifasFabrica = {initiativePick, initiativeDone, lifeInfo, lifeDone, liveUI:fxLiveUI, context, canon, homeCards, open:openFactory, openTeam,
+  /* ───────── 17.20: producția, deciziile și viața fabricii ───────── */
+  const lifeName = m => { const c = CHAR(m); return c ? String(c.name).split(' ')[0] : ''; };
+  const pending = world => (world.production?.incidents || []).filter(i => i.status === 'pending');
+  const activeOrders = world => (world.production?.orders || []).filter(o => !o.doneAt);
+  const dueText = (due, time) => { const d = Math.round((new Date(due).setHours(0, 0, 0, 0) - new Date(time).setHours(0, 0, 0, 0)) / 864e5); return time > due ? 'termen depășit' : d === 0 ? 'termen azi' : d === 1 ? 'termen mâine' : 'termen ' + new Date(due).toLocaleDateString('ro-RO', {weekday:'long', day:'numeric', month:'short'}); };
+  const CHOICES = {
+    equipment: [['repair', 'Repară acum', 'Linia stă până termină mentenanța (circa 30 de minute de lucru).'], ['patch', 'Improvizați și continuați', 'Linia pornește imediat, dar utilajul cedează iar peste două loturi.']],
+    quality: [['rework', 'Refaceți lotul', 'Se pierde timp, dar comanda rămâne întreagă.'], ['scrap', 'Casați lotul', 'Nu se pierde timp, dar comanda iese mai mică.']]};
+  const orderOf = (world, inc) => { const lot = world.production.lots.find(l => l.id === inc.lot); return {lot, order:world.production.orders.find(o => o.id === lot?.order)}; };
+  const choicesOf = inc => CHOICES[inc.kind].filter(x => !(inc.again && x[0] === 'patch'));
+  const problem = (world, inc) => { const {lot, order} = orderOf(world, inc); return inc.kind === 'equipment' ? `${inc.again ? 'Utilajul improvizat a cedat din nou' : 'S-a oprit un utilaj'} la comanda „${order.title}”` : `Un lot de ${lot.quantity} bucăți din „${order.title}” nu a trecut controlul`; };
+  function prodContext(world, time) {
+    const s = world.production; if (!s) return '';
+    const act = activeOrders(world), bits = act.slice(0, 3).map(o => { const p = F.progress(s, o), why = F.blocker(world, s, o, time, W); return `„${o.title}”, ${o.quantity} bucăți, ${p.pct}% gata${o.due ? ', ' + dueText(o.due, time) : ''}${why ? ' (' + why.toLowerCase() + ')' : ''}`; });
+    const inc = pending(world).slice(0, 2).map(i => problem(world, i) + '; directorul are de ales: ' + choicesOf(i).map(x => x[1].toLowerCase()).join(' sau ') + ' (confirmă din butoanele de sus sau din Producție; dacă îți spune în chat ce vrea, îi amintești firesc să confirme acolo)');
+    const last = s.decisions.slice(-2).filter(d => time - d.time < 48 * HOUR).map(d => FL.ACTIONS[d.action]);
+    const done = s.orders.filter(o => o.doneAt && time - o.doneAt < 48 * HOUR).slice(-2).map(o => `„${o.title}”${o.due ? o.doneAt > o.due ? ', cu întârziere' : ', la timp' : ''}`);
+    return (bits.length ? 'Comenzile în lucru (reale): ' + bits.join('; ') + '. ' : '') + (inc.length ? 'Probleme acum: ' + inc.join('. ') + '. ' : '') + (last.length ? 'Ultimele decizii ale directorului: ' + last.join('; ') + '. ' : '') + (done.length ? 'Terminate de curând: ' + done.join('; ') + '. ' : '');
+  }
+  function prodShort(world, time) {
+    const act = activeOrders(world); if (!act.length) return 'Nicio comandă în lucru.';
+    const o = act[0], why = F.blocker(world, world.production, o, time, W);
+    return `${o.title}: ${F.progress(world.production, o).pct}%${why ? ' · ' + why : ''}${act.length > 1 ? ` · încă ${act.length - 1}` : ''}`;
+  }
+  function crewBonds(world, crew) { const L = window.TaifasLiving, rel = world.life?.relations; if (!L || !rel) return ''; const out = [];
+    for (let i = 0; i < crew.length; i++) for (let j = i + 1; j < crew.length; j++) { const r = rel[crew[i].id + '>' + crew[j].id]; if (r && (r.Tensiune > 25 || r.Prietenie > 45)) out.push(`${lifeName(crew[i])} și ${lifeName(crew[j])} ${r.Tensiune > 25 ? 's-au mai contrazis la lucru' : 'se înțeleg bine'}`); }
+    return out.length ? 'Între ei: ' + out.slice(0, 5).join('; ') + '. ' : ''; }
+  function lifeLine(world, m) { const x = [FL.moodText(world, m.id), ...FL.bondsText(world, m.id, lifeName, 1).map(t => t.replace('între voi', 'între ei').replace('v-ați mai contrazis', 's-au mai contrazis').replace('vă înțelegeți bine', 'se înțeleg bine').replace('începeți să vă apropiați', 'se apropie'))].filter(Boolean); return x.length ? `<small class="fx-mood">${h(x.join(' · '))}</small>` : ''; }
+  function strips(world, time) {
+    const out = [];
+    for (const i of pending(world).slice(0, 1)) out.push(`<div class="fx-strip warn"><span><b>${h(problem(world, i))}.</b> Tu decizi.</span><span class="fx-sb">${choicesOf(i).map(x => `<button type="button" data-fxdo="decide" data-id="${h(i.id)}" data-v="${x[0]}">${h(x[1])}</button>`).join('')}</span></div>`);
+    const inv = (world.life?.invites || []).find(i => i.state === 'pending' && time <= i.until), who = inv && W.find(world.members, inv.member);
+    if (who && CHAR(who)) out.push(`<div class="fx-strip"><span><b>${h(lifeName(who))}</b> ${h(FL.INVITES[inv.kind].ask)}.</span><span class="fx-sb"><button type="button" data-fxdo="yes" data-id="${h(inv.id)}">Mă duc</button><button type="button" data-fxdo="no" data-id="${h(inv.id)}">Nu acum</button></span></div>`);
+    if (world.digest?.lines?.length) out.push(`<div class="fx-strip"><span><b>Cât ai lipsit:</b> ${h(world.digest.lines.slice(0, 3).join(' '))}</span><span class="fx-sb"><button type="button" data-fxdo="log">Vezi</button><button type="button" data-fxdo="seen" aria-label="Închide rezumatul">✕</button></span></div>`);
+    return out.length ? `<div class="fx-strips">${out.join('')}</div>` : '';
+  }
+  function wireFx(root, worldId) { root.querySelectorAll('[data-fxdo]').forEach(b => b.onclick = e => { e.stopPropagation(); fxDo(b, worldId); }); }
+  const redraw = worldId => { if (typeof grp !== 'undefined' && grp?.factoryKey === worldId) fxLiveUI(grp); if (isOpen() && !busy && !dialog.querySelector('form:focus-within')) render(); if (typeof renderHome === 'function' && !document.getElementById('vHome').hidden) renderHome(); };
+  let doing = false;
+  async function fxDo(b, worldId) {
+    if (doing) return; doing = true;
+    const {fxdo:act, id, v} = b.dataset;
+    try {
+      if (act === 'decide') await decide(worldId, id, v);
+      if (act === 'yes' || act === 'no') await answerInvite(worldId, id, act === 'yes');
+      if (act === 'seen' || act === 'log') { await withWorld(worldId, w => { delete w.digest; }); redraw(worldId); if (act === 'log') logSheet(worldId); }
+    } catch (e) { toast(e.message, 4000); redraw(worldId); } finally { doing = false; }
+  }
+  // ultima vizită: după cel puțin o oră, un rezumat scurt
+  let seenLast = 0;
+  function touchSeen(worldId) {
+    const now = Date.now(); if (now - seenLast < 60e3 || document.hidden) return; seenLast = now;
+    withWorld(worldId, w => { const t = W.at(w, now), prev = w.seen;
+      if (prev && now - prev.real >= HOUR) { const lines = FL.digest(w, prev.time); if (lines.length) w.digest = {lines, at:now}; else delete w.digest; }
+      w.seen = {real:now, time:t}; }).then(() => { if (typeof grp !== 'undefined' && grp?.factoryKey === worldId) fxLiveUI(grp); }).catch(e => console.warn('Fabrica: vizita', e));
+  }
+  const groupOf = worldId => typeof groups !== 'undefined' && groups.find(x => x.factoryKey === worldId);
+  const onShift = (world, time) => world.members.filter(m => CHAR(m) && atWork(W.presence(world, m, time)));
+  async function decide(worldId, incId, action) {
+    let label = '', text = '', ids = [], sides = '';
+    await withWorld(worldId, w => {
+      const time = W.at(w); W.tick(w, time);
+      const inc = w.production?.incidents.find(i => i.id === incId); if (!inc) throw Error('Problema nu mai există.');
+      text = problem(w, inc); label = CHOICES[inc.kind].find(x => x[0] === action)?.[1] || action;
+      F.decide(w.production, incId, action, time); inc.told = true;
+      FL.decided(w, inc, action, time); F.finish(w, w.production, time, W);
+      W.event(w, 'Decizie', `${text}. Ai decis: ${label.toLowerCase()}.`, time);
+      const crew = onShift(w, time), st = (inc.stances || []).map(s => ({...s, m:W.find(w.members, s.member)})).filter(s => s.m && CHAR(s.m));
+      ids = [...new Set([...st.map(s => s.m), ...crew.filter(m => m.department === (inc.kind === 'equipment' ? 'd3' : 'd1')), ...crew])].filter(m => crew.includes(m)).slice(0, 2).map(m => String(CHAR(m).id));
+      sides = st.map(s => `${memberName(s.m)} susținuse ${FL.ACTIONS[s.action]}`).join('; ');
+    });
+    closeSheet(); redraw(worldId); toast('Decizie: ' + label.toLowerCase() + '.');
+    const g = groupOf(worldId); if (!g || !window.fxPost) return;
+    await window.fxPost(g, `Ai decis: ${label.toLowerCase()} (${text.charAt(0).toLowerCase() + text.slice(1)}).`);
+    window.fxScene(g, {ids, max:2, note:`${text}. Directorul tocmai a decis: ${label.toLowerCase()}. ${sides ? sides + '. ' : ''}Reacționează scurt și firesc la decizie, fiecare după cum gândește: cine a fost ascultat e mulțumit, cine nu acceptă, dar poate mormăi. Nu reiau discuția.`}).catch(() => {});
+  }
+  async function answerInvite(worldId, invId, yes) {
+    let c, note = '', room = '';
+    await withWorld(worldId, w => { const time = W.at(w), inv = FL.answer(w, invId, yes, time), m = W.find(w.members, inv.member); c = CHAR(m); room = named(w.locations, inv.location);
+      W.event(w, 'Invitație', yes ? `Te-ai dus cu ${memberName(m)}: ${FL.INVITES[inv.kind].label.toLowerCase()}.` : `Ai amânat invitația de la ${memberName(m)}.`, time, m.id);
+      note = `(Notă de regie, nu o menționa ca atare: l-ai chemat pe director (${FL.INVITES[inv.kind].label.toLowerCase()}) și tocmai a venit. Sunteți acum față în față, în ${room}. Începe tu conversația, cu o replică scurtă și firească, legată de motivul pentru care l-ai chemat.)`; });
+    redraw(worldId);
+    if (!yes) return toast('I-ai spus că nu acum.');
+    if (!c) return;
+    await openChat(c.id); toast(`Ești cu ${c.name} în ${room}.`);
+    window.fxMeet?.(c, note);   // (în fișierul ăsta, reply e funcția vechiului chat din hale)
+  }
+  /* vești: problemele noi, comenzile gata și termenele depășite apar în grup; la o problemă, doi colegi susțin păreri diferite */
+  let telling = false;
+  async function announce() {
+    if (telling || document.hidden || !chars.length || typeof groups === 'undefined' || !window.fxPost || (typeof locked !== 'undefined' && locked)) return;
+    let data; try { data = load(); } catch (e) { return; }
+    for (const world of data.worlds) {
+      const s = world.production, g = groupOf(world.id); if (!s || !g) continue;
+      const time = W.at(world), inc = s.incidents.find(i => i.status === 'pending' && !i.told), fin = s.orders.find(o => o.doneAt && !o.told), late = s.orders.find(o => !o.doneAt && o.due && time > o.due && !o.lateTold), item = inc || fin || late;
+      if (!item) continue;
+      telling = true;
+      try {
+        await withWorld(world.id, w => { const p = w.production, t = W.at(w); if (inc) { const x = p.incidents.find(i => i.id === inc.id); if (x) x.told = true; } else if (fin) { const x = p.orders.find(o => o.id === fin.id); if (x) { x.told = true; FL.delivered(w, x, t); } } else { const x = p.orders.find(o => o.id === late.id); if (x) x.lateTold = true; } });
+        const stale = time - (inc ? inc.time : fin ? fin.doneAt : late.due) > 24 * HOUR;
+        if (stale && !inc) continue;   // vești vechi: rămân în Registru
+        const crew = onShift(world, time), idOf = m => String(CHAR(m).id);
+        const text = inc ? `⚠️ ${problem(world, inc)}. Alegi tu: ${choicesOf(inc).map(x => x[1].toLowerCase()).join(' sau ')}.` : fin ? `📦 Comanda ${world.events.findLast(e => e.kind === 'Comandă' && e.text.startsWith('„' + fin.title))?.text || '„' + fin.title + '” e gata.'}` : `⏰ Comanda „${late.title}” a depășit termenul.`;
+        await window.fxPost(g, text); redraw(world.id);
+        if (!crew.length) continue;
+        if (inc) {
+          const dep = inc.kind === 'equipment' ? 'd3' : 'd1', who = [...crew].sort((a, b) => Number(b.department === dep) - Number(a.department === dep) || Number(b.department === 'd0') - Number(a.department === 'd0')).slice(0, 3), ch = choicesOf(inc);
+          const r = await window.fxScene(g, {ids:who.map(idOf), max:3, choices:ch.map(x => x[0]), note:`${problem(world, inc)}. Directorul trebuie să aleagă: ${ch.map(x => `${x[0]} = ${x[1]} (${x[2]})`).join('; ')}. ${ch.length > 1 && who.length > 1 ? 'Cel puțin doi susțin variante DIFERITE, fiecare cu argumentul lui concret, după fire și funcție. ' : 'Își spun părerea scurt. '}Îi cer directorului să decidă.${prodContext(world, time) ? ' ' + prodContext(world, time) : ''}`});
+          const st = (r?.stances || []).map(x => ({member:world.members.find(m => CHAR(m) && idOf(m) === x.cid)?.id, action:x.action})).filter(x => x.member);
+          if (st.length) { await withWorld(world.id, w => { const x = w.production?.incidents.find(i => i.id === inc.id); if (x && x.status === 'pending') x.stances = st; }); redraw(world.id); }
+        } else if (fin) await window.fxScene(g, {ids:crew.slice(0, 3).map(idOf), max:2, note:`Comanda „${fin.title}” tocmai s-a terminat${fin.due ? fin.doneAt > fin.due ? ', dar cu întârziere' : ', la timp' : ''}. Reacționează scurt, ca niște oameni care au muncit la ea.`});
+      } finally { telling = false; }
+      return;
+    }
+  }
+  const SAMPLES = [['Perdele pentru Hotel Carpați', 80], ['Halate pentru clinica din Sibiu', 120], ['Fețe de masă pentru nunta din Brașov', 60], ['Uniforme pentru o brutărie', 40], ['Pături pentru cabana din Bucegi', 100], ['Costume pentru teatrul din Cluj', 40]];
+  function prodSheet(worldId) {
+    const world = W.find(load().worlds, worldId); if (!world) return;
+    const time = W.at(world), s = world.production || {orders:[], lots:[], incidents:[], stock:0}, act = activeOrders(world), fin = s.orders.filter(o => o.doneAt).slice(-12).reverse(), need = F.shortage(s);
+    const dep = stage => world.production ? world.production.departments[stage] : ({materials:'d2', production:'d0', quality:'d1', shipping:'d2', repair:'d3'})[stage];
+    const bar = o => { const p = F.progress(s, o), why = F.blocker(world, s, o, time, W);
+      return `<article class="fx-order"><div class="fx-oh"><b>${h(o.title)}</b><span>${p.pct}%</span></div><div class="fx-bar" role="progressbar" aria-valuenow="${p.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p.pct}%"></i></div>
+        <small>${o.quantity} bucăți · ${p.lots === 1 ? 'un lot' : p.lots + ' loturi'}${o.due ? ` · <span class="${time > o.due ? 'late' : ''}">${h(dueText(o.due, time))}</span>` : ''}</small>
+        <small>${F.phases.filter(x => p.stages[x]).map(x => `${h(F.labels[x])}: ${p.stages[x]}`).concat(p.shipped ? 'Expediate: ' + p.shipped : [], p.held ? 'Oprite la control: ' + p.held : [], p.scrapped ? 'Casate: ' + p.scrapped : []).join(' · ')}</small>
+        ${why ? `<small class="late">${h(why)}</small>` : '<small class="fx-okk">Se lucrează</small>'}<button type="button" class="fx-link" data-fxrm="${h(o.id)}">Anulează comanda</button></article>`; };
+    const sh = fxSheet(`<h4>Producție</h4><div class="pad fx-prod">
+      ${pending(world).map(i => `<section class="fx-decide"><h5>${h(problem(world, i))}</h5>${choicesOf(i).map(x => { const who = (i.stances || []).filter(q => q.action === x[0]).map(q => lifeName(W.find(world.members, q.member) || {})).filter(Boolean);
+        return `<button type="button" data-fxdo="decide" data-id="${h(i.id)}" data-v="${x[0]}"><b>${h(x[1])}</b><small>${h(x[2])}</small>${who.length ? `<small class="fx-okk">${who.length > 1 ? 'Susțin' : 'Susține'} ${h(who.join(', '))}</small>` : ''}</button>`; }).join('')}</section>`).join('')}
+      <h5>În lucru</h5>${act.length ? act.map(bar).join('') : '<p class="lw-muted">Nicio comandă în lucru. Pornește una mai jos.</p>'}
+      <section class="fx-stock"><span>Materiale în stoc: <b>${s.stock}</b>${need ? `<small class="late">Mai trebuie ${need} pentru comenzile pornite</small>` : ''}</span><button type="button" data-fxstock="${need || 50}">Adu ${need || 50}</button></section>
+      <details${act.length ? '' : ' open'}><summary>Comandă nouă</summary><form id="fxOrder"><label>Ce se face și pentru cine<input name="title" maxlength="120" required placeholder="ex. Perdele pentru Hotel Carpați"></label>
+        <div class="fx-two"><label>Bucăți<input name="qty" type="number" min="1" max="500" value="40" required></label><label>Termen<select name="due"><option value="1">mâine</option><option value="2" selected>în 2 zile</option><option value="5">în 5 zile</option><option value="10">în 10 zile</option><option value="0">fără termen</option></select></label></div>
+        <label class="lw-check"><input type="checkbox" name="mat" checked> Adu și materialele</label><div class="fx-two"><button type="button" id="fxSample">Dă-mi o idee</button><button class="fx-go">Pornește comanda</button></div></form></details>
+      <details><summary>Cine face fiecare etapă</summary><p class="lw-muted">Dacă ai echipă puțină, aceeași secție poate face mai multe etape.</p>${F.stages.map(x => `<label class="fx-stage">${h(x === 'repair' ? 'Reparații' : F.labels[x])}<select data-fxstage="${x}">${options(world.departments, dep(x), 'Nimeni')}</select></label>`).join('')}</details>
+      ${fin.length ? `<details><summary>Terminate (${fin.length})</summary>${fin.map(o => { const p = F.progress(s, o); return `<div class="fx-done"><span><b>${h(o.title)}</b><small>${o.quantity} bucăți · ${h(dt(o.doneAt))}${o.due ? o.doneAt > o.due ? ' · cu întârziere' : ' · la timp' : ''}${p.scrapped ? ' · loturi casate: ' + p.scrapped : ''}</small></span><button type="button" class="fx-link" data-fxrm="${h(o.id)}">Șterge</button></div>`; }).join('')}</details>` : ''}</div>`, 'prod');
+    wireFx(sh, worldId);
+    const change = async (fn, msg) => { try { await withWorld(worldId, w => { const t = W.at(w); W.tick(w, t); fn(F.stateFor(w, t), w, t); }); if (msg) toast(msg); redraw(worldId); prodSheet(worldId); } catch (e) { toast(e.message, 4000); } };
+    sh.querySelector('[data-fxstock]').onclick = e => { const n = +e.currentTarget.dataset.fxstock; change(st => F.receive(st, n), 'Au ajuns materialele.'); };
+    sh.querySelectorAll('[data-fxstage]').forEach(x => x.onchange = () => { const v = x.value, k = x.dataset.fxstage; change(st => { st.departments[k] = v; }); });
+    sh.querySelectorAll('[data-fxrm]').forEach(x => x.onclick = () => { if (!x.dataset.sure) { x.dataset.sure = 1; x.textContent = 'Sigur? Atinge din nou'; return; } change(st => F.remove(st, x.dataset.fxrm)); });
+    sh.querySelector('#fxSample').onclick = () => { const f = sh.querySelector('#fxOrder'), k = SAMPLES[(+f.dataset.k || 0) % SAMPLES.length]; f.dataset.k = (+f.dataset.k || 0) + 1; f.title.value = ''; f.elements.title.value = k[0]; f.elements.qty.value = k[1]; };
+    sh.querySelector('#fxOrder').onsubmit = e => { e.preventDefault(); const f = e.target.elements, title = f.title.value.trim(), qty = Number(f.qty.value), days = Number(f.due.value), mat = f.mat.checked;
+      change((st, w, t) => { const due = days ? new Date(t + days * 864e5).setHours(16, 0, 0, 0) : 0; F.order(st, title, qty, W.id, {at:t, due}); const lack = F.shortage(st); if (mat && lack) F.receive(st, lack); W.event(w, 'Comandă', `Ai pornit comanda „${title}”, ${qty} bucăți.`, t); }, 'Comanda a pornit.'); };
+  }
+  window.TaifasFabrica = {announce, prodSheet, refresh, decide, answerInvite, initiativePick, initiativeDone, lifeInfo, lifeDone, liveUI:fxLiveUI, context, canon, homeCards, open:openFactory, openTeam,
     staffContext:(id, g) => canon(charById(id), 'turn'), isFactoryChar:c => !!memberOfChar(c)};
   window.addEventListener('storage', event => { if (event.key === key) refresh(); });
   setInterval(refresh, 5000);
