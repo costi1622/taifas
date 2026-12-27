@@ -1119,6 +1119,11 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     lines.push(`Acum, la fabrică: ${st.status.toLowerCase()}${st.location ? ', în ' + named(world.locations, st.location) : ''}.`);
     return (scope === 'turn' ? 'Viața ta la fabrică (are prioritate față de fișă): ' : '## Viața ta la fabrică (stabilită de utilizator; are prioritate față de orice altă informație care o contrazice)\nUtilizatorul este directorul fabricii. ') + lines.join(' ');
   }
+  // 17.26: ce așteaptă ceva de la tine, pentru Acasă și punctul de pe Lumi
+  function news() {
+    try { return load().worlds.map(world => { const wrote = (world.members || []).filter(m => CHAR(m)?.unread).map(m => String(CHAR(m).name).split(' ')[0]);
+      return {id: world.id, name: shortName(world), decision: (world.production?.incidents || []).some(i => i.status === 'pending'), wrote}; }).filter(x => x.decision || x.wrote.length); } catch (e) { jErr(e,'news'); return []; }
+  }
   function homeCards() {
     let data; try { data = load(); } catch (e) {jErr(e,'homeCards'); return ''; }
     return data.worlds.map(world => { let time = Date.now(), team = [], working = 0;
@@ -1323,7 +1328,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     sh.querySelector('#fxOrder').onsubmit = e => { e.preventDefault(); const f = e.target.elements, title = f.title.value.trim(), qty = Number(f.qty.value), days = Number(f.due.value), mat = f.mat.checked;
       change((st, w, t) => { const due = days ? new Date(t + days * 864e5).setHours(16, 0, 0, 0) : 0; F.order(st, title, qty, W.id, {at:t, due}); const lack = F.shortage(st); if (mat && lack) F.receive(st, lack); W.event(w, 'Comandă', `Ai pornit comanda „${title}”, ${qty} bucăți.`, t); }, 'Comanda a pornit.'); };
   }
-  window.TaifasFabrica = {announce, prodSheet, refresh, decide, answerInvite, initiativePick, initiativeDone, lifeInfo, lifeDone, liveUI:fxLiveUI, context, canon, homeCards, open:openFactory, openTeam,
+  window.TaifasFabrica = {announce, prodSheet, refresh, decide, answerInvite, initiativePick, initiativeDone, lifeInfo, lifeDone, liveUI:fxLiveUI, context, canon, homeCards, news, open:openFactory, openTeam,
     staffContext:(id, g) => canon(charById(id), 'turn'), isFactoryChar:c => !!memberOfChar(c)};
   window.addEventListener('storage', event => { if (event.key === key) refresh(); });
   setInterval(refresh, 5000);

@@ -96,6 +96,30 @@ function showHomeTab(tab){
   renderHome();
   $('#homeScroll').scrollTop = 0;
 }
+/* ═════════ 17.26 LUMI: Blocul, Fabrica și grupurile, într-un singur loc ═════════ */
+function worldNews(){
+  const out = [], inv = window.TaifasCommunity?.news?.() || 0;
+  if(inv) out.push({k:'wn:bloc', a:'data-blocinv', t:'Viața la Bloc', d:inv === 1 ? 'O invitație îți așteaptă răspunsul' : inv + ' invitații îți așteaptă răspunsul'});
+  for(const f of window.TaifasFabrica?.news?.() || []) if(f.decision) out.push({k:'wn:' + f.id, a:`data-fxhome="${esc(f.id)}"`, t:f.name, d:'Te așteaptă o decizie la fabrică'});
+  return out;
+}
+function worldsDot(){
+  const b = $('#nav [data-tab="worlds"]'); if(!b) return; const on = homeTab !== 'worlds' && worldNews().length > 0; let d = b.querySelector('.ndot');
+  if(on && !d){ d = document.createElement('i'); d.className = 'ndot'; b.appendChild(d); b.setAttribute('aria-label', 'Lumi, ai noutăți'); } else if(!on && d){ d.remove(); b.removeAttribute('aria-label'); }
+}
+function renderWorlds(){
+  const byTime = gs => [...gs].sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).map(groupRowHTML).join('');
+  const bl = window.TaifasCommunity?.worlds?.() || [], used = bl.filter(b => b.n);
+  $('#hwBloc').innerHTML = (used.length ? used.map(b => `<button class="wcard" data-bloc="${esc(b.id)}"><span class="wfac" aria-hidden="true">${Array.from({length:12}, (_, i) => `<i${b.lit[i] ? ' class="on"' : ''}></i>`).join('')}</span>
+      <span><b>${esc(b.name)}</b>${b.inv.length ? `<small class="wnews">${b.inv.length === 1 ? esc(b.inv[0]) + ' te-a invitat' : b.inv.length + ' invitații noi'}</small>` : ''}<small>${b.active ? `${b.home} acasă din ${b.n}` : b.n === 1 ? 'Un locatar' : b.n + ' locatari'}</small>${b.ev ? `<small>${esc(b.ev)}</small>` : ''}</span></button>`).join('')
+    : '<button class="wempty" data-bloc><b>Blocul e gol</b>Adaugă primii vecini din personajele tale sau dintr-un fișier.</button>') + byTime(groups.filter(g => g.communityKey));
+  const fx = window.TaifasFabrica?.homeCards?.() || '';
+  $('#hwFab').innerHTML = (fx ? `<div class="fx-homes">${fx}</div>` : '<button class="wempty" data-fxnew><b>Nicio fabrică încă</b>Fă o fabrică și angajează-ți personajele.</button>') + byTime(groups.filter(g => g.factoryKey));
+  $('#btnWorlds').hidden = !fx;
+  const own = groups.filter(g => !liv(g));
+  $('#hwGrp').innerHTML = own.length ? byTime(own) : '<button class="wempty" data-gnew><b>Niciun grup încă</b>Vorbește cu mai multe personaje deodată.</button>';
+  hydrate($('#homeWorlds'));
+}
 function renderHome(){
   $$('#nav [data-tab]').forEach(b => {
     const active = b.dataset.tab === homeTab;
@@ -103,10 +127,13 @@ function renderHome(){
     if(active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   $('#feedBack').hidden = homeTab !== 'feed';
-  $('#homeTitle').textContent = homeTab === 'feed' ? 'Noutăți' : homeTab === 'chars' ? 'Personaje' : 'Taifas';
+  $('#homeTitle').textContent = homeTab === 'feed' ? 'Noutăți' : homeTab === 'chars' ? 'Personaje' : homeTab === 'worlds' ? 'Lumi' : 'Taifas';
   $('#homeChars').hidden = homeTab !== 'chars';
   $('#homeChats').hidden = homeTab !== 'chats';
   $('#homeFeed').hidden = homeTab !== 'feed';
+  $('#homeWorlds').hidden = homeTab !== 'worlds';
+  if(homeTab === 'worlds') renderWorlds();
+  worldsDot();
   if(homeTab === 'feed') renderFeed();
   feedDot();
   const sorted = [...chars].sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || (b.lastAt || b.created || 0) - (a.lastAt || a.created || 0));
@@ -117,7 +144,7 @@ function renderHome(){
   const top = q || !chars.length ? '' : `<h2 class="homeSectionTitle">Personajele tale <span>${chars.length}</span></h2>`;
   const bk = !q && bkDue() ? `<div class="bkslim"><span>💾</span><span class="bkt"><b>Backup: ${esc(bkAgo())}</b><small>Totul stă doar în telefonul ăsta</small></span><button class="btn sm pri" data-bk="share">📤 Drive</button><button class="btn sm" data-bk="dl" aria-label="Salvează">⬇</button><button class="bkx" data-bk="later" aria-label="Mai târziu">✕</button></div>` : '';
   // 9.15: doar cardurile schimbate se refac (înainte, la fiecare întoarcere pe Acasă se refăcea tot, cu pozele decodate din nou)
-  patchKeyed($('#homeChars'), [['top', top], ['empty', !chars.length ? `<button class="card empty" data-new><b>Niciun personaj încă</b>Apasă ＋ jos ca să creezi primul personaj, din poză sau din imaginație.</button>` : ''],
+  patchKeyed($('#homeChars'), [['lot', !q && window.TaifasLot ? TaifasLot.bar('chars') : ''], ['top', top], ['empty', !chars.length ? `<button class="card empty" data-new><b>Niciun personaj încă</b>Apasă ＋ jos ca să creezi primul personaj, din poză sau din imaginație.</button>` : ''],
     ...shown.map(c => ['card:' + c.id, `<button class="card galleryCharacter" data-profile="${esc(c.id)}">
       <span class="galleryPortrait">${duoOn(c) ? duoHalves(c) : c.photo ? `<img data-k="${esc(c.photo)}" data-t="m" alt="">` : `<span class="galleryInitial" style="background:${colorFor(c)}">${esc(c.name[0] || '?')}</span>`}
       ${c.fav ? '<span class="galleryFavorite" aria-label="Favorit">★</span>' : ''}</span>
@@ -136,14 +163,17 @@ function renderHome(){
         <span class="cbot"><small>${prev}</small>${n > 1 ? `<span class="thr">🧵 ${n}</span>` : ''}${c.unread ? `<span class="badge">${c.unread > 9 ? '9+' : c.unread}</span>` : ''}</span>${(() => { const lf = lifeNow(c), ck = clockHTML(c, 'nclk'); if(charBdayToday(c)) return `<span class="clife">${ck}🎂 Își serbează ziua azi</span>`; return lf && lf.w ? `<span class="clife">${ck}${LIFE_E[lf.b]} ${esc(lf.w)}</span>` : ck ? `<span class="clife">${clockHTML(c, 'nclk solo')}</span>` : ''; })()}</span>
       </button></div>`;
   };
-  const fxCards = window.TaifasFabrica?.homeCards?.() || '';   // 17.8: fabrica pe Acasă, ca un loc din aplicație
-  const grows = [...(fxCards ? [['fxl', '<div class="clabel">🏭 Fabrica</div>'], ['fx', `<div class="fx-homes">${fxCards}</div>`]] : []), ...(groups.length ? [['gl', '<div class="clabel">👥 Grupuri</div>'], ...[...groups].sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).map(g => ['grp:' + g.id, groupRowHTML(g)])] : [['gnew', '<button class="gnewrow" data-gnew>👥 Grup nou: vorbește cu mai multe personaje deodată</button>']])];
+  // 17.26: grupurile stau printre conversații, după ultimul mesaj; Blocul, Fabrica și lista grupurilor sunt în Lumi
+  const grecent = groups.filter(g => g.last && g.lastAt).map(g => ({at:g.lastAt, row:['grp:' + g.id, groupRowHTML(g)]}));
+  const recent = [...rest.map(c => ({at:c.lastAt || 0, row:['row:' + c.id, crow(c)]})), ...grecent].sort((a, b) => b.at - a.at).map(x => x.row);
+  const wn = worldNews().map(n => [n.k, `<button class="wcard" ${n.a}><span><b>${esc(n.t)}</b><small class="wnews">${esc(n.d)}</small></span><span class="resumeArrow" aria-hidden="true">›</span></button>`]);
   const resume = withChat[0];
-  patchKeyed($('#homeChats'), [['bk', bk], ['resume', homeHeroHTML(resume)],
-    ...(withChat.length
-    ? [...(pinned.length ? [['lp', '<div class="clabel">Fixate</div>'], ...pinned.map(c => ['row:' + c.id, crow(c)]), ...(rest.length ? [['lr', '<div class="clabel">Recente</div>']] : [])] : [['lr', '<h2 class="homeSectionTitle">Conversații recente</h2>']]), ...rest.map(c => ['row:' + c.id, crow(c)]),
+  patchKeyed($('#homeChats'), [['bk', bk], ['lot', window.TaifasLot ? TaifasLot.bar('chats') : ''], ['resume', homeHeroHTML(resume)],
+    ...(wn.length ? [['wn', '<h2 class="homeSectionTitle">Te așteaptă</h2>'], ...wn] : []),
+    ...(withChat.length || recent.length
+    ? [...(pinned.length ? [['lp', '<div class="clabel">Fixate</div>'], ...pinned.map(c => ['row:' + c.id, crow(c)]), ...(recent.length ? [['lr', '<div class="clabel">Recente</div>']] : [])] : [['lr', '<h2 class="homeSectionTitle">Conversații recente</h2>']]), ...recent,
       ['hint', '<div class="hint" style="text-align:center;margin:14px 0">Glisează spre stânga pe o conversație ca s-o fixezi sau s-o golești.</div>']]
-    : [['none', '<div class="homeEmpty"><h2>Începe o conversație</h2><p>Alege din catalog sau creează un personaj.</p><button class="btn pri" data-home-tab="chars">Vezi personajele</button></div>']]), ...grows, ['stories', storyRowHTML()]].filter(b => b[1]), homeStore.chats);
+    : [['none', '<div class="homeEmpty"><h2>Începe o conversație</h2><p>Alege din catalog sau creează un personaj.</p><button class="btn pri" data-home-tab="chars">Vezi personajele</button></div>']]), ['stories', storyRowHTML()]].filter(b => b[1]), homeStore.chats);
   $$('[data-bk]').forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.bk; if(k === 'later'){ S.bkSnooze = Date.now() + 2 * 864e5; saveSettings(); renderHome(); } else exportAll(k === 'share'); });
   hydrate($('#vHome')); bindStoryRow($('#vHome'));
 }
@@ -205,12 +235,6 @@ function groupRowHTML(g){
   const ms = gMembers(g), last = g.last || 'Grup nou', un = g.unread || 0;
   return `<div class="crow"><button class="cfront${un ? ' unr' : ''}" data-gopen="${g.id}"><span class="cav gstack">${groupPhotoHTML(g) || ms.slice(0, 3).map(c => avatarHTML(c)).join('')}</span>
     <span class="cmid"><span class="ctop"><b>👥 ${esc(g.name)}</b><time class="${un ? 'new' : ''}">${when(g.lastAt)}</time></span><span class="cbot"><small>${esc(last)}</small>${un ? `<span class="badge">${un > 9 ? '9+' : un}</span>` : ''}</span></span></button></div>`;
-}
-function groupsSheet(){
-  openSheet(`<h4>👥 Grupuri</h4><div class="pad">${groups.length ? groups.map(g => `<button class="opt" data-gs="${g.id}"><i>👥</i>${esc(g.name)} <small style="color:var(--tx3);margin-left:6px">${gMembers(g).map(c => esc(c.name)).join(', ')}</small></button>`).join('') : '<p class="hint">Niciun grup încă. Un grup e o conversație cu mai multe personaje deodată.</p>'}
-    <div class="btns"><button class="btn pri" id="gsNew">＋ Grup nou</button></div></div>`);
-  $$('.sheet [data-gs]').forEach(b => b.onclick = () => { closeSheet(); openGroup(b.dataset.gs); });
-  $('#gsNew').onclick = () => { closeSheet(); setTimeout(() => groupEditSheet(null), 60); };
 }
 const GI_DEFAULT = {initiative:85, interaction:95, emotion:90, spontaneity:85, realism:100, absence:65, reactions:75};
 const GI_LABEL = {initiative:'Inițiativă', interaction:'Conversații între personaje', emotion:'Expresivitate', spontaneity:'Spontaneitate', realism:'Realism', absence:'Activitate în absență', reactions:'Reacții'};

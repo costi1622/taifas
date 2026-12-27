@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.25.1">
+<meta name="taifas-version" content="17.26.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos + adresa Worker-ului tău. */
@@ -2062,13 +2062,59 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 /* Navigație și conversații */
 #vHome .top { padding-inline:clamp(14px, 4vw, 32px); }
 #vHome .top h1 { font-size:clamp(1.55rem, 6vw, 2.1rem); letter-spacing:-.055em; }
-#nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+#nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
 #nav .mid { justify-self:center; }
 #nav button.on { color:var(--acc); }
 #btnHomeMore { position:relative; }
 #btnHomeMore .ndot { position:absolute; inset:5px 4px auto auto; width:8px; height:8px; background:var(--acc); border-radius:50%; }
 .homeSectionTitle { margin:15px 2px 8px; font-size:1.02rem; letter-spacing:-.02em; grid-column:1/-1; }
 .homeSectionTitle span { margin-inline-start:.4em; color:var(--tx2); font-size:.8em; }
+/* 17.26: Lumi și pregătirea la grămadă */
+#homeWorlds { padding:0 clamp(12px, 3.5vw, 32px) 20px; }
+.world { margin:0 0 26px; }
+.world:first-child > header { margin-top:4px; }
+.world > header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:14px 2px 10px; }
+.world h2 { font-size:1.15rem; letter-spacing:-.02em; }
+.wcard { display:flex; align-items:center; gap:14px; width:100%; padding:12px; margin-bottom:8px; border:1px solid var(--line); border-radius:18px; background:var(--card); text-align:left; }
+.wcard > span:not(.wfac):not(.resumeArrow) { min-width:0; flex:1; display:grid; gap:3px; }
+.wcard b { font-size:1.02rem; overflow-wrap:anywhere; }
+.wcard small { color:var(--tx2); font-size:.82rem; line-height:1.4; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wcard .wnews, .wnews { color:var(--acc); font-weight:700; }
+.wfac { flex:none; display:grid; grid-template-columns:repeat(4,1fr); gap:5px; width:84px; padding:9px 9px 7px; border-radius:6px 6px 3px 3px; background:#2a3140; border-bottom:4px solid #1a1f2a; }
+.wfac i { height:9px; border-radius:1px; background:#161b26; }
+.wfac i.on { background:#f3c66b; box-shadow:0 0 6px #f3c66b80; }
+.wempty { width:100%; padding:16px; border:1px dashed var(--line); border-radius:18px; color:var(--tx2); text-align:left; line-height:1.45; }
+.wempty b { display:block; color:var(--tx); margin-bottom:2px; }
+#nav [data-tab] .ndot { top:4px; right:calc(50% - 17px); }
+.lotbar { position:relative; overflow:hidden; display:flex; align-items:center; gap:12px; width:100%; padding:13px 16px; margin:9px 0; border:1px solid var(--line); border-radius:16px; background:var(--card); text-align:left; grid-column:1/-1; }
+.lotbar > span:not(.spin) { flex:1; min-width:0; display:grid; gap:2px; }
+.lotbar .spin { flex:none; }
+.lotbar small { color:var(--tx2); font-size:.8rem; line-height:1.4; overflow-wrap:anywhere; }
+.lotbar em { color:var(--tx2); font-style:normal; font-size:1.4rem; }
+.lotbar > i { position:absolute; left:0; bottom:0; height:3px; background:var(--grad); }
+.lotall { display:flex; align-items:center; gap:8px; margin:10px 0; }
+.lotall b { flex:1; }
+.lotlist { max-height:42vh; overflow:auto; margin:8px 0 12px; border-block:1px solid var(--line); }
+.lotrow { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:7px 4px; text-align:left; margin:0; }
+.lotrow + .lotrow { border-top:1px solid var(--line); }
+.lotrow input { flex:none; width:22px; height:22px; margin:0; accent-color:var(--acc); }
+.lotrow > span:last-child { min-width:0; flex:1; display:grid; gap:1px; }
+.lotrow small, .lothead small { color:var(--tx2); font-size:.82rem; line-height:1.4; overflow-wrap:anywhere; font-weight:400; }
+.lotrow[data-s="gata"] small, .lotrow[data-s="bun"] small { color:var(--ok); }
+.lotrow[data-s="lucru"] small { color:var(--acc); }
+.lotav, .lotav .av { flex:none; display:grid; place-items:center; width:42px; height:42px; border-radius:50%; overflow:hidden; }
+.lotav img { width:100%; height:100%; object-fit:cover; }
+.lotsum p, .lotcap { color:var(--tx2); font-size:.88rem; line-height:1.5; margin:0 0 10px; }
+.lotsum b { color:var(--tx); }
+.lotcap { padding:11px 13px; border-radius:12px; background:var(--bg); }
+.lotcap .btn { display:block; margin-top:9px; }
+#lotGo { width:100%; min-height:48px; }
+.lothead { display:grid; gap:4px; }
+.lothead b { font-size:1.05rem; line-height:1.4; overflow-wrap:anywhere; }
+.lothead progress { appearance:none; -webkit-appearance:none; display:block; width:100%; height:6px; margin:8px 0; border:0; border-radius:6px; overflow:hidden; background:var(--line); }
+.lothead progress::-webkit-progress-bar { background:var(--line); }
+.lothead progress::-webkit-progress-value { background:var(--grad); }
+.lothead progress::-moz-progress-bar { background:var(--acc); }
 .resumeCard { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; width:100%; gap:14px; text-align:left; padding:17px; margin:9px 0 12px; border:1px solid var(--line); border-radius:22px; background:var(--card); color:var(--tx); }
 .resumeAvatar,.resumeAvatar .av { display:grid; place-items:center; width:54px; height:54px; border-radius:16px; overflow:hidden; }
 .resumeAvatar img { width:100%; height:100%; object-fit:cover; }
@@ -2224,7 +2270,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .bc-now .bc-more{flex:none;min-width:44px;justify-content:center}
 @media(max-width:600px){.bc-building{grid-template-columns:repeat(var(--cols,4),10px);gap:4px}.bc-building i{height:9px}}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.25.1">
+<link rel="stylesheet" href="worlds.css?v=17.26.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2311,8 +2357,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style>
-<link rel="stylesheet" href="bloc.css?v=17.25.1">
-<link rel="stylesheet" href="fabrica.css?v=17.25.1">
+<link rel="stylesheet" href="bloc.css?v=17.26.0">
+<link rel="stylesheet" href="fabrica.css?v=17.26.0">
 </head>
 <body>
 
@@ -2321,9 +2367,6 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <header class="top">
     <button class="ib" id="feedBack" type="button" data-home-tab="chats" aria-label="Înapoi la Acasă" hidden>‹</button>
     <h1 id="homeTitle">Taifas</h1>
-    <button class="ib" id="btnCommunity" type="button" title="Viața la Bloc" aria-label="Viața la Bloc">🏘️</button>
-    <button class="ib" id="btnWorlds" type="button" aria-label="Fabrica Taifas" title="Fabrica Taifas">🏭</button>
-    <button class="ib" id="btnGroups" aria-label="Grupuri" style="font-size:1.15rem">👥</button>
     <button class="ib" id="btnHomeMore" type="button" aria-label="Mai multe" aria-haspopup="dialog">⋯</button>
     <button class="ib" id="btnSearch" aria-label="Caută"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
   </header>
@@ -2332,11 +2375,17 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     <div id="homeChars" class="grid"></div>
     <div id="homeChats" class="list" hidden></div>
     <div id="homeFeed" hidden></div>
+    <div id="homeWorlds" hidden>
+      <section class="world"><header><h2>Viața la Bloc</h2><button class="btn sm" id="btnCommunity" type="button" hidden>Blocul meu</button></header><div id="hwBloc"></div></section>
+      <section class="world"><header><h2>Fabrica</h2><button class="btn sm" id="btnWorlds" type="button">Toate fabricile</button></header><div id="hwFab"></div></section>
+      <section class="world"><header><h2>Grupuri</h2><button class="btn sm" data-gnew type="button">Grup nou</button></header><div id="hwGrp"></div></section>
+    </div>
   </div>
   <nav id="nav">
     <button data-tab="chats" aria-current="page" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Acasă</span></button>
     <button data-tab="chars"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg><span>Personaje</span></button>
     <button class="mid" id="btnNew" aria-label="Personaj nou"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button data-tab="worlds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l6-4v17M11 21V11h8v10M8 11v.01M8 15v.01M15 14.5v.01M15 18v.01"/></svg><span>Lumi</span></button>
     <button id="btnSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Setări</span></button>
   </nav>
 </section>
@@ -2916,28 +2965,29 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </section>
-<script src="jurnal.js?v=17.25.1"></script>
-<script src="native.js?v=17.25.1"></script>
-<script src="conversation-core.js?v=17.25.1"></script>
-<script src="memory-core.js?v=17.25.1"></script>
-<script src="app.js?v=17.25.1"></script>
-<script src="app-poze.js?v=17.25.1"></script>
-<script src="app-fidelitate.js?v=17.25.1"></script>
-<script src="app-grupuri.js?v=17.25.1"></script>
-<script src="app-conversatie.js?v=17.25.1"></script>
-<script src="app-studio.js?v=17.25.1"></script>
-<script src="app-mesaje.js?v=17.25.1"></script>
-<script src="app-profil.js?v=17.25.1"></script>
-<script src="app-apel.js?v=17.25.1"></script>
-<script src="app-editor.js?v=17.25.1"></script>
-<script src="app-setari.js?v=17.25.1"></script>
-<script src="factory-core.js?v=17.25.1"></script>
-<script src="worlds-core.js?v=17.25.1"></script>
-<script src="factory-life.js?v=17.25.1"></script>
-<script src="catalog-core.js?v=17.25.1"></script>
-<script src="catalog.js?v=17.25.1"></script>
-<script src="worlds.js?v=17.25.1"></script>
-<script src="backup-zip.js?v=17.25.1"></script>
-<script src="living-core.js?v=17.25.1"></script>
-<script src="community.js?v=17.25.1"></script></body>
+<script src="jurnal.js?v=17.26.0"></script>
+<script src="native.js?v=17.26.0"></script>
+<script src="conversation-core.js?v=17.26.0"></script>
+<script src="memory-core.js?v=17.26.0"></script>
+<script src="app.js?v=17.26.0"></script>
+<script src="app-poze.js?v=17.26.0"></script>
+<script src="app-fidelitate.js?v=17.26.0"></script>
+<script src="app-grupuri.js?v=17.26.0"></script>
+<script src="app-conversatie.js?v=17.26.0"></script>
+<script src="app-studio.js?v=17.26.0"></script>
+<script src="app-mesaje.js?v=17.26.0"></script>
+<script src="app-profil.js?v=17.26.0"></script>
+<script src="app-apel.js?v=17.26.0"></script>
+<script src="app-editor.js?v=17.26.0"></script>
+<script src="app-setari.js?v=17.26.0"></script>
+<script src="factory-core.js?v=17.26.0"></script>
+<script src="worlds-core.js?v=17.26.0"></script>
+<script src="factory-life.js?v=17.26.0"></script>
+<script src="catalog-core.js?v=17.26.0"></script>
+<script src="catalog.js?v=17.26.0"></script>
+<script src="worlds.js?v=17.26.0"></script>
+<script src="backup-zip.js?v=17.26.0"></script>
+<script src="living-core.js?v=17.26.0"></script>
+<script src="pregatire.js?v=17.26.0"></script>
+<script src="community.js?v=17.26.0"></script></body>
 </html>

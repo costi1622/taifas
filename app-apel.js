@@ -3338,7 +3338,7 @@ function openSheet(html){
   document.body.appendChild(s);
   return s;
 }
-function closeSheet(){ $$('.scrim,.viewer,.wrapv').forEach(x => x.remove()); }
+function closeSheet(next){ $$('.scrim,.viewer,.wrapv').forEach(x => x.remove()); if(next !== true && homeTab === 'worlds' && !$('#vHome').hidden) renderWorlds(); }   // 17.26: Lumi arată ce ai schimbat în fereastră
 function sheet(opts){
   openSheet(opts.map((o, k) => `<button class="opt ${o[3] || ''}" data-k="${k}"><i>${o[0]}</i>${esc(o[1])}</button>`).join(''));
   $$('.sheet .opt').forEach(b => b.onclick = () => { closeSheet(); opts[+b.dataset.k][2](); });

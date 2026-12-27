@@ -549,7 +549,7 @@ async function exportAll(share){
     for(let [k, v] of snapshot){
       done++;
       if(Date.now() - last > 350){ last = Date.now(); prog(`Backup: ${done} / ${snapshot.length}…`); await tick(); }
-      if(k === 'studio-draft' || /^(aud:|th[msxyzf]:)/.test(String(k))) continue;
+      if(k === 'studio-draft' || k === 'prep-lot' || /^(aud:|th[msxyzf]:)/.test(String(k))) continue;
       if(String(k).startsWith(REFERENCE_JOB_PREFIX)){
         if(!referenceKeys.has(k)) continue;
         const task = referenceBackupTask(v), imgs = (Array.isArray(v?.images) ? v.images : []).filter(x => x instanceof Blob && x.size), files = [];
@@ -685,7 +685,7 @@ function bind(){
   // lista de conversații: glisare spre stânga = Fixează / Golește
   let rx = 0, ry = 0, rEl = null, rLock = null, rOpen = null;
   const closeRow = () => { if(rOpen){ rOpen.querySelector('.cfront').style.transform = ''; rOpen = null; } };
-  $('#homeChats').addEventListener('touchstart', e => { const r = e.target.closest('.crow'); rEl = r; rLock = null; if(!r) return; rx = e.touches[0].clientX; ry = e.touches[0].clientY; if(rOpen && rOpen !== r) closeRow(); }, {passive:true});
+  $('#homeChats').addEventListener('touchstart', e => { const r = e.target.closest('.crow[data-c]'); rEl = r; rLock = null; if(!r) return; rx = e.touches[0].clientX; ry = e.touches[0].clientY; if(rOpen && rOpen !== r) closeRow(); }, {passive:true});
   $('#homeChats').addEventListener('touchmove', e => {
     if(!rEl) return; const dx = e.touches[0].clientX - rx, dy = e.touches[0].clientY - ry;
     if(rLock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) rLock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
@@ -734,8 +734,11 @@ function bind(){
     const go = e.target.closest('[data-gopen]'); if(go){ openGroup(go.dataset.gopen); return; }   // 9.44
     const fx = e.target.closest('[data-fxhome]'); if(fx){ window.TaifasFabrica?.open(fx.dataset.fxhome); return; }   // 17.8
     if(e.target.closest('[data-gnew]')){ groupEditSheet(null); return; }
+    if(e.target.closest('[data-lot]')){ TaifasLot.open(); return; }   // 17.26
+    if(e.target.closest('[data-blocinv]')){ window.TaifasCommunity?.invites(); return; }
+    const bl = e.target.closest('[data-bloc]'); if(bl){ window.TaifasCommunity?.openBloc(bl.dataset.bloc); return; }
+    if(e.target.closest('[data-fxnew]')){ $('#btnWorlds').click(); return; }
   });
-  $('#btnGroups').onclick = groupsSheet;
   $('#gComposer').onsubmit = e => { e.preventDefault(); if(gbusy && !$('#gInp').value.trim()){ gbusy.abort(); if(gSpect) gSpectStop(); return; } gSend(); };   // 9.48: cu text scris, mesajul intră la coadă; gol = oprește
   $('#gInp').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches){ e.preventDefault(); $('#gComposer').requestSubmit(); } });
   $('#gInp').addEventListener('input', () => { const t = $('#gInp'); t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; gSendBtn(); });
@@ -991,6 +994,7 @@ function bind(){
   $('#stExport').onclick = () => exportAll(false);
   $('#stExportShare').onclick = () => exportAll(true);
   $('#btnHomeMore').onclick = () => sheet([
+    ['🧬', 'Pregătește personajele', () => TaifasLot.open()],   // 17.26
     ['📣', 'Întreabă-le pe toate', () => bcastSheet()],
     ['◉', 'Noutăți', () => showHomeTab('feed')],
     ['📊', 'Taifas Wrapped', () => openWrapped()]
@@ -1100,6 +1104,7 @@ async function init(){
   const go = new URLSearchParams(location.search).get('go'), justUpd = /[?&]upd=/.test(location.search);   // 8.6: scurtăturile de pe iconiță
   history.replaceState({root:1}, '', location.pathname); history.pushState(null, '');
   renderHome();
+  if(window.TaifasLot) TaifasLot.boot();   // 17.26: pregătirea întreruptă apare pe Acasă, în pauză
   setTimeout(dmqKick, 2500);   // 17.11: mesajele private promise înainte să închizi aplicația ajung acum
   if(S.lock && S.lock !== 'off') showLock();   // întâi blocarea: scurtătura se deschide abia după deblocare
   if(!aiReady() && !chars.length) show('vWelcome', false);

@@ -449,6 +449,11 @@ const studioSheet = new Map();   // id → completarea unghiurilor lipsă, cu co
 const STUDIO_SHEETS = new Set(['fisa', 'fisaCorp', 'pasaport2', 'corpNou']);
 let studioPoll = 0;
 const studioChar = () => { const c = charById(profId); return c && duoOn(c) ? duoChar(c, duoPfK) || duoChar(c, 0) : c; };
+// tot ce lipsește a fost deja generat și respins la verificare (altă apăsare ar costa, fără rezultat sigur)
+function studioSpent(c, K = kitState(c), gaps = referenceGaps(c)){
+  const v = sheetWhyOf(c), ids = [...gaps.face.map(x => 'face:' + x), ...gaps.body.map(x => 'body:' + x)];
+  return ids.length > 0 && K.items.filter(x => K.miss.includes(x.l)).every(x => STUDIO_SHEETS.has(x.k)) && ids.every(id => v[id] && v[id].n > 0);
+}
 function studioState(c){
   const photo = (c.stil || 'photo') === 'photo', off = S.imgProv === 'none';
   if(!c.photo) return {k:'lipsa', t:'Lipsește portretul', d:'Alege o poză de profil. După ea se păstrează fața în toate pozele.', b:'Alege portretul', go:() => openEditor(profId)};
@@ -458,7 +463,7 @@ function studioState(c){
   const slots = [...gaps.face.map(x => ['face:' + x, SHEET_RO[x] || x]), ...gaps.body.map(x => ['body:' + x, 'corp, ' + (BSHEET_RO[x] || x)])];
   // 17.25.1: motivul pe unghi; tot ce lipsește a fost încercat și respins → „gata de folosit”, nu „lipsă” (o apăsare în plus costă)
   const why = slots.filter(([id]) => whyV[id]).map(([id, l]) => { const x = whyV[id]; return `${l[0].toUpperCase() + l.slice(1)}: ${x.s === 'sub prag' && x.sc != null ? `${x.sc} din 100, minim ${FACE_SHEET_MIN_SCORE}` : x.s === 'respins la verificare' ? 'nu s-a potrivit cu reperul de corp' : x.s === 'plafon' ? 'limita zilnică de poze' : x.s}`; });
-  const spent = nGaps > 0 && left.every(x => STUDIO_SHEETS.has(x.k)) && slots.every(([id]) => whyV[id] && whyV[id].n > 0);
+  const spent = nGaps > 0 && studioSpent(c, K, gaps);
   if(!off && left.length && !spent){
     const names = left.map(x => x.l.replace(/^\S+\s/, '') + (x.k === 'fisa' ? ` (${plural(gaps.face.length, 'unghi', 'unghiuri')})` : x.k === 'fisaCorp' ? ` (${plural(gaps.body.length, 'poziție', 'poziții')})` : ''));
     return {k:'lipsa', t:left.length === 1 ? 'Mai lipsește un reper' : `Mai lipsesc ${left.length} repere`, d:names.join(', ') + '.', l:why, b:'Completează reperele',
@@ -500,7 +505,7 @@ const SITE_FILES = ['vendor/face-api/face-api.js', 'vendor/face-api/tfjs-backend
   'vendor/arc/w600k_mbf.onnx.0', 'vendor/arc/w600k_mbf.onnx.1', 'vendor/arc/w600k_mbf.onnx.2', 'vendor/ort/ort.wasm.min.js', 'vendor/ort/ort-wasm-simd-threaded.mjs',
   'vendor/ort/ort-wasm-simd-threaded.wasm.0', 'vendor/ort/ort-wasm-simd-threaded.wasm.1', 'vendor/ort/ort-wasm-simd-threaded.wasm.2',
   'vendor/pose/movenet-lightning.json', 'vendor/pose/movenet-lightning.bin', 'vendor/seg/selfie.json', 'vendor/seg/selfie.bin', 'vendor/sr/x2/model.json', 'vendor/sr/x2/group1-shard1of1.bin',
-  'native.js', 'jurnal.js', 'factory-life.js', 'img/fabrica-hale.jpg'];
+  'native.js', 'jurnal.js', 'pregatire.js', 'factory-life.js', 'img/fabrica-hale.jpg'];
 async function siteMissing(){
   if(APK || !navigator.onLine) return [];
   const x = await Promise.all(SITE_FILES.map(async f => { try{ return (await fetch(f, {method:'HEAD', cache:'no-store'})).status === 404 ? f : ''; }catch(e){jErr(e,'siteMissing'); return ''; } }));
@@ -525,17 +530,19 @@ function genWhy(since){
   if(S.rw === 'on' && rwReady() && rwCapLeft() < rwPer()) return 'Limita zilnică Runware s-a atins (Setări → Poze).';
   return autoFullWhy.at >= since ? autoFullWhy.t : '';
 }
-async function fidGo(c){
-  if(studioRun.has(c.id)) return;
+// 17.26: o.quiet = pregătirea la grămadă: aceiași pași, fără mesaje și ferestre; întoarce ce s-a întâmplat
+async function fidGo(c, o = {}){
+  if(studioRun.has(c.id)) return {busy:true};
+  const toast = o.quiet ? () => {} : window.toast, res = {face:'', gen:'', err:'', audit:0};
   const K = kitState(c), photo = (c.stil || 'photo') === 'photo';
-  if(K.ok && auditFresh(c) && auditOpen(c).length){ auditSheet(c); return; }
+  if(K.ok && auditFresh(c) && auditOpen(c).length){ res.audit = auditOpen(c).length; if(!o.quiet) auditSheet(c); return res; }
   const say = t => { studioRun.set(c.id, t); drawStudio(); };
   const t0 = Date.now(); kitWhy.delete(c.id); say('Pregătesc verificarea…');
   try{
     if(photo && c.photo){
       say('Măsor fața din portret…');
       const why = await faceWhy(c);
-      if(why){ whySet(c, why); if(profIs(c)) drawPics(c); toast(why, 8000); return; }
+      if(why){ res.face = why; whySet(c, why); if(profIs(c)) drawPics(c); toast(why, 8000); return res; }
     }
     if(photo && c.photoFull && (!c.bodySig?.v || c.bodySig.k !== c.photoFull)){
       say('Măsor din nou poza întreagă…');
@@ -560,16 +567,19 @@ async function fidGo(c){
       try{ r = await auditRun(c); }catch(e){jErr(e,'fidGo');
         if(profIs(c)) drawPics(c);
         toast('Verificarea AI a descrierii nu s-a terminat. Reperele deja măsurate au rămas disponibile.',5500);
-        return;
+        res.err = 'Descrierea nu s-a putut compara cu pozele.'; return res;
       }
     }
     const K2 = kitState(c), left = K2.items.filter(x => !x.ok && !x.warn), gw = left.some(x => x.k !== 'corptext') ? genWhy(t0) : '';
-    if(gw) whySet(c, gw);
+    if(gw){ whySet(c, gw); res.gen = gw; }
+    if(photo && auditFresh(c)) res.audit = auditOpen(c).length;
+    if(o.quiet){ if(profIs(c)) drawPics(c); return res; }
     if(profIs(c)) drawPics(c);
     if(r && r.n) auditSheet(c);
     else toast(left.length === 1 && left[0].k === 'corptext' ? 'Corpul nu a putut fi descris din acest reper. Verifică cheia Claude și dacă poza întreagă arată clar silueta.' : left.length ? (gw ? gw.replace(/[.\s]*$/, '. ') : '') + (K2.miss.length ? (K2.miss.length === 1 ? 'Mai lipsește un reper' : `Mai lipsesc ${K2.miss.length} repere`) + '. Vezi în Studio.' : 'Reperele de bază sunt gata.') : '✅ Reperele sunt complete și descrierea se potrivește cu pozele.', 5500);
-  }catch(e){ whySet(c, String(e.message || 'Verificarea s-a oprit neașteptat.')); toast(e.message || 'N-a mers.', 4000); if(profIs(c)) drawPics(c); }
+  }catch(e){ res.err = String(e.message || 'Verificarea s-a oprit neașteptat.'); whySet(c, res.err); toast(e.message || 'N-a mers.', 4000); if(profIs(c)) drawPics(c); }
   finally{ studioRun.delete(c.id); if(profIs(c)) drawStudio(); }
+  return res;
 }
 // fața decupată din portret (al doilea reper) + un singur buton care recitește tot portretul: trăsăturile, părul, semnele și locul feței
 function drawFaceRef(c, box){
