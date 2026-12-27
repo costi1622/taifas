@@ -53,7 +53,7 @@
 
   function save(data) {
     try { localStorage.setItem(key, JSON.stringify(data)); }
-    catch { throw Error('Lumea nu a fost salvată. Verifică spațiul disponibil în browser.'); }
+    catch(_je){jErr(_je,'save'); throw Error('Lumea nu a fost salvată. Verifică spațiul disponibil în browser.'); }
   }
 
   function mutate(fn) {
@@ -441,7 +441,7 @@
     try {
       await persistChat(context, world => append(world,context.scope,context.people,speaker,'',W.at(world),key));
     } catch (error) {
-      await DB.del(key).catch(() => {});
+      await DB.del(key).catch(e => jErr(e,'saveChatPhoto'));
       throw error;
     }
   }
@@ -1052,7 +1052,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
   }
   function fxRefreshBar() {
     try { if (typeof grp === 'undefined' || !grp?.factoryKey || document.getElementById('vGroup').hidden) return; const bar = document.getElementById('fxLive'), world = W.find(load().worlds, grp.factoryKey);
-      if (world && bar && bar.dataset.min !== String(Math.floor(W.at(world) / W.minute))) fxLiveUI(grp); } catch (e) {}
+      if (world && bar && bar.dataset.min !== String(Math.floor(W.at(world) / W.minute))) fxLiveUI(grp); } catch (e) {jErr(e,'fxRefreshBar');}
   }
   function hallsSheet(worldId) {
     const world = W.find(load().worlds, worldId), time = W.at(world), here = hallOf(world);
@@ -1120,9 +1120,9 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     return (scope === 'turn' ? 'Viața ta la fabrică (are prioritate față de fișă): ' : '## Viața ta la fabrică (stabilită de utilizator; are prioritate față de orice altă informație care o contrazice)\nUtilizatorul este directorul fabricii. ') + lines.join(' ');
   }
   function homeCards() {
-    let data; try { data = load(); } catch (e) { return ''; }
+    let data; try { data = load(); } catch (e) {jErr(e,'homeCards'); return ''; }
     return data.worlds.map(world => { let time = Date.now(), team = [], working = 0;
-      try { time = W.at(world); team = (world.members || []).filter(CHAR); working = team.filter(m => W.presence(world, m, time).status === 'La lucru').length; } catch (e) { /* fabrică incompletă: cardul rămâne, fără statistici */ }
+      try { time = W.at(world); team = (world.members || []).filter(CHAR); working = team.filter(m => W.presence(world, m, time).status === 'La lucru').length; } catch (e) {jErr(e,'homeCards'); /* fabrică incompletă: cardul rămâne, fără statistici */ }
       const wrote = team.filter(m => CHAR(m).unread);   // 17.19
       return `<button class="fx-home" data-fxhome="${h(world.id)}"><span class="lw-room-photo fx-room-photo" data-photo="floor"></span><span class="fx-home-t"><span class="fx-plate">Fabrica Taifas</span><b>${h(shortName(world))}</b>${(world.production?.incidents || []).some(i => i.status === 'pending') ? '<small class="fx-wrote">⚠ Te așteaptă o decizie</small>' : ''}${wrote.length ? `<small class="fx-wrote">✉ Ți-a scris ${h(wrote.map(m => String(CHAR(m).name).split(' ')[0]).slice(0, 3).join(', '))}</small>` : ''}<small>${team.length ? working + ' la lucru din ' + team.length : 'Fără echipă încă'} · ${h(new Date(time).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}))}</small></span></button>`; }).join('');
   }
@@ -1140,7 +1140,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     'dacă ați vorbit de curând, revii firesc la ceva rămas în aer din conversația voastră; altfel, îl întrebi ce mai face',
     'o idee sau o observație despre munca ta și ce ai vrea să schimbi'];
   function initiativePick(now = Date.now()) {
-    let data; try { data = load(); } catch (e) { return []; }
+    let data; try { data = load(); } catch (e) {jErr(e,'initiativePick'); return []; }
     const out = [];
     for (const world of data.worlds) try {
       if (!world.initiative) continue;
@@ -1253,7 +1253,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
     closeSheet(); redraw(worldId); toast('Decizie: ' + label.toLowerCase() + '.');
     const g = groupOf(worldId); if (!g || !window.fxPost) return;
     await window.fxPost(g, `Ai decis: ${label.toLowerCase()} (${text.charAt(0).toLowerCase() + text.slice(1)}).`);
-    window.fxScene(g, {ids, max:2, note:`${text}. Directorul tocmai a decis: ${label.toLowerCase()}. ${sides ? sides + '. ' : ''}Reacționează scurt și firesc la decizie, fiecare după cum gândește: cine a fost ascultat e mulțumit, cine nu acceptă, dar poate mormăi. Nu reiau discuția.`}).catch(() => {});
+    window.fxScene(g, {ids, max:2, note:`${text}. Directorul tocmai a decis: ${label.toLowerCase()}. ${sides ? sides + '. ' : ''}Reacționează scurt și firesc la decizie, fiecare după cum gândește: cine a fost ascultat e mulțumit, cine nu acceptă, dar poate mormăi. Nu reiau discuția.`}).catch(e => jErr(e,'decide'));
   }
   async function answerInvite(worldId, invId, yes) {
     let c, note = '', room = '';
@@ -1270,7 +1270,7 @@ Stil de vorbire: ${String(c.speech || '').slice(0,3000)}`;
   let telling = false;
   async function announce() {
     if (telling || document.hidden || !chars.length || typeof groups === 'undefined' || !window.fxPost || (typeof locked !== 'undefined' && locked)) return;
-    let data; try { data = load(); } catch (e) { return; }
+    let data; try { data = load(); } catch (e) {jErr(e,'announce'); return; }
     for (const world of data.worlds) {
       const s = world.production, g = groupOf(world.id); if (!s || !g) continue;
       const time = W.at(world), inc = s.incidents.find(i => i.status === 'pending' && !i.told), fin = s.orders.find(o => o.doneAt && !o.told), late = s.orders.find(o => !o.doneAt && o.due && time > o.due && !o.lateTold), item = inc || fin || late;

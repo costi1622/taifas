@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   const N = window.TaifasNativ; if (!N || typeof N.info !== 'function') return;
-  let info = {}; try { info = JSON.parse(N.info()) || {}; } catch (e) {}
+  let info = {}; try { info = JSON.parse(N.info()) || {}; } catch (e) {jErr(e,'pornire');}
   let nr = 0; const nou = p => p + (++nr) + '-' + Math.floor(performance.now()), H = {};
   window.__nativ = (tip, d) => { try { (H[tip] || (() => {}))(d); } catch (e) { console.warn('nativ', tip, e); } };
   const pune = (o, k, v) => { try { Object.defineProperty(o, k, {value: v, configurable: true, writable: true}); } catch (e) { console.warn('nativ: ' + k, e); } };
@@ -13,14 +13,14 @@
   const cuOn = (cls, tipuri) => { for (const t of tipuri) { const k = Symbol(t); Object.defineProperty(cls.prototype, 'on' + t, {configurable: true, get() { return this[k]?.f || null; }, set(f) { if (this[k]) { this.removeEventListener(t, this[k].w); this[k] = null; } if (typeof f === 'function') { const w = e => f.call(this, e); this[k] = {f, w}; this.addEventListener(t, w); } }}); } };
 
   // service worker-ul nu are rost: fișierele sunt în APK
-  try { delete Navigator.prototype.serviceWorker; } catch (e) {}
+  try { delete Navigator.prototype.serviceWorker; } catch (e) {jErr(e,'pornire');}
 
   /* ───── vocea telefonului ───── */
   // Google numește vocile cu coduri; genul celor cunoscute, ca aplicația să aleagă potrivit personajului
   const F = /-x-(?:vfv|sfg|tpc|tpf|iob|iog|afh|cxx|ena|end|gba|gbc|gbg|esc|eea|esd|sfb|frb|frc|vlf|kda|itb|itc)\b/, M = /-x-(?:iol|iom|tpd|gbb|gbd|rjs|esf|eed|frd|nfh|itd|kdc)\b/;
   let voci = [];
   function citesteVoci() {
-    let l = []; try { l = JSON.parse(N.voci()); } catch (e) {}
+    let l = []; try { l = JSON.parse(N.voci()); } catch (e) {jErr(e,'citesteVoci');}
     voci = l.map(v => Object.freeze({name: v.n + (F.test(v.n) ? ' female' : M.test(v.n) ? ' male' : ''), voiceURI: v.n, lang: v.l, localService: !v.net, default: !!v.d}));
     return voci;
   }
@@ -79,7 +79,7 @@
   }
   cuOn(Dictare, ['start', 'end', 'error', 'result', 'nomatch', 'audiostart', 'audioend', 'soundstart', 'soundend', 'speechstart', 'speechend']);
   H.rec = d => { if (activ) activ._ev(d); };
-  let areD = false; try { areD = N.areDictare(); } catch (e) {}
+  let areD = false; try { areD = N.areDictare(); } catch (e) {jErr(e,'pornire');}
   pune(window, 'SpeechRecognition', areD ? Dictare : undefined); pune(window, 'webkitSpeechRecognition', areD ? Dictare : undefined);
 
   /* ───── fișiere ───── */
@@ -123,7 +123,7 @@
   const api = window.TAIFAS_APK = {
     ver: info.ver || '', repo: info.repo || '', laGo: null, goInAsteptare: () => { const g = go; go = null; return g; },
     minimizeaza: () => N.minimizeaza(),
-    notifCere: () => new Promise(ok => { nCerere = ok; N.notifCere(); }), notifPermis: () => { try { return !!JSON.parse(N.info()).notif; } catch (e) { return false; } },
+    notifCere: () => new Promise(ok => { nCerere = ok; N.notifCere(); }), notifPermis: () => { try { return !!JSON.parse(N.info()).notif; } catch (e) {jErr(e,'notifPermis'); return false; } },
     notifPune: (id, la, titlu, text, g) => N.notifPune(String(id), la, String(titlu || 'Taifas'), String(text || ''), String(g || 'last')), notifScoate: id => N.notifScoate(String(id)), notifScoateTot: () => N.notifScoateTot(),
     notifAcum: (t, x) => N.notifAcum(t, x, 'last'),
     versiuneNoua: () => new Promise((ok, nu) => { const id = nou('v'); ver.set(id, {ok, nu}); N.verNoua(id); }),

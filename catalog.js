@@ -226,7 +226,7 @@
         const url = URL.createObjectURL(blob);
         urls.push(url);
         for (const img of elements) img.src = url;
-      }).catch(() => {});
+      }).catch(e => jErr(e,'images'));
     }
   }
 

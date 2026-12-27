@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.24.2">
+<meta name="taifas-version" content="17.25.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos + adresa Worker-ului tău. */
@@ -18,14 +18,15 @@
   window.addEventListener('error', function(e){ errs.push((e.message || 'eroare') + (e.filename ? ' (' + String(e.filename).split('/').pop() + ':' + e.lineno + ')' : '')); });
   window.addEventListener('unhandledrejection', function(e){ errs.push(String(e.reason && e.reason.message || e.reason || 'eroare')); });
   window.addEventListener('load', function(){ setTimeout(function(){
-    var missing = !window.__taifas, stuck = !!document.getElementById('splash') && errs.length;
+    var gone = (window.TaifasJurnal ? TaifasJurnal.list() : []).filter(function(x){ return x.w === 'fișier' && x.t1 >= performance.timeOrigin && /\/app(-[a-z]+)?\.js$/.test(x.m); }).map(function(x){ return x.m.split('/').pop(); });
+    var missing = !window.__taifas || gone.length, stuck = !!document.getElementById('splash') && errs.length;
     if(!missing && !stuck) return;
     var d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0e0c12;color:#f1edf6;display:flex;flex-direction:column;justify-content:center;padding:28px;font:16px/1.5 system-ui,sans-serif';
     var h = document.createElement('b'); h.textContent = 'Taifas nu a putut porni'; h.style.fontSize = '20px';
     var t = document.createElement('p');
     t.textContent = missing
-      ? 'Lipsește fișierul app.js de pe server. Urcă-l în același loc cu index.html (din versiunea 8.20 tot codul aplicației stă acolo). Dacă abia l-ai urcat, GitHub Pages poate întârzia 1-2 minute.'
+      ? 'Nu s-a încărcat ' + (gone.length ? gone.join(', ') : 'app.js') + '. Dacă ai internet, fișierul lipsește de pe site: urcă din nou arhiva versiunii. Dacă abia ai urcat-o, așteaptă 1-2 minute.'
       : 'A apărut o eroare la pornire: ' + errs.slice(0, 3).join(' · ');
     var btn = document.createElement('button'); btn.textContent = 'Reîncearcă';
     btn.style.cssText = 'margin-top:14px;padding:12px 18px;border:0;border-radius:12px;background:#ff4f9a;color:#fff;font:inherit;align-self:flex-start';
@@ -2193,6 +2194,18 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #pfReferenceBody img {object-fit:contain;object-position:center;background:var(--card)}
 .profileReference b,.profileReference small {margin:8px 9px 0;overflow-wrap:anywhere}
 .profileReference small {margin-bottom:10px;color:var(--tx2);font-size:.71rem;line-height:1.35}
+/* 17.25: Studio, o singură stare și un singur buton */
+.jurtxt {max-height:46vh;overflow:auto;margin:8px 0 0;padding:12px;border-radius:12px;background:var(--bg);color:var(--tx2);font:500 .74rem/1.55 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.studioMain {margin:12px 0;padding:14px;border-radius:15px;background:var(--bg);border:1px solid var(--line)}
+.studioTop {display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.studioTop b {font-size:1rem;line-height:1.35}
+.studioMain .studioTop p,.studioMain .studioWhy {margin:4px 0 0;color:var(--tx2);font-size:.86rem;line-height:1.45;overflow-wrap:anywhere}
+.studioScore {flex:none;text-align:right;line-height:1.1}
+.studioScore b {display:block;font-size:1.5rem;font-weight:800}
+.studioScore small {color:var(--tx2);font-size:.72rem}
+.studioMain .studioWhy {margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.studioWhy b {color:var(--tx)}
+.studioMain .btn {width:100%;margin-top:12px;min-height:46px}
 .profileWardrobe {display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);line-height:1.45}
 .profileWardrobe span {color:var(--tx2);text-align:right;overflow-wrap:anywhere}
 #pfVerifyStudio {width:100%;margin-top:8px;min-height:44px}
@@ -2210,7 +2223,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .bc-now .bc-more{flex:none;min-width:44px;justify-content:center}
 @media(max-width:600px){.bc-building{grid-template-columns:repeat(var(--cols,4),10px);gap:4px}.bc-building i{height:9px}}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.24.2">
+<link rel="stylesheet" href="worlds.css?v=17.25.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2297,8 +2310,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style>
-<link rel="stylesheet" href="bloc.css?v=17.24.2">
-<link rel="stylesheet" href="fabrica.css?v=17.24.2">
+<link rel="stylesheet" href="bloc.css?v=17.25.0">
+<link rel="stylesheet" href="fabrica.css?v=17.25.0">
 </head>
 <body>
 
@@ -2631,6 +2644,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
       <div class="sgroup"><h4>Confidențialitate și date</h4>
         <button class="srow" data-p="lock"><i style="background:linear-gradient(135deg,#3ac2a0,#1f8f78)">🔒</i><span><b>Blocare</b><small id="sum_lock"></small></span><em>›</em></button>
         <button class="srow" data-p="data"><i style="background:linear-gradient(135deg,#8a8f9c,#5e6370)">💾</i><span><b>Backup și restaurare</b><small id="sum_data">Personaje, conversații, poze</small></span><em>›</em></button>
+        <button class="srow" data-p="jurnal"><i style="background:linear-gradient(135deg,#6f7787,#454b59)">🩺</i><span><b>Jurnal de erori</b><small id="sum_jurnal">De trimis când ceva nu merge</small></span><em>›</em></button>
       </div>
       <div class="sgroup"><h4>Servicii</h4>
         <button class="srow" data-p="ai"><i style="background:linear-gradient(135deg,#9b5cff,#6a4cff)">🧠</i><span><b>Claude și chei</b><small id="sum_ai"></small></span><em>›</em></button>
@@ -2869,6 +2883,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 
     <div class="panel sec" data-panel="push" data-title="Notificări" hidden><div id="stPushBox"></div></div>
 
+    <div class="panel sec" data-panel="jurnal" data-title="Jurnal de erori" hidden><div id="stJurBox"></div></div>
+
     <div class="panel sec" data-panel="data" data-title="Backup și restaurare" hidden>
       <div class="btns" style="margin-top:0">
         <button type="button" class="btn" id="stExport">⬇ Backup</button>
@@ -2899,17 +2915,28 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </section>
-<script src="native.js?v=17.24.2"></script>
-<script src="conversation-core.js?v=17.24.2"></script>
-<script src="memory-core.js?v=17.24.2"></script>
-<script src="app.js?v=17.24.2"></script>
-<script src="factory-core.js?v=17.24.2"></script>
-<script src="worlds-core.js?v=17.24.2"></script>
-<script src="factory-life.js?v=17.24.2"></script>
-<script src="catalog-core.js?v=17.24.2"></script>
-<script src="catalog.js?v=17.24.2"></script>
-<script src="worlds.js?v=17.24.2"></script>
-<script src="backup-zip.js?v=17.24.2"></script>
-<script src="living-core.js?v=17.24.2"></script>
-<script src="community.js?v=17.24.2"></script></body>
+<script src="jurnal.js?v=17.25.0"></script>
+<script src="native.js?v=17.25.0"></script>
+<script src="conversation-core.js?v=17.25.0"></script>
+<script src="memory-core.js?v=17.25.0"></script>
+<script src="app.js?v=17.25.0"></script>
+<script src="app-poze.js?v=17.25.0"></script>
+<script src="app-fidelitate.js?v=17.25.0"></script>
+<script src="app-grupuri.js?v=17.25.0"></script>
+<script src="app-conversatie.js?v=17.25.0"></script>
+<script src="app-studio.js?v=17.25.0"></script>
+<script src="app-mesaje.js?v=17.25.0"></script>
+<script src="app-profil.js?v=17.25.0"></script>
+<script src="app-apel.js?v=17.25.0"></script>
+<script src="app-editor.js?v=17.25.0"></script>
+<script src="app-setari.js?v=17.25.0"></script>
+<script src="factory-core.js?v=17.25.0"></script>
+<script src="worlds-core.js?v=17.25.0"></script>
+<script src="factory-life.js?v=17.25.0"></script>
+<script src="catalog-core.js?v=17.25.0"></script>
+<script src="catalog.js?v=17.25.0"></script>
+<script src="worlds.js?v=17.25.0"></script>
+<script src="backup-zip.js?v=17.25.0"></script>
+<script src="living-core.js?v=17.25.0"></script>
+<script src="community.js?v=17.25.0"></script></body>
 </html>
