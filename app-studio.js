@@ -275,6 +275,7 @@ function drawSheet(c, box){
         progress(`${label} · ${checked}/${total} verificate · ${bar.value}%`);
       };
       if(!await kitBuildSheets(c,{force:!recoverOnly,fresh:!recoverOnly,rebuild,recoverOnly,onlyTargets:recoverOnly || rebuild ? null : gaps,faceReport,bodyReport,failures,signal,onProgress},()=>{},valid)) failures.push('Completarea s-a întrerupt. Reperele salvate sunt în profil.');
+      if(valid() && aiReady() && c.sheet !== before && sheetOf(c).length){ progress('Recitesc trăsăturile după reperele noi…'); await passportMulti(c); }   // 17.25.1
     }catch(e){ failures.push(String(e.message || e)); }
     finally{ bar.remove(); for(const button of buttons) button.disabled = false; studioRun.delete(c.id); }
     const remaining = valid() ? referenceGaps(c) : missingBefore;
@@ -288,7 +289,7 @@ function drawSheet(c, box){
       `${rebuild ? 'Salvate la refacere' : 'Activate acum'}: ${savedFaces} repere de față · ${savedBodies} repere de corp.${reserves ? ` Rezerve de corp: ${reserves}.` : ''}` +
       (rejected ? ` Imagini verificate fără reper nou: ${rejected}.` : '') +
       (missing ? ` Pentru ${missing} poziții nu există fotografii sau cereri înregistrate. Pozele disponibile în Runware pot fi importate în lot.` : '');
-    if(!recoverOnly && (remaining.face.length || remaining.body.length)) whySet(c, message + (failures.length ? ' ' + failures[0] : '')); else kitWhy.delete(c.id);
+    if(!recoverOnly && (remaining.face.length || remaining.body.length)) { if(failures.length) whySet(c, failures[0]); else kitWhy.delete(c.id); }   // motivul fiecărui unghi e în listă
     toast(message,6500); drawStudio();
     if(!recoverOnly && !rebuild && valid() && !remaining.face.length && !remaining.body.length) fidGo(c).catch(e => jErr(e,'complete'));   // 17.25: restul (trăsăturile pe toate pozele, descrierea) fără altă apăsare
     if(!el.isConnected) return;
@@ -453,16 +454,22 @@ function studioState(c){
   if(!c.photo) return {k:'lipsa', t:'Lipsește portretul', d:'Alege o poză de profil. După ea se păstrează fața în toate pozele.', b:'Alege portretul', go:() => openEditor(profId)};
   if(studioRun.has(c.id) || kitBusy.has(c.id)) return {k:'lucru', t:'Se pregătesc reperele', d:studioRun.get(c.id) || (refProg.n ? `${refProg.i} din ${refProg.n} verificate` : 'Merge în fundal. Poți folosi aplicația între timp.')};
   const K = kitState(c), left = K.items.filter(x => K.miss.includes(x.l)), gaps = photo ? referenceGaps(c) : {face:[], body:[]}, nGaps = gaps.face.length + gaps.body.length;
-  const sheets = nGaps && studioSheet.get(c.id);
-  if(!off && left.length){
-    const names = left.map(x => x.l.replace(/^\S+\s/, '') + (x.k === 'fisa' ? ` (${gaps.face.length} unghiuri)` : x.k === 'fisaCorp' ? ` (${gaps.body.length} poziții)` : ''));
-    return {k:'lipsa', t:left.length === 1 ? 'Mai lipsește un reper' : `Mai lipsesc ${left.length} repere`, d:names.join(', ') + '.', b:'Completează reperele',
+  const sheets = nGaps && studioSheet.get(c.id), whyV = photo && nGaps ? sheetWhyOf(c) : {};
+  const slots = [...gaps.face.map(x => ['face:' + x, SHEET_RO[x] || x]), ...gaps.body.map(x => ['body:' + x, 'corp, ' + (BSHEET_RO[x] || x)])];
+  // 17.25.1: motivul pe unghi; tot ce lipsește a fost încercat și respins → „gata de folosit”, nu „lipsă” (o apăsare în plus costă)
+  const why = slots.filter(([id]) => whyV[id]).map(([id, l]) => { const x = whyV[id]; return `${l[0].toUpperCase() + l.slice(1)}: ${x.s === 'sub prag' && x.sc != null ? `${x.sc} din 100, minim ${FACE_SHEET_MIN_SCORE}` : x.s === 'respins la verificare' ? 'nu s-a potrivit cu reperul de corp' : x.s === 'plafon' ? 'limita zilnică de poze' : x.s}`; });
+  const spent = nGaps > 0 && left.every(x => STUDIO_SHEETS.has(x.k)) && slots.every(([id]) => whyV[id] && whyV[id].n > 0);
+  if(!off && left.length && !spent){
+    const names = left.map(x => x.l.replace(/^\S+\s/, '') + (x.k === 'fisa' ? ` (${plural(gaps.face.length, 'unghi', 'unghiuri')})` : x.k === 'fisaCorp' ? ` (${plural(gaps.body.length, 'poziție', 'poziții')})` : ''));
+    return {k:'lipsa', t:left.length === 1 ? 'Mai lipsește un reper' : `Mai lipsesc ${left.length} repere`, d:names.join(', ') + '.', l:why, b:'Completează reperele',
       go:() => sheets && studioTried.has(c.id) && left.every(x => STUDIO_SHEETS.has(x.k)) ? sheets() : fidGo(c)};
   }
   const a = photo ? auditOf(c) : null, open = photo ? auditOpen(c) : [];
   if(photo && aiReady() && (!a || !auditFresh(c))) return {k:'pas', t:a ? 'Descrierea sau pozele s-au schimbat' : 'Reperele sunt gata', d:'Mai rămâne să compar descrierea scrisă cu pozele.', b:'Verifică descrierea', go:() => fidGo(c)};
   if(open.length) return {k:'pas', t:plural(open.length, 'contradicție', 'contradicții') + ' între text și poze', d:'Alegi tu, la fiecare, dacă are dreptate textul sau poza.', b:'Rezolvă contradicțiile', go:() => auditSheet(c)};
   if(off) return {k:'pas', t:'Pozele sunt oprite', d:'Pornește-le din Setări → Poze ca să se poată folosi reperele.'};
+  if(spent){ const good = Object.keys(SHEET_VIEWS).length - sheetDropOf(c).size - gaps.face.length + (c.photoFull && !looksYoung(c) ? Object.keys(BSHEET_VIEWS).length - gaps.body.length : 0);
+    return {k:'bun', t:'Gata de folosit', d:`Pozele se fac după ${plural(good, 'reper verificat', 'repere verificate')}. ${nGaps === 1 ? 'Unul nu a trecut verificarea și nu se folosește' : nGaps + ' nu au trecut verificarea și nu se folosesc'}:`, l:why, b:'Mai încearcă', sec:true, go:() => sheets ? sheets() : fidGo(c)}; }
   const sc = idScore(c);
   if(sc && sc.n < 90 && photo && (nGaps || sheetDropOf(c).size)) return {k:'bun', t:'Reperele de bază sunt gata', d:nGaps ? `${plural(nGaps, 'unghi sau poziție se mai poate', 'unghiuri și poziții se mai pot')} îmbunătăți.` : 'Unele unghiuri au fost scoase pentru că semănau prea puțin.', b:'Îmbunătățește reperele', go:() => idRepair(c)};
   return {k:'bun', t:'Totul e gata', d:'Reperele sunt complete' + (a ? ', iar descrierea se potrivește cu pozele.' : '.')};
@@ -470,12 +477,12 @@ function studioState(c){
 function drawStudio(){
   const el = $('#pfStudioMain'), c = studioChar(); if(!el || !c) return;
   const st = studioState(c), sc = c.photo ? idScore(c) : null, why = st.k === 'lipsa' && c.photo ? kitWhy.get(c.id) : '';
-  const sig = JSON.stringify([c.id, st.k, st.t, st.d, st.b, sc && sc.n, why]);
+  const sig = JSON.stringify([c.id, st.k, st.t, st.d, st.b, st.l, sc && sc.n, why]);
   if(el.dataset.sig !== sig){
     el.dataset.sig = sig; el.dataset.k = st.k;
-    el.innerHTML = `<div class="studioTop"><div role="status" aria-live="polite"><b>${st.k === 'lucru' ? '<span class="spin"></span> ' : ''}${esc(st.t)}</b><p>${esc(st.d)}</p></div>${sc ? `<span class="studioScore" aria-label="Fidelitate ${sc.n} din 100"><b>${sc.n}</b><small>din 100</small></span>` : ''}</div>
+    el.innerHTML = `<div class="studioTop"><div role="status" aria-live="polite"><b>${st.k === 'lucru' ? '<span class="spin"></span> ' : ''}${esc(st.t)}</b><p>${esc(st.d)}</p>${st.l && st.l.length ? `<ul class="studioList">${st.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>${sc ? `<span class="studioScore" aria-label="Fidelitate ${sc.n} din 100"><b>${sc.n}</b><small>din 100</small></span>` : ''}</div>
       ${why ? `<p class="studioWhy" id="pfKitWhy"><b>De ce n-a mers:</b> ${esc(why)}</p>` : ''}
-      ${st.b ? `<button class="btn pri" id="pfVerifyStudio">${esc(st.b)}</button>` : ''}`;
+      ${st.b ? `<button class="btn${st.sec ? '' : ' pri'}" id="pfVerifyStudio">${esc(st.b)}</button>` : ''}`;
   }
   const b = $('#pfVerifyStudio'); if(b) b.onclick = () => { if(!studioRun.has(c.id)) st.go(); };
   clearTimeout(studioPoll);
@@ -545,6 +552,7 @@ async function fidGo(c){
       await kitBuild(c, {gen:true, force:true, toast:false, onStep:k => { if(k) say((K.items.find(x => x.k === k) || {l:k}).l.replace(/^\S+\s/, '') + (refProg.n && (k === 'fisa' || k === 'fisaCorp') ? ` · ${refProg.i} din ${refProg.n}` : '')); }}).catch(e => jErr(e,'fidGo'));
       studioTried.add(c.id);
     }
+    if(photo && aiReady() && c.faceBox?.multi && c.faceBox.multi !== passKey(c) && sheetOf(c).length){ say('Recitesc trăsăturile după reperele noi…'); await passportMulti(c).catch(e => jErr(e,'fidGo')); }   // 17.25.1
     if(photo && c.photo){ say('Măsor portretul…'); try{ await lookRefOf(c); }catch(e){jErr(e,'fidGo');} }
     let r = null;
     if(photo && c.photo && aiReady() && !auditFresh(c)){

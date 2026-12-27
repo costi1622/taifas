@@ -1536,7 +1536,7 @@ function kitState(c){
       add('consens', '🤝 Reperele se potrivesc între ele', true, checkedRefs ? (o ? o + (o === 1 ? ' a ieșit din grup și nu e folosit' : ' au ieșit din grup și nu sunt folosite') : 'toate în grup') : 'se compară în telefon', false, o > 0); }
     if(c.bodyRev && sheetOn(c)){ const st = sheetStale(c).length + bsheetStale(c).length + (closeStale(c) ? 1 : 0);   // 11.2 (4)
       add('corpNou', '🔄 Reperele, după corpul nou', !st, st ? st + (st === 1 ? ' reper de refăcut' : ' repere de refăcut') + ' (până atunci rămân cele vechi)' : 'toate făcute pentru corpul de acum'); }
-    { const fbm = fb && c.faceBox.multi; add('pasaport2', '🪪 Trăsăturile verificate pe toate pozele', !!fbm && c.faceBox.multi === passKey(c), fbm ? (c.faceBox.multi === passKey(c) ? 'din ' + (c.faceBox.multiN || 2) + ' poze' : 'se recitesc (pozele s-au schimbat)') : 'după fișă', sv > 0); }   // 9.99 (4)
+    { const fbm = fb && c.faceBox.multi; add('pasaport2', '🪪 Trăsăturile verificate pe toate pozele', !!fbm && c.faceBox.multi === passKey(c), fbm ? (c.faceBox.multi === passKey(c) ? 'din ' + (c.faceBox.multiN || 2) + ' poze' : 'se recitesc după pozele noi') : 'după fișă', sv > 0, !!fbm && c.faceBox.multi !== passKey(c)); }   // 17.25.1: citite, dar dinaintea unui reper nou = de reîmprospătat, nu lipsă (înainte, un reper în plus scădea nota)   // 9.99 (4)
     if(looksYoung(c)) add('fisaCorp', '🧍 Fișa corpului', false, 'oprită: nu pare clar adult(ă)', false, true); else
     { const nB = Object.keys(BSHEET_VIEWS).length;
       add('fisaCorp', '🧍 Fișa corpului', !!c.photoFull && !gaps.body.length, c.photoFull ? `${nB - gaps.body.length} din ${nB} poziții active` : 'are nevoie de poza întreagă', !!c.photoFull && sheetOn(c)); }
@@ -1702,6 +1702,26 @@ async function saveReferenceImport(c, plan, valid, onStep = () => {}){
   }
   return results;
 }
+/* 17.25.1: de ce nu a trecut un unghi sau o poziție: rămâne la personaj până iese sau se schimbă pozele, ca Studio să poată spune motivul.
+   n = de câte ori a venit o imagine și a fost respinsă (plafonul sau internetul nu se numără drept încercare). */
+const sheetWhyKey = c => kitKey(c) + '|' + bodyVer(c);
+function sheetWhyOf(c){
+  const v = {}, bv = bodyVer(c);   // reperele salvate, dar nefolosite (⚠️), au deja motivul pe ele
+  for(const x of sheetOf(c)) if((x.bv || 0) === bv && !faceSheetActive(x)) v['face:' + x.ang] = x.wrongAngle ? {s:'unghi diferit', n:1} : Number.isFinite(x.d) && x.d !== 9 && !faceSheetScorePass(x.d) ? {s:'sub prag', sc:idPct(x.d), n:1} : {s:'de verificat', n:1};
+  for(const x of bsheetOf(c)) if((x.bv || 0) === bv && x.weak) v['body:' + x.pose] = {s:x.wrongPose ? 'poziție diferită' : 'respins la verificare', n:1};
+  return c.sheetWhy && c.sheetWhy.k === sheetWhyKey(c) ? {...v, ...c.sheetWhy.v} : v;
+}
+function sheetWhyNote(c, kind, report){
+  const v = {...sheetWhyOf(c)}, gaps = referenceGaps(c)[kind]; let ch = false;
+  for(const id of Object.keys(v)) if(id.startsWith(kind + ':') && !gaps.includes(id.slice(kind.length + 1))){ delete v[id]; ch = true; }
+  for(const [slot, x] of Object.entries(report || {})){
+    if(!gaps.includes(slot) || !x || /recuperabil/.test(x.status || '')) continue;
+    const id = kind + ':' + slot, n = (v[id] ? v[id].n : 0) + (x.received ? 1 : 0);
+    v[id] = {s:String(x.status || '').slice(0, 120), n, ...(Number.isFinite(x.score) ? {sc:x.score} : {})}; ch = true;
+  }
+  if(ch) c.sheetWhy = {k:sheetWhyKey(c), v};
+  return ch;
+}
 async function kitBuildSheets(c, o, step, valid){
   const wait = async () => {
     for(let i = 0; i < 240 && sheetBusy && valid(); i++) await sleep(500);
@@ -1741,6 +1761,7 @@ async function kitBuildSheets(c, o, step, valid){
       for(const slot of only) if(!report[slot]) report[slot] = {status:String(e.message || e)};
       if(o.failures) o.failures.push(String(e.message || e));
     }
+    if(valid() && sheetWhyNote(c, kind, Object.fromEntries(only.filter(x => report[x]).map(x => [x, report[x]])))) await saveChars();
   }
   return valid();
 }
