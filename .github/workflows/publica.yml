@@ -1,1 +1,63 @@
+name: Publica Taifas
 
+# Urci arhiva versiunii (taifas-X.zip) in repository; restul se face singur.
+on:
+  push:
+    paths: ['*.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publica:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Despacheteaza si verifica
+        run: |
+          while IFS= read -r Z; do
+            [ -n "$Z" ] || continue
+            rm -rf /tmp/z && unzip -q "$Z" -d /tmp/z || { echo "::error::Arhiva $Z nu s-a urcat complet. Urc-o din nou."; exit 1; }
+            F=$(find /tmp/z -name fisiere.txt | head -n 1)
+            [ -n "$F" ] || { echo "::error::$Z nu e o arhiva Taifas (lipseste fisiere.txt)."; exit 1; }
+            D=$(dirname "$F"); rm -rf "$D/.git" "$D/.github"
+            cp -a "$D/." . && rm -- "$Z"
+          done < <(ls -v -- *.zip 2>/dev/null)
+          if ! sha256sum -c --quiet fisiere.txt > /tmp/rau 2> /dev/null; then
+            echo "::error::Site-ul NU a fost schimbat. Fisiere lipsa sau vechi: $(sed 's/: FAILED.*//' /tmp/rau | head -n 15 | paste -sd, | sed 's/,/, /g')"
+            exit 1
+          fi
+          echo "Taifas $(cat version.json): $(wc -l < fisiere.txt) fisiere verificate" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Salveaza in repository
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "Taifas $(cat version.json)" || exit 0
+          git push -q || echo "::warning::Versiunea se publica, dar nu s-a putut salva in repository."
+
+      - name: Pregateste site-ul
+        run: |
+          mkdir -p _site
+          { cut -c67- fisiere.txt; echo fisiere.txt; } | xargs -d '\n' cp --parents -t _site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: site
+        uses: actions/deploy-pages@v4
