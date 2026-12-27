@@ -1,5 +1,5 @@
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.24.0';
+const APP_VER = '17.24.1';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -5046,11 +5046,11 @@ async function ageOne(f, b, flip){
   try{ let im = await loadImgEl(u);
     if(flip){ const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const g = cv.getContext('2d'); g.translate(cv.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); im = cv; }
     const r = await tfRun('vârsta', async () => { let r = await f.detectSingleFace(im, new f.TinyFaceDetectorOptions({inputSize:608, scoreThreshold:.4})).withAgeAndGender();
-      if(!r){ if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA + 'model'); r = await f.detectSingleFace(im, new f.SsdMobilenetv1Options({minConfidence:.35})).withAgeAndGender(); } return r; }, TF_TO.age);
+      return r; }, TF_TO.age) || await (async () => { await ssdLoad(); return tfRun('vârsta', () => f.detectSingleFace(im, new f.SsdMobilenetv1Options({minConfidence:.35})).withAgeAndGender(), TF_TO.age); })();
     return r ? r.age : null; } finally { URL.revokeObjectURL(u); }
 }
-async function ageLook(c){
-  if(!c || !c.photo) return null;
+async function ageLook(c, again){
+  if(!c || !c.photo) return null; const ep = tfEpoch;
   const front = sheetOf(c).filter(x => faceSheetActive(x) && ['l34', 'r34', 'smile', 'serious', 'warm', 'sun'].includes(x.ang)).slice(0, 4), cr = closeOf(c);
   const portrait = c.photo;
   const srcKey = [portrait, cr ? cr.img : '', c.photoFull || '', front.map(x => x.k).join(','), declaredAdultCharacter(c)].join('|');
@@ -5060,6 +5060,7 @@ async function ageLook(c){
     const list = [[c.photo, false], [c.photo, true]]; if(cr) list.push([cr.img, false]); if(c.photoFull) list.push([c.photoFull, false]); for(const x of front) list.push([x.k, false]);
     for(const [k, flip] of list){ const b = await DB.get(k).catch(() => null); if(!b) continue; try{ const a = await ageOne(f, b, flip); if(a != null && Number.isFinite(a)) ages.push(a); }catch(e){} }
   }catch(e){}
+  if(ep !== tfEpoch && !again) return ageLook(c, true);   // 17.24.1: motorul a repornit la mijloc: vârsta se măsoară din nou, întreagă
   ages.sort((x, y) => x - y);
   const med = ages.length ? (ages.length % 2 ? ages[(ages.length - 1) / 2] : (ages[ages.length / 2 - 1] + ages[ages.length / 2]) / 2) : null, a = med == null ? null : Math.round(med);
   const ph = String((c.faceBox && c.faceBox.k === c.photo && c.faceBox.phys) || '').toLowerCase();
@@ -5822,11 +5823,15 @@ function drawIdTest(c, box){
    5. Dacă ceva nu ține, se reface O dată și rămâne varianta mai bună. */
 // 10.8: motorul din telefon (TensorFlow) lucrează pe rând, cu limită de timp. Dacă un pas nu se termină (placa video blocată),
 // pașii următori nu mai așteaptă: primesc imediat eroare, iar la pornirea următoare motorul merge pe procesor (WebAssembly).
-let tfQ = Promise.resolve(), tfStalled = false;
+/* 17.24.1: dacă placa video se blochează, motorul repornește o dată pe procesor, în aceeași sesiune (înainte: toate măsurătorile
+   eșuau până la repornirea aplicației). tfEpoch separă cererile vechi, rămase pe motorul blocat, de cele noi. */
+let tfQ = Promise.resolve(), tfStalled = false, tfEpoch = 0, tfForce = '';
 const TF_TO = {face:45000, tile:20000, pose:30000, seg:30000, age:45000};
 function tfRun(what, fn, ms){
   if(tfStalled) return Promise.reject(new Error('motorul din telefon nu răspunde'));
+  const ep = tfEpoch;
   const run = tfQ.then(() => new Promise((res, rej) => {
+    if(ep !== tfEpoch) return rej(new Error('motorul din telefon a repornit'));
     if(tfStalled) return rej(new Error('motorul din telefon nu răspunde'));
     let done = false; const t = setTimeout(() => { if(done) return; done = true; tfStall(what); rej(new Error('fără răspuns: ' + what)); }, ms || 30000);
     Promise.resolve().then(fn).then(v => { if(done) return; done = true; clearTimeout(t); res(v); }, e => { if(done) return; done = true; clearTimeout(t); rej(e); });
@@ -5835,11 +5840,21 @@ function tfRun(what, fn, ms){
   return run;
 }
 function tfStall(what){
-  if(tfStalled) return; tfStalled = true;
+  if(tfStalled) return;
+  if(tfBeNow !== 'wasm' && tfBeNow !== 'cpu' && !tfForce){
+    tfForce = 'wasm'; tfEpoch++;
+    try{ localStorage.setItem('taifas-tfbe', JSON.stringify({be:'wasm', at:Date.now(), what})); }catch(e){}
+    // modelele încărcate pe placa video nu se mai pot citi de acolo: se încarcă din nou, pe procesor
+    try{ for(const n of Object.values(window.faceapi.nets)) if(n && n.isLoaded) try{ n.dispose(false); }catch(e){} }catch(e){}
+    faP = poseP = segP = srP = null;
+    try{ toast('Placa video nu mai răspunde. Continui pe procesor, mai lent.', 5000); }catch(e){}
+    return;
+  }
+  tfStalled = true;
   try{ localStorage.setItem('taifas-tfbe', JSON.stringify({be:'wasm', at:Date.now(), what})); }catch(e){}
   try{ toast('⚠️ Recunoașterea din telefon s-a blocat (placa video nu mai răspunde). Închide și redeschide aplicația: de acum merge pe procesor.', 8000); }catch(e){}
 }
-const tfOrder = () => { try{ const x = JSON.parse(localStorage.getItem('taifas-tfbe') || 'null'); if(x && x.be === 'wasm' && Date.now() - x.at < 864e5) return ['wasm', 'webgl', 'cpu']; }catch(e){} return ['webgl', 'wasm', 'cpu']; };
+const tfOrder = () => { if(tfForce) return [tfForce, 'cpu']; try{ const x = JSON.parse(localStorage.getItem('taifas-tfbe') || 'null'); if(x && x.be === 'wasm' && Date.now() - x.at < 864e5) return ['wasm', 'webgl', 'cpu']; }catch(e){} return ['webgl', 'wasm', 'cpu']; };
 const FA = 'vendor/face-api/';
 let faP = null;
 function faceApi(){
@@ -5876,6 +5891,7 @@ const ARC_PARTS = {wasm:{n:3, size:11246032}, onnx:{n:3, size:13616099}};   // 1
 async function arcParts(base, P){
   const bufs = await Promise.all(Array.from({length:P.n}, async (_, i) => { const r = await fetch(base + '.' + i); if(!r.ok) throw new Error(base.split('/').pop() + '.' + i + ' lipsește (' + r.status + ')'); return new Uint8Array(await r.arrayBuffer()); }));
   const out = new Uint8Array(bufs.reduce((a, b) => a + b.length, 0)); let o = 0; for(const b of bufs){ out.set(b, o); o += b.length; }
+  if(out.length !== P.size) try{ for(const k of await caches.keys()) if(/^taifas-modele-/.test(k)){ const c = await caches.open(k); for(let i = 0; i < P.n; i++) await c.delete(new URL(base + '.' + i, location.href).href); } }catch(e){}   // o copie greșită nu rămâne în telefon
   if(out.length !== P.size) throw new Error(base.split('/').pop() + ': ' + out.length + ' octeți în loc de ' + P.size + ' (o bucată lipsește sau e veche)');
   return out;
 }
@@ -5932,20 +5948,29 @@ async function faceDescs(blob){
   }
   return (await cached.pending).map(x => ({...x}));
 }
-function faceDescs0(blob){ return faceApi().then(() => tfRun('fața', () => faceDescs0x(blob), TF_TO.face)); }   // modelele se încarcă în afara limitei de timp   // 10.8
+const TF_NEED = {need:'ssd'};   // 17.24.1: detectorul mare se descarcă în afara limitei de timp (pe semnal slab trecea drept „motor blocat”)
+async function ssdLoad(){ const f = await faceApi(); if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA + 'model'); return f; }
+async function faceDescs0(blob){
+  const go = async () => { await faceApi(); await fdMode();
+    let r = await tfRun('fața', () => faceDescs0x(blob), TF_TO.face);
+    if(r === TF_NEED){ await ssdLoad(); r = await tfRun('fața', () => faceDescs0x(blob), TF_TO.face); }
+    return r; };
+  const ep = tfEpoch;
+  try{ return await go(); }catch(e){ if(ep !== tfEpoch && !tfStalled) return go(); throw e; }
+}   // modelele se încarcă în afara limitei de timp   // 10.8
 async function faceDescs0x(blob){
   const f = await faceApi(), u = URL.createObjectURL(blob);
   try{
     const im = await loadImgEl(u), area = im.naturalWidth * im.naturalHeight;
     let r = await f.detectAllFaces(im, new f.TinyFaceDetectorOptions({inputSize:608, scoreThreshold:.4})).withFaceLandmarks().withFaceDescriptors();
     if(r.length && arcOn() && Math.max(...r.map(x => x.detection.box.area)) / area < .06){   // 14.0: detectorul mic pierde uneori fața mare (găsește doar una mică, din spate): încă o căutare cu cel mare
-      if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA + 'model');
+      if(!f.nets.ssdMobilenetv1.isLoaded) return TF_NEED;
       const r2 = await f.detectAllFaces(im, new f.SsdMobilenetv1Options({minConfidence:.35})).withFaceLandmarks().withFaceDescriptors();
       const iou = (a, b) => { const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y), x2 = Math.min(a.x + a.width, b.x + b.width), y2 = Math.min(a.y + a.height, b.y + b.height), i = Math.max(0, x2 - x1) * Math.max(0, y2 - y1); return i / (a.area + b.area - i || 1); };
       for(const y of r2) if(!r.some(x => iou(x.detection.box, y.detection.box) > .3)) r.push(y);
     }
     if(!r.length){   // fețe mici (poze cu tot corpul): detectorul mare, încărcat doar la nevoie
-      if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA + 'model');
+      if(!f.nets.ssdMobilenetv1.isLoaded) return TF_NEED;
       r = await f.detectAllFaces(im, new f.SsdMobilenetv1Options({minConfidence:.35})).withFaceLandmarks().withFaceDescriptors();
     }
     const B = x => x.detection.box;
@@ -6432,7 +6457,7 @@ async function saveFull(c,v,prepare){
   ensureBodyText(c).catch(() => false);
   return true;
 }
-let autoFullBusy = false;
+let autoFullBusy = false; const autoFullWhy = {at:0, t:''};   // 17.24.1: de ce n-a ieșit poza întreagă
 async function autoFull(c){
   if(S.autoFull === 'off' || autoFullBusy || !c || !c.photo || c.photoFull || S.imgProv === 'none' || (c.stil && c.stil !== 'photo')) return false;
   const portrait = c.photo;
@@ -6453,8 +6478,10 @@ async function autoFull(c){
     c.autoFullTried = attempt;
     try{ await saveChars(); }
     catch(e){ if(c.autoFullTried === attempt) c.autoFullTried = previous; throw e; }
-    const vars = (await fullVariants(c, base, null)).filter(v => v.st === 'ok' && v.chk && v.chk.faces === 1);
+    const tried = await fullVariants(c, base, null), vars = tried.filter(v => v.st === 'ok' && v.chk && v.chk.faces === 1);
+    if(!vars.length) Object.assign(autoFullWhy, {at:Date.now(), t:String((tried.find(v => v.err) || {}).err || 'Pozele întregi generate nu au o singură față clară').slice(0, 160) + '.'});
     const pick = vars.filter(v => v.sameD != null && v.sameD < .5 && !(v.chk.miss || []).some(m => /picior|tăiat/.test(m))).sort((a, b) => a.sameD - b.sameD)[0];
+    if(vars.length && !pick) Object.assign(autoFullWhy, {at:Date.now(), t:'Pozele întregi generate nu au semănat destul cu portretul sau au ieșit tăiate. Apasă din nou pentru alte variante.'});
     if(pick && charById(c.id) && c.photo === portrait && !c.photoFull && await saveFull(c,pick)){ if(!preKitOf(c)) toast(`🧍 ${c.name} are acum și o poză întreagă (model pentru corp în pozele din chat). O vezi în profil.`, 4500); return true; }
   }catch(e){} finally { autoFullBusy = false; }
   return false;
@@ -10784,7 +10811,7 @@ function fidHead(c){
   h.innerHTML = `<b>🎯 Fidelitatea · ${esc(c.name)}</b>${sc ? `<div class="idbig"><b>${sc.n}</b><span>/100 · nota de identitate<small>${sc.low.length ? 'Cele mai mari scăderi: ' + sc.low.map(p => esc(p.l) + ' −' + p.lost.toFixed(1) + ' p').join(', ') : 'totul e în regulă'}</small></span></div>` : ''}
     ${sc ? '<details class="hint"><summary>Din ce se calculează nota</summary><p>Nota arată separat reperele existente și asemănarea măsurată. Un unghi fără procent poate conta ca reper dacă este acceptat. Un profil complet poate avea sub 100.</p><ul>' + sc.parts.map(p => '<li>' + esc(p.l) + ' · ' + Math.round(p.v * 100) + '% · −' + p.lost.toFixed(1) + ' p</li>').join('') + '</ul></details>' : ''}
     <div class="fidchips">${chip('👤 fața', s.face, s.face != null && s.face < 70)}${chip('🧍 corpul', s.body, s.body != null && s.body < 70)}${chip('🎨 culori', s.look, s.look != null && s.look < 70)}${s.n ? `<span class="fidchip dim">din ${plural(s.n, 'poză', 'poze')}</span>` : '<span class="fidchip dim">cifrele apar de la prima poză</span>'}</div>
-    <small class="fidtodo">${todo.length ? '⚠️ ' + todo.map(esc).join(' · ') : c.photo ? `✅ Reperele sunt complete${a ? ', descrierea e verificată' : ''}${must.length ? ', ' + plural(must.length, 'trăsătură obligatorie', 'trăsături obligatorii') : ''}.` : ''}</small>
+    <small class="fidtodo">${todo.length ? '⚠️ ' + todo.map(esc).join(' · ') : c.photo ? `✅ Reperele sunt complete${a ? ', descrierea e verificată' : ''}${must.length ? ', ' + plural(must.length, 'trăsătură obligatorie', 'trăsături obligatorii') : ''}.` : ''}</small>${kitWhy.get(c.id) && K && !K.ok ? `<small class="fidtodo" id="pfKitWhy"><b>Ultima încercare:</b> ${esc(kitWhy.get(c.id))}</small>` : ''}
     ${act ? `<div class="btns"><button class="btn sm pri" id="pfFidGo">${act}</button></div>` : ''}
     ${c.photo && photo ? `<div class="btns">${sc && sc.n < 90 && !kb ? '<button class="btn sm" id="pfIdFix">🛠️ Repară</button>' : ''}<button class="btn sm" id="pfLook">🎛️ Reglează aspectul</button></div>` : ''}`;
   const st = (k, t) => { const e = $('#pfFs_' + k); if(e) e.textContent = t; };
@@ -10796,13 +10823,35 @@ function fidHead(c){
   const lk = $('#pfLook'); if(lk) lk.onclick = () => lookTune(c);   // 11.6 (F5)
 }
 // butonul de sus: completează reperele (dacă lipsește ceva), măsoară reperul în telefon, verifică descrierea cu pozele
+/* 17.24.1: de ce nu se pot face reperele, spus pe nume și păstrat pe ecran. Fără fața din portret nu se poate verifica nicio poză,
+   deci nu se mai pornesc generări care ar costa degeaba. */
+const kitWhy = new Map();
+async function faceWhy(c){
+  const d = await refDescs(c).catch(() => []); if(d.length) return '';
+  if(!await DB.get(c.photo).catch(() => null)) return 'Poza de profil lipsește din telefon. Pune-o din nou din editor.';
+  try{ await faceApi(); await ssdLoad(); }catch(e){ return 'Modelele de recunoaștere a feței nu s-au descărcat (' + String(e && e.message || e).slice(0, 90) + '). Verifică internetul și apasă din nou.'; }
+  if(tfStalled) return 'Recunoașterea feței din telefon s-a blocat. Închide complet Taifas, redeschide-l și apasă din nou.';
+  try{ const fs = await faceDescs(await DB.get(c.photo)); if(fs.length){ delete c.faceEmb; return (await refDescs(c)).length ? '' : 'Amprenta feței nu s-a putut calcula. Apasă din nou.'; } }
+  catch(e){ return 'Fața nu s-a putut măsura (' + String(e && e.message || e).slice(0, 90) + '). Apasă din nou.'; }
+  return 'Nu găsesc o față clară în poza de profil. Alege un portret din față, cu fața mare și bine luminată.';
+}
+function genWhy(since){
+  if(S.rwLastErr && S.rwLastErr.at >= since) return 'Runware: ' + S.rwLastErr.msg;
+  if(S.rw === 'on' && rwReady() && rwCapLeft() < rwPer()) return 'Limita zilnică Runware s-a atins (Setări → Poze).';
+  return autoFullWhy.at >= since ? autoFullWhy.t : '';
+}
 async function fidGo(c, btn){
   const K = kitState(c), photo = (c.stil || 'photo') === 'photo';
   if(K.ok && auditFresh(c) && auditOpen(c).length){ auditSheet(c); return; }
   const say = t => { if(btn.isConnected) btn.innerHTML = '<span class="spin"></span> ' + esc(t); };
   const label = btn.textContent;
-  btn.disabled = true;
+  btn.disabled = true; const t0 = Date.now(); kitWhy.delete(c.id);
   try{
+    if(photo && c.photo){
+      say('Măsor fața din portret…');
+      const why = await faceWhy(c);
+      if(why){ kitWhy.set(c.id, why); if(profIs(c)) drawPics(c); toast(why, 8000); return; }
+    }
     if(photo && c.photoFull && (!c.bodySig?.v || c.bodySig.k !== c.photoFull)){
       say('Măsor din nou poza întreagă…');
       await refBodySig(c,true).catch(() => null);
@@ -10827,10 +10876,11 @@ async function fidGo(c, btn){
         return;
       }
     }
+    const K2 = kitState(c), left = K2.items.filter(x => !x.ok && !x.warn), gw = left.some(x => x.k !== 'corptext') ? genWhy(t0) : '';
+    if(gw) kitWhy.set(c.id, gw);
     if(profIs(c)) drawPics(c);
-    const K2 = kitState(c), left = K2.items.filter(x => !x.ok && !x.warn);
     if(r && r.n) auditSheet(c);
-    else toast(left.length === 1 && left[0].k === 'corptext' ? 'Corpul nu a putut fi descris din acest reper. Verifică cheia Claude și dacă poza întreagă arată clar silueta.' : left.length ? 'Repere rămase: ' + left.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + '.' : '✅ Reperele sunt complete și descrierea se potrivește cu pozele.', 5500);
+    else toast(left.length === 1 && left[0].k === 'corptext' ? 'Corpul nu a putut fi descris din acest reper. Verifică cheia Claude și dacă poza întreagă arată clar silueta.' : left.length ? (gw ? gw.replace(/[.\s]*$/, '. ') : '') + 'Repere rămase: ' + left.map(x => x.l.replace(/^\S+\s/, '')).join(', ') + '.' : '✅ Reperele sunt complete și descrierea se potrivește cu pozele.', 5500);
   }catch(e){ toast(e.message || 'N-a mers.', 4000); if(profIs(c)) drawPics(c); }
   finally{ if(btn.isConnected){ btn.disabled = false; btn.textContent = label; } }
 }
@@ -20493,6 +20543,8 @@ async function latestVer(){
 /* 17.3: actualizare cu progres vizibil și fără pierderi. Se șterg DOAR cache-urile de fișiere ale aplicației
    (niciodată IndexedDB/localStorage și nici cache-ul de configurare 'taifas-cfg'). Dacă ceva eșuează, aplicația rămâne
    pe versiunea curentă și utilizatorul poate reîncerca. Un marcaj în sessionStorage oprește buclele de reîncărcare. */
+// 17.24.1: modelele de recunoaștere (~45 MB) au cache-ul lor și nu se mai descarcă la fiecare versiune
+const keepCache = k => k === 'taifas-cfg' || /^taifas-modele-/.test(k);
 function updProgress(t, p, err){
   let bar = $('#updBar');
   if(!bar){ bar = document.createElement('div'); bar.id = 'updBar'; document.body.appendChild(bar); }
@@ -20518,7 +20570,7 @@ async function applyUpdate(target){
     const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
     if(reg) await Promise.race([reg.update(), new Promise(r => setTimeout(r, 6000))]).catch(() => {});
     updProgress('Se curăță fișierele vechi (datele rămân)…', 75);
-    if(window.caches) for(const k of await caches.keys()) if(k !== 'taifas-cfg') await caches.delete(k);
+    if(window.caches) for(const k of await caches.keys()) if(!keepCache(k)) await caches.delete(k);
     updProgress('Se repornește…', 100);
     location.replace(location.pathname + '?upd=' + Date.now());
   }catch(e){
@@ -20535,7 +20587,7 @@ function versionGuard(){
   if(htmlV && htmlV !== APP_VER){
     if(!last || last.guard !== APP_VER + '|' + htmlV){
       try{ sessionStorage.setItem('taifasUpd', JSON.stringify({guard:APP_VER + '|' + htmlV, at:Date.now()})); }catch(e){}
-      (async () => { try{ if(window.caches) for(const k of await caches.keys()) if(k !== 'taifas-cfg') await caches.delete(k); }catch(e){} location.replace(location.pathname + '?upd=' + Date.now()); })();
+      (async () => { try{ if(window.caches) for(const k of await caches.keys()) if(!keepCache(k)) await caches.delete(k); }catch(e){} location.replace(location.pathname + '?upd=' + Date.now()); })();
       return false;
     }
     console.warn('Taifas: versiuni diferite după reîncărcare', window.TAIFAS_VERSION);

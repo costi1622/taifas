@@ -1,8 +1,11 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const VER = '17.24.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
+const VER = '17.24.1';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
 const CACHE = 'taifas2-' + VER;
+// 17.24.1: modelele din vendor/ (~45 MB) au cache propriu, păstrat între versiuni; amprenta se schimbă doar când se schimbă fișierele
+const VENDOR = '86760a5c71';                    // scris de tools/sync-version.mjs — nu edita manual
+const MODELS = 'taifas-modele-' + VENDOR;
 const SHELL = ['./', './index.html', './version.json', './community.html?v=' + VER,
   ...['backup-zip.js', 'living-core.js', 'native.js', 'conversation-core.js', 'memory-core.js', 'app.js', 'factory-core.js', 'factory-life.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'worlds.css', 'bloc.css', 'fabrica.css'].map(f => './' + f + '?v=' + VER),
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png', './img/fabrica-hale.jpg',
@@ -15,7 +18,15 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== CACHE && k !== 'taifas-cfg') await caches.delete(k);
+    const keep = await caches.open(MODELS);
+    for (const k of await caches.keys()) if (k !== CACHE && k !== 'taifas-cfg' && k !== MODELS) {
+      // modelele deja descărcate de o versiune mai veche se mută, nu se descarcă din nou
+      if (/^taifas2-/.test(k)) try {
+        const old = await caches.open(k);
+        for (const q of await old.keys()) if (new URL(q.url).pathname.includes('/vendor/') && !(await keep.match(q))) { const v = await old.match(q); if (v) await keep.put(q, v); }
+      } catch (e) {}
+      await caches.delete(k);
+    }
     await self.clients.claim();
   })());
 });
@@ -26,6 +37,14 @@ self.addEventListener('fetch', e => {
   //       vin direct din telefon (pornire instantă, și pe semnal slab). Pagina și version.json se verifică online,
   //       dar fără să aștepte la nesfârșit: după 3,5 s se folosește copia din telefon, iar rețeaua o actualizează în fundal.
   const fixed = url.searchParams.get('v') === VER || (!url.search && /\.(woff2|png|jpe?g|webp|svg)$/i.test(url.pathname));
+  if (url.pathname.includes('/vendor/')) {
+    e.respondWith((async () => {
+      const c = await caches.open(MODELS), hit = await c.match(req); if (hit) return hit;
+      const res = await fetch(req); if (res.status === 200) try { await c.put(req, res.clone()); } catch (er) {}   // fără loc: merge și fără copie
+      return res;
+    })());
+    return;
+  }
   const put = async res => { if (res && res.ok) { const c = await caches.open(CACHE); await c.put(req, res.clone()); } return res; };
   if (fixed) {
     e.respondWith((async () => (await caches.match(req)) || put(await fetch(req)))());
