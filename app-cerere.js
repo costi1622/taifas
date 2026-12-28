@@ -248,7 +248,7 @@ function profileBodyWins(c, frame){
   const P = c.physRef, seen = BODY_SEEN[P.seen] || 0; if(seen < 1) return false;
   if(c.photoFull === c.photo) return true;
   if(!c.photoFull) return frame !== 'full' || seen === 3;
-  return P.far === true || (!c.fullOwn && seen >= (BODY_NEED[frame] || 2));
+  return P.far === true || seen === 3 || (!c.fullOwn && seen >= (BODY_NEED[frame] || 2));
 }
 const bodyRefCache = new Map();
 /* Reperul de corp pleacă decupat pe persoană, pe fond neutru: decorul lui, găleata, cana de pe masă nu mai ajung în poza nouă. */

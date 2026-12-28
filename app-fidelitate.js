@@ -140,7 +140,7 @@ async function sheetGen(c, force, onStep, o = {}){
   status('Verific reperele existente…');
   if(!o.redo && !o.prepared){ await sheetTidy(c).catch(e => jErr(e,'sheetGen')); await sheetRemeasure(c).catch(e => jErr(e,'sheetGen')); }
   if(sheetBusy) return stopped('O altă fișă a pornit între timp. Încearcă din nou după ce se termină.');
-  const all = Object.keys(SHEET_VIEWS), have = sheetOf(c);
+  const all = wantFace(c), have = sheetOf(c);
   // 9.99: forțat = toată fișa; altfel doar unghiurile care lipsesc (fișele vechi primesc unghiurile noi); o.only = doar acelea
   const gaps = all.filter(a => !have.some(x => x.ang === a && faceSheetActive(x) && (x.bv || 0) === bodyVer(c)));
   const fill = !!(!o.coverage && force && report && gaps.length);
@@ -760,14 +760,14 @@ const BSHEET_NOBODY = new Set(['side', 'lie', 'waist', 'waist34', 'bend']);   //
 const BSHEET_TOL = {fit:.2, walk:.15, lean:.15, '34':.16};   // 11.2: la ¾ silueta se scurtează firesc   // hainele mulate / mersul schimbă puțin silueta măsurată
 const BSHEET_CLOTH = {fit:'wearing a plain fitted grey tank top and black full-length leggings instead of the original clothes (the clothes are the only change), so the true body shape and proportions are clearly visible'};
 const bsheetOf = c => c && c.photoFull && c.bsheet && c.bsheet.k === c.photoFull ? c.bsheet.v || [] : [];
-const bsheetMiss = c => Object.keys(BSHEET_VIEWS).filter(p => !bsheetOf(c).some(x => x.pose === p));
+const bsheetMiss = c => wantBody(c).filter(p => !bsheetOf(c).some(x => x.pose === p));
 const bsheetTried = (c, pose) => { const t = c.bsheetTry; if(!t || t.k !== c.photoFull) return false; const at = t.p ? t.p[pose] : ((t.n || '').split(',').includes(pose) ? t.at : 0); return !!at && Date.now() - at < 7 * 864e5 && at > (c.bodyRev ? c.bodyRev.at || 0 : 0); };   // 11.2: încercările de dinaintea corpului nou nu contează
 // 10.5 (R4): forțat = toată fișa; altfel doar pozițiile lipsă (cele bune rămân); 3 încercări pe poziție, rămâne cea mai apropiată ca siluetă
 async function bsheetGen(c, force, onStep, o = {}){
   const report = o.report;
   const localImport = !!o.imports;
   if(!(localImport || o.recoverOnly ? referenceImportOn(c) : sheetOn(c)) || !c.photoFull || sheetBusy || looksYoung(c)) return false;   // 9.94 (D)
-  const all = Object.keys(BSHEET_VIEWS), have = bsheetOf(c), want = (o.only ? o.only.filter(x => BSHEET_VIEWS[x]) : force ? all.slice() : [...new Set([...bsheetMiss(c), ...bsheetStale(c)])].filter(x => !bsheetTried(c, x)));   // 11.2: ✕ pe o poziție; pozițiile făcute pentru alt corp   // 10.7: pe poziție
+  const all = wantBody(c), have = bsheetOf(c), want = (o.only ? o.only.filter(x => BSHEET_VIEWS[x]) : force ? all.slice() : [...new Set([...bsheetMiss(c), ...bsheetStale(c)])].filter(x => !bsheetTried(c, x)));   // 11.2: ✕ pe o poziție; pozițiile făcute pentru alt corp   // 10.7: pe poziție
   if(!want.length) return false;
   prioSort(want, BSHEET_PRIO);   // 11.1 (V6)
   const mdl = rwFor('ancorat') ? 'ancorat' : (S.wkChat || 'ancorat');
@@ -1388,7 +1388,7 @@ function edIdCard(){
   el.hidden = false;
   el.innerHTML = `<b>🧬 Identitatea pentru pozele din chat</b>
     <div>👤 Fața: ✅ din ${own ? 'poza ta' : 'poza aleasă'}</div><div>🧍 Corpul: ${body}</div>
-    <div>🧩 Fișa (${Object.keys(SHEET_VIEWS).length} unghiuri ale feței + ${Object.keys(BSHEET_VIEWS).length} poziții ale corpului): ${preKitLine()}</div>${ed.photoChk && photoChkLine(ed.photoChk) ? `<div>📷 Poza: ${photoChkLine(ed.photoChk)}</div>` : ''}
+    <div>🧩 Fișa (${FACE_CORE.length} unghiuri ale feței; corpul, doar dacă nu se vede în poza ta): ${preKitLine()}</div>${ed.photoChk && photoChkLine(ed.photoChk) ? `<div>📷 Poza: ${photoChkLine(ed.photoChk)}</div>` : ''}
     ${own && photo && !E.fullBlob ? '<p class="hint" data-ed-body-input aria-live="polite" hidden></p>' : ''}`;
   const inputStatus = el.querySelector('[data-ed-body-input]');
   if(inputStatus){
@@ -1507,6 +1507,12 @@ const KIT_V = 2;   // 9.99: unghiurile noi + pașaportul verificat pe toate poze
 const kitKey = c => [c.photo || '', c.photoFull || ''].join('|');
 const bodyTextOk = c => !!(c && c.bodyFull && c.photoFull && c.bodyFull.k === c.photoFull && c.bodyFull.t);   // 13.6 (2)
 const bodyTextJobs = new Map();
+// 17.29: corpul se citește o dată (physRefOf: măsuri, ținută, vârstă, cât corp se vede); descrierea veche rămâne doar când măsurarea nu merge
+async function readBody(c){
+  if(!c || !c.photo || looksYoung(c) || (c.stil || 'photo') !== 'photo') return false;
+  if(await physRefOf(c).catch(e => (jErr(e,'readBody'),null))) return true;
+  return ensureBodyText(c);
+}
 function ensureBodyText(c){
   if(!c?.photoFull || bodyTextOk(c) || looksYoung(c)) return Promise.resolve(false);
   const portrait = c.photo, key = c.photoFull, jobKey = c.id + '|' + portrait + '|' + key;
@@ -1533,10 +1539,10 @@ function kitState(c){
   const checkedRefs = currentRefSet(c);
   add('amprenta', '🧬 Amprenta feței', !!(c.faceEmb && c.faceEmb.d && c.faceEmb.d.length), c.faceEmb && c.faceEmb.d && c.faceEmb.d.length ? c.faceEmb.d.length + ' fețe de referință' + (checkedRefs ? ' + ' + checkedRefs.e.filter(x => (x.kind === 'unghi' || x.kind === 'aproape') && x.d && !x.out).length + ' pe unghiuri' : '') : 'se măsoară în telefon');
   if(photo){
-    if(c.photoFull && !looksYoung(c)) add('corptext', '📝 Corpul descris din poza întreagă', bodyTextOk(c), bodyTextOk(c) ? (c.bodyFull.source === 'local' ? 'proporții măsurate local' : 'descris din poza întreagă') : 'opțională pentru poze: reperul vizual este folosit direct', false, !bodyTextOk(c));
+    if(c.photoFull && !looksYoung(c)) add('corptext', '📝 Corpul citit din poze', physRefOk(c) || bodyTextOk(c), physRefOk(c) ? 'măsurat din profil' : bodyTextOk(c) ? (c.bodyFull.source === 'local' ? 'proporții măsurate local' : 'descris din poza întreagă') : 'opțională pentru poze: reperul vizual este folosit direct', false, !physRefOk(c) && !bodyTextOk(c));
     add('intreaga', '🧍 Poza întreagă (modelul de corp)', !!c.photoFull, c.photoFull ? (c.fullOwn ? 'poza ta (exactă)' : 'generată din portret') : 'lipsește: corpul ar fi aproximativ');
     const gaps = referenceGaps(c), kf = c.photoFull || '';
-    const nDrop = sheetDropOf(c).size, nV = Object.keys(SHEET_VIEWS).length - nDrop, sv = nV - gaps.face.length;
+    const nV = wantFace(c).filter(a => !sheetDropOf(c).has(a)).length, nDrop = sheetDropOf(c).size, sv = nV - gaps.face.length;
     add('fisa', '🧩 Fișa feței', !gaps.face.length, `${sv} din ${nV} unghiuri active (scor ≥${FACE_SHEET_MIN_SCORE}/100)` + (nDrop ? ` · ${nDrop} ${nDrop === 1 ? 'scos' : 'scoase'}` : ''),sheetOn(c));
     if(sheetOn(c)){ const cr = c.closeRef && c.closeRef.k === c.photo ? c.closeRef : null;   // 10.5 (R2)
       add('aproape', '🔍 Portretul de aproape', (!!cr && (!!cr.img || !!cr.skip || !!cr.fail)) || !!(c.closeTry && c.closeTry.k === c.photo && Date.now() - c.closeTry.at < 7 * 864e5), cr ? (cr.img ? (cr.off ? 'oprit de tine' : 'fața ' + idPct(cr.d) + '% · reperul de față la poze') : cr.skip ? 'nu e nevoie (fața e mare în portret)' : cr.fail ? 'n-a ieșit destul de fidel: rămâne decupajul din portret' : '') : 'se face după fișă', sv > 0, !!cr && !!cr.fail && !cr.img); }
@@ -1546,8 +1552,8 @@ function kitState(c){
       add('corpNou', '🔄 Reperele, după corpul nou', !st, st ? st + (st === 1 ? ' reper de refăcut' : ' repere de refăcut') + ' (până atunci rămân cele vechi)' : 'toate făcute pentru corpul de acum'); }
     { const fbm = fb && c.faceBox.multi; add('pasaport2', '🪪 Trăsăturile verificate pe toate pozele', !!fbm && c.faceBox.multi === passKey(c), fbm ? (c.faceBox.multi === passKey(c) ? 'din ' + (c.faceBox.multiN || 2) + ' poze' : 'se recitesc după pozele noi') : 'după fișă', sv > 0, !!fbm && c.faceBox.multi !== passKey(c)); }   // 17.25.1: citite, dar dinaintea unui reper nou = de reîmprospătat, nu lipsă (înainte, un reper în plus scădea nota)   // 9.99 (4)
     if(looksYoung(c)) add('fisaCorp', '🧍 Fișa corpului', false, 'oprită: nu pare clar adult(ă)', false, true); else
-    { const nB = Object.keys(BSHEET_VIEWS).length;
-      add('fisaCorp', '🧍 Fișa corpului', !!c.photoFull && !gaps.body.length, c.photoFull ? `${nB - gaps.body.length} din ${nB} poziții active` : 'are nevoie de poza întreagă', !!c.photoFull && sheetOn(c)); }
+    { const nB = wantBody(c).length;
+      add('fisaCorp', '🧍 Fișa corpului', !!c.photoFull && !gaps.body.length, !c.photoFull ? 'are nevoie de poza întreagă' : nB ? `${nB - gaps.body.length} din ${nB} poziții active` : 'nu e nevoie: corpul se vede în poza ta', !!c.photoFull && sheetOn(c)); }
     const measured = c.bodySig && c.bodySig.v3 && c.bodySig.k === kf, sig = measured ? c.bodySig.v : null;
     add('silueta', '📐 Silueta măsurată', !c.photoFull || !!sig, sig ? (bodyRatioRo(sig) || 'măsurată') : measured ? 'nu se poate măsura: ' + (c.bodySig.why || 'în poza întreagă nu se văd clar umerii, șoldurile și genunchii') + ' (se reîncearcă la următoarea poză)' : c.photoFull ? 'se măsoară în telefon' : '—', !!c.photoFull, measured && !sig);
     const tol = bodyTol(c), calib = c.bodyNoise && c.bodyNoise.k === kf;
@@ -1582,11 +1588,32 @@ document.addEventListener('visibilitychange', () => {
 async function kitBuild(c, o = {}){ return o.gen && c && c.photo && !kitBusy.has(c.id) ? jobRun(`pachetul de identitate al lui ${c.name}`, () => kitBuild0(c, o)) : kitBuild0(c, o); }
 const KIT_FACE_FIRST = ['l34','r34','smile','high'];
 const KIT_BODY_FIRST = ['waist','waist34','34','sit'];
+/* 17.29: fișa esențială. Verificarea pozelor din chat a arătat ce se folosește: unghiul potrivit scenei (sau ancora), portretul de aproape și
+   un singur reper de corp. Un personaj nou primește deci 6 unghiuri ale feței, iar pozițiile de corp doar când nu există o poză reală cu
+   corpul lui. Ce are deja un personaj rămâne și se folosește; „Unghiuri suplimentare” din Studio cere fișa completă. */
+const FACE_CORE = ['high','l34','r34','smile','side','down'], BODY_CORE = ['waist','34','sit'];
+const sheetWide = c => !!(c && c.sheetWide && c.sheetWide === c.photo);
+// cât corp se vede în poza de profil (citit o dată la măsurare); poza întreagă pusă de tine sau copiată din profil arată tot
+const bodySeenOf = c => c && c.fullOwn && c.photoFull ? 'full' : c && c.bodySeen && c.bodySeen.k === c.photo ? c.bodySeen.v : c && physRefOk(c) ? c.physRef.seen || '' : '';
+function wantFace(c){
+  if(sheetWide(c) || !FACE_CORE.every(a => SHEET_VIEWS[a])) return Object.keys(SHEET_VIEWS);
+  const have = new Set(sheetOf(c).filter(faceSheetActive).map(x => x.ang)); return Object.keys(SHEET_VIEWS).filter(a => FACE_CORE.includes(a) || have.has(a));
+}
+function wantBody(c){
+  if(!c.photoFull || looksYoung(c)) return []; if(sheetWide(c)) return Object.keys(BSHEET_VIEWS);
+  const have = new Set(bsheetOf(c).filter(x => !x.weak).map(x => x.pose)), core = ['hips','full'].includes(bodySeenOf(c)) ? [] : BODY_CORE;
+  return Object.keys(BSHEET_VIEWS).filter(p => core.includes(p) || have.has(p));
+}
+// ce s-ar adăuga la „Unghiuri suplimentare”
+function wideMore(c){
+  if(sheetWide(c)) return {face:[], body:[]}; const f = new Set([...wantFace(c), ...sheetDropOf(c)]), b = new Set(wantBody(c));
+  return {face:Object.keys(SHEET_VIEWS).filter(a => !f.has(a)), body:c.photoFull && !looksYoung(c) ? Object.keys(BSHEET_VIEWS).filter(p => !b.has(p)) : []};
+}
 function referenceGaps(c){
   const bv = bodyVer(c), removed = sheetDropOf(c);
   const faces = sheetOf(c), bodies = bsheetOf(c);
-  const face = Object.keys(SHEET_VIEWS).filter(angle => !removed.has(angle) && !faces.some(x => x.ang === angle && faceSheetActive(x) && (x.bv || 0) === bv));
-  const body = c.photoFull && !looksYoung(c) ? Object.keys(BSHEET_VIEWS).filter(pose => !bodies.some(x => x.pose === pose && !x.weak && (x.bv || 0) === bv)) : [];
+  const face = wantFace(c).filter(angle => !removed.has(angle) && !faces.some(x => x.ang === angle && faceSheetActive(x) && (x.bv || 0) === bv));
+  const body = wantBody(c).filter(pose => !bodies.some(x => x.pose === pose && !x.weak && (x.bv || 0) === bv));
   return {face,body};
 }
 function referenceImportSlots(c){
@@ -1740,7 +1767,7 @@ async function kitBuildSheets(c, o, step, valid){
   await sheetRemeasure(c).catch(e => jErr(e,'kitBuildSheets'));
   if(o.recoverOnly && valid()) await recheckBodySheet(c).catch(e=>o.failures?.push(String(e.message || e)));
   if(!valid()) return false;
-  const targets = o.rebuild ? {face:Object.keys(SHEET_VIEWS),body:c.photoFull && !looksYoung(c) ? Object.keys(BSHEET_VIEWS) : []} : referenceGaps(c);
+  const targets = o.rebuild ? {face:wantFace(c),body:wantBody(c)} : referenceGaps(c);
   if(o.onlyTargets) for(const kind of ['face','body']) targets[kind] = targets[kind].filter(slot=>o.onlyTargets[kind].includes(slot));
   const total = targets.face.length + targets.body.length;
   let checked = 0;
@@ -1781,10 +1808,11 @@ async function kitBuild0(c, o = {}){
     if(aiReady()) step('pasaport');
     const passport = aiReady() ? identityOf(c).catch(e => (jErr(e,'kitBuild0'),null)) : null;
     const originalBody = c.photoFull;
-    const bodyText = ensureBodyText(c).catch(e => (jErr(e,'kitBuild0'),false));
+    // întâi pașaportul și vârsta din poză (verificarea de vârstă), abia apoi măsurarea corpului
     step('amprenta');
-    await Promise.all([passport, refDescs(c).catch(e => jErr(e,'kitBuild0')), bodyText]);
+    await Promise.all([passport, refDescs(c).catch(e => jErr(e,'kitBuild0'))]);
     try{ await ageLook(c); }catch(e){jErr(e,'kitBuild0');}   // 9.94 (D)
+    if(aiReady()){ step('corptext'); await readBody(c).catch(e => (jErr(e,'kitBuild0'),false)); }   // 17.29: la fișă, nu la prima poză; tot de aici se știe dacă trebuie poziții de corp
     step('verificare'); try{ await refMigrate(c); }catch(e){jErr(e,'kitBuild0');}   // 11.0 (C4)
     if((c.stil || 'photo') === 'photo'){
       if(o.gen){
@@ -1793,7 +1821,7 @@ async function kitBuild0(c, o = {}){
         if(c.photo !== portrait) return false;
         if(!c.photoFull){ step('intreaga'); if(o.force) delete c.autoFullTried; await autoFull(c).catch(e => jErr(e,'kitBuild0')); }
         if(c.photo !== portrait) return false;
-        if(c.photoFull !== originalBody) await ensureBodyText(c).catch(e => (jErr(e,'kitBuild0'),false));
+        if(c.photoFull !== originalBody && aiReady()) await readBody(c).catch(e => (jErr(e,'kitBuild0'),false));
         k0 = kitKey(c);
         const bv = bodyVer(c);
         const valid = () => charById(c.id) === c && kitKey(c) === k0 && bodyVer(c) === bv;
@@ -1818,7 +1846,7 @@ async function kitBuild0(c, o = {}){
       await saveChars(); }
     if(false){ /* 12.2: setul-etalon e scos */ const sg = refsSig(c); if(c.etalonAsk !== sg){ c.etalonAsk = sg; await saveChars(); if(o.toast) toast(`🎯 Reperele lui ${c.name} s-au schimbat. Când vrei, verifică-le: profil → Poze → Reperele → „Verifică fișa”.`, 5000); } }   // 11.3 (E2): o singură dată pe set de repere
     const gaps = o.gen ? referenceGaps(c) : null;
-    if(o.toast && gaps && sheetOn(c)) toast(`${c.name}: ${Object.keys(SHEET_VIEWS).length - sheetDropOf(c).size - gaps.face.length} unghiuri faciale active${c.photoFull && !looksYoung(c) ? ' · ' + (Object.keys(BSHEET_VIEWS).length - gaps.body.length) + ' poziții de corp active' : ''}.`,5000);
+    if(o.toast && gaps && sheetOn(c)) toast(`${c.name}: ${wantFace(c).filter(a => !sheetDropOf(c).has(a)).length - gaps.face.length} unghiuri faciale active${wantBody(c).length ? ' · ' + (wantBody(c).length - gaps.body.length) + ' poziții de corp active' : ''}.`,5000);
     return !gaps || !(gaps.face.length || gaps.body.length || !c.photoFull && !looksYoung(c));
   } finally { kitBusy.delete(c.id); step(''); if(o.gen){ keepAwake(false); refreshIdentitySheet(c); } }
 }
@@ -3327,7 +3355,7 @@ async function fullVariants(c, base, signal, draw = () => {}, n = 2, o = {}){   
 }
 async function saveFull(c,v,prepare){
   if(viProtected(c,c.photoFull)){ toast('Deblochează identitatea pentru a schimba corpul.'); return false; }
-  const old = c.photoFull, portrait = c.photo, key = await saveImg(v.blob);
+  const read = physRefOk(c), old = c.photoFull, portrait = c.photo, key = await saveImg(v.blob);
   try{
     if(c.photo !== portrait || c.photoFull !== old || viProtected(c,old) || !charById(c.id)) throw Error('Identitatea s-a schimbat înainte de salvare.');
     const baseline = structuredClone(c), draft = structuredClone(baseline);
@@ -3340,7 +3368,8 @@ async function saveFull(c,v,prepare){
     await persistEditorCharacter(c,draft,baseline,false);
   }catch(error){ await delImg(key).catch(e => jErr(e,'saveFull')); throw error; }
   if(old && !v.keepPrevious) delImg(old).catch(e => jErr(e,'saveFull'));
-  ensureBodyText(c).catch(e => (jErr(e,'saveFull'),false));
+  if(v.copyOf && v.copyOf === c.photo && read){ c.physRef.k = physRefKey(c); if(c.bustRef) c.bustRef.k = bustRefKey(c); await saveChars(); }   // 17.29: aceeași poză, deci aceeași măsurare
+  else readBody(c).catch(e => (jErr(e,'saveFull'),false));
   return true;
 }
 let autoFullBusy = false; const autoFullWhy = {at:0, t:''};   // 17.24.1: de ce n-a ieșit poza întreagă
@@ -3355,7 +3384,7 @@ async function autoFull(c){
       const faces = await faceDescs(base).catch(e => (jErr(e,'autoFull'),[]));
       if(faces.length === 1 && charById(c.id) && c.photo === portrait && !c.photoFull){
         const {box,W,H} = faces[0];
-        return await saveFull(c,{blob:base,ownBody:true,bodyInput,chk:{box:{x:box.x/W,y:box.y/H,w:box.w/W,h:box.h/H}}});
+        return await saveFull(c,{blob:base,ownBody:true,copyOf:portrait,bodyInput,chk:{box:{x:box.x/W,y:box.y/H,w:box.w/W,h:box.h/H}}});
       }
     }
     if(c.photo !== portrait || c.photoFull || !charById(c.id) || c.autoFullTried) return false;

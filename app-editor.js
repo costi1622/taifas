@@ -869,10 +869,10 @@ function idScore(c){
   const parts = [], add = (k, l, v, w) => { if(v != null && Number.isFinite(v)) parts.push({k, l, v:Math.max(0, Math.min(1, v)), w}); };
   const required = kitState(c).items.filter(x => x.need !== false);
   add('kit', 'reperele de bază', required.length ? required.filter(x => x.ok || x.warn).length / required.length : 0, 25);
-  const nV = Math.max(1, Object.keys(SHEET_VIEWS).length - sheetDropOf(c).size), sv = sheetOf(c).filter(faceSheetActive), sd = sv.filter(x => x.d != null);   // 12.2
+  const nV = Math.max(1, wantFace(c).filter(a => !sheetDropOf(c).has(a)).length), sv = sheetOf(c).filter(faceSheetActive), sd = sv.filter(x => x.d != null);   // 12.2
   add('fataRepere', 'acoperirea fișei feței', sv.length / nV, 10);
   if(sd.length) add('fata', 'asemănarea unghiurilor feței', sd.reduce((a,x) => a + idPct(x.d),0) / sd.length / 100, 10);
-  if(c.photoFull){ const nB = Object.keys(BSHEET_VIEWS).length, bv = bsheetOf(c).filter(x => !x.weak), bd = bv.filter(x => x.bd != null);
+  if(wantBody(c).length){ const nB = wantBody(c).length, bv = bsheetOf(c).filter(x => !x.weak), bd = bv.filter(x => x.bd != null);
     add('corpRepere', 'acoperirea fișei corpului', bv.length / nB, 5);
     if(bd.length) add('corp', 'asemănarea siluetelor măsurabile', bd.reduce((a,x) => a + bodyPct(x.bd),0) / bd.length / 100, 5); }
   const s = statsOf(c); if(s.face != null && s.nf >= 3) add('chat', 'fața în pozele din chat', s.face / 100, 20); if(s.body != null && s.nb >= 3) add('chatCorp', 'corpul în pozele din chat', s.body / 100, 10);

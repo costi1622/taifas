@@ -1185,9 +1185,9 @@ async function refMigrate(c){
 let refsAll = null;
 function refsAllNeed(c){
   if(!c.photo || (c.stil || 'photo') !== 'photo' || looksYoung(c)) return 0;
-  const sv = sheetOf(c).filter(faceSheetActive), fMiss = Object.keys(SHEET_VIEWS).filter(a => !sv.some(x => x.ang === a)).length, fAlt = sv.filter(x => !faceSheetAlternateActive(x)).length;
-  const bMiss = c.photoFull ? bsheetMiss(c).filter(x => !bsheetTried(c, x)).length : 0, cl = closeNeeded(c) && !(c.closeRef && c.closeRef.k === c.photo) ? 2 : 0;
-  return Math.round(fMiss * 1.8 + fAlt * 1.3 + bMiss * 1.6 + cl + (c.photoFull ? 0 : 1));
+  const g = referenceGaps(c), fMiss = g.face.length;   // 17.29: doar ce e esențial, câte o variantă
+  const bMiss = g.body.filter(x => !bsheetTried(c, x)).length, cl = closeNeeded(c) && !(c.closeRef && c.closeRef.k === c.photo) ? 2 : 0;
+  return Math.round(fMiss * 1.2 + bMiss * 1.2 + cl + (c.photoFull ? 0 : 1));
 }
 async function refsAllRun(onStep){
   if(refsAll) return; const list = chars.filter(c => c.photo && (c.stil || 'photo') === 'photo' && !looksYoung(c) && (refsAllNeed(c) > 0 || !detailOf(c)));
@@ -1207,7 +1207,7 @@ function refsAllHTML(){
   const eng = `<p class="hint">⚙️ Motorul din telefon: ${tfBeRO()}.${tfBeNow === 'wasm' ? ' <button class="btn sm" id="rAllGpu">Încearcă placa video</button>' : ''}</p>`;   // 11.1 (V5)
   if(refsAll){ const pc = refsAll.n ? Math.round(100 * (refsAll.i + (refProg.n ? refProg.i / refProg.n : 0)) / refsAll.n) : 0;
     return `<p class="hint"><span class="spin"></span> ${esc(refsAll.name)} (${refsAll.i + 1} din ${refsAll.n})${refProg.n ? ` · ${refProg.lbl}: ${refProg.i} din ${refProg.n}` : ''}…</p><div style="height:6px;border-radius:3px;background:var(--hair);overflow:hidden;margin:6px 0"><i style="display:block;height:100%;width:${pc}%;background:var(--acc,#c46be0)"></i></div><p class="hint">Ecranul rămâne aprins cât lucrează. Dacă ieși din aplicație, se oprește până revii.</p><div class="btns"><button class="btn sm" id="rAllStop">⏹ Oprește după personajul ăsta</button></div>${eng}`; }
-  return `<p class="hint">🧩 Reperele noi (12 unghiuri ale feței, 2 variante pe unghi, detaliile, 12 poziții de corp) pentru toate cele ${rows.length} personaje: doar ce lipsește, pe rând, în fundal. Estimare: ~${imgs} poze${per ? ', cam ' + usd(imgs * per) : ''}.</p>
+  return `<p class="hint">🧩 Reperele esențiale (6 unghiuri ale feței, portretul de aproape și, dacă nu se vede corpul în poza ta, 3 poziții) pentru toate cele ${rows.length} personaje: doar ce lipsește, pe rând, în fundal. Estimare: ~${imgs} poze${per ? ', cam ' + usd(imgs * per) : ''}.</p>
     <div class="btns"><button class="btn sm pri" id="rAllGo"${imgs || rows.some(c => !detailOf(c)) ? '' : ' disabled'}>🧩 Completează reperele la toate</button></div>${eng}`;
 }
 /* ═════════ ⚡ 11.1 reperele, mai repede (aceeași calitate) ═════════
@@ -1683,6 +1683,7 @@ JSON: {"build":0,"hips":0,"bust":0,"face":0,"lips":0,"nose":0,"skin":0,"seen":"n
     const seen = ['none', 'bust', 'hips', 'full'].includes(String(j.seen || '').toLowerCase().trim()) ? String(j.seen).toLowerCase().trim() : '', age = Math.round(+j.age || 0);
     const tx = x => String(x || '').replace(/[^\p{L}\p{N} ,'\-/]/gu, '').trim().slice(0, 60);
     c.physRef = {k:key, v, faceShape:tx(j.faceShape), eyes:tx(j.eyes), brows:tx(j.brows), marks:tx(j.marks), outfit:String(j.outfit || '').replace(/[^\p{L}\p{N} ,'\-/]/gu, '').trim().slice(0, 160), seen, far, age:age >= 18 && age <= 110 ? age : 0, sec, at:Date.now()};
+    if(seen) c.bodySeen = {k:c.photo, v:seen};   // 17.29: ține de poza de profil, nu se pierde când apare poza întreagă
     if(v.bust && (!bustRefOk(c) || lvl(j, 'bust') && seen && seen !== 'none')) c.bustRef = {k:bk, lvl:v.bust, note:'', at:Date.now()};
     saveChars(); return c.physRef;
   })().catch(e => { jErr(e,'physRefOf'); if(e.name !== 'AbortError') evalFails.set(c.id, e.why || String(e.message || e).slice(0, 200)); return null; }).finally(() => physJobs.delete(c.id + key));
