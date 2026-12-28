@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.30.0">
+<meta name="taifas-version" content="17.32.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos + adresa Worker-ului tău. */
@@ -1913,7 +1913,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .ltcmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}.ltcmp>div>small{color:var(--tx3);font-weight:700}
 .igStats.n4{grid-template-columns:repeat(4,1fr)}.idsc{cursor:pointer}.idsc b{color:var(--acc)}
 .idbig{display:flex;align-items:center;gap:10px;margin:8px 0 4px}.idbig>b{font-size:1.9rem;font-weight:800;color:var(--acc);line-height:1}
-.idbig span{display:flex;flex-direction:column;font-size:.85rem;color:var(--tx2)}.idbig small{color:var(--tx3);font-size:.78rem}
+.idbig.sub>b{font-size:1.2rem;color:var(--tx2)}.idbig span{display:flex;flex-direction:column;font-size:.85rem;color:var(--tx2)}.idbig small{color:var(--tx3);font-size:.78rem}
 /* 11.7: viteză. Pe telefon, cel mai scump e ce desenează placa video la fiecare cadru de derulare:
    (a) estomparea fundalului (backdrop-filter) pe barele care stau peste listele derulate → fundal aproape opac, fără estompare;
    (b) cardurile de pe Acasă și secțiunile profilului din afara ecranului nu se mai așază și nu se mai desenează (content-visibility);
@@ -2178,6 +2178,33 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .mediaAlbum nav button { padding:9px 13px; min-height:44px; border-radius:20px; color:var(--tx2); }
 .mediaAlbum nav button[aria-pressed="true"] { color:var(--tx); background:var(--card); box-shadow:inset 0 0 0 1px var(--line); }
 .mediaAlbumScroll { flex:1; min-height:0; overflow:auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(30%,155px),1fr)); align-content:start; gap:8px; padding:10px 12px calc(18px + var(--safe-b)); }
+.mdlBtn { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:56px; padding:10px 14px; border-radius:14px; background:var(--bg); border:1px solid var(--line); color:var(--tx); text-align:left; }
+.mdlBtn span { display:flex; flex-direction:column; gap:2px; }
+.mdlBtn small { color:var(--tx2); font-size:.85rem; }
+.mdlBtn i { font-style:normal; font-size:1.2rem; color:var(--tx2); }
+.mdlc { margin:0 0 10px; border-radius:14px; border:1px solid var(--line); background:var(--bg); overflow:hidden; }
+.mdlc.on { border-color:var(--acc); }
+.mdlPick { display:flex; flex-direction:column; gap:5px; width:100%; padding:12px 14px; color:var(--tx); text-align:left; }
+.mdlPick:disabled { opacity:.6; }
+.mdlt { display:flex; align-items:center; gap:8px; }
+.mdlt b { font-size:1.02rem; }
+.mdlt em { font-style:normal; font-size:.78rem; padding:2px 8px; border-radius:9px; background:var(--acc); color:#fff; }
+.mdlt em.dim { background:color-mix(in srgb,var(--tx) 12%,transparent); color:var(--tx); }
+.mdlv { display:flex; gap:4px; margin-left:auto; }
+.mdlv i { width:8px; height:8px; border-radius:50%; background:color-mix(in srgb,var(--tx) 18%,transparent); }
+.mdlv i.f { background:var(--acc); }
+.mdls { font-size:.92rem; line-height:1.4; }
+.mdlp,.mdle { font-size:.85rem; color:var(--tx2); }
+.mdle b { color:var(--tx); }
+.mdlx { width:100%; min-height:42px; padding:8px 14px; border-top:1px solid var(--line); color:var(--tx2); font-size:.85rem; text-align:left; text-decoration:underline; text-underline-offset:3px; }
+.udays { display:flex; align-items:flex-end; gap:4px; height:84px; margin:10px 0 6px; }
+.udays span { flex:1; height:100%; display:flex; align-items:flex-end; }
+.udays i { display:flex; align-items:flex-end; width:100%; border-radius:4px; overflow:hidden; background:var(--acc2); }
+.udays b { display:block; width:100%; background:var(--acc); }
+.uleg { display:flex; gap:14px; margin-bottom:8px; font-size:.8rem; color:var(--tx2); }
+.uleg i { display:inline-block; width:10px; height:10px; margin-right:5px; border-radius:3px; }
+.uleg .t { background:var(--acc); } .uleg .p { background:var(--acc2); }
+.umd { margin:-2px 0 10px; font-size:.8rem; line-height:1.4; color:var(--tx2); }
 .lostGrid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:10px 0; }
 .lostGrid button { position:relative; aspect-ratio:3/4; overflow:hidden; border-radius:13px; background:var(--card); padding:0; }
 .lostGrid img { display:block; width:100%; height:100%; object-fit:cover; }
@@ -2278,7 +2305,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .bc-now .bc-more{flex:none;min-width:44px;justify-content:center}
 @media(max-width:600px){.bc-building{grid-template-columns:repeat(var(--cols,4),10px);gap:4px}.bc-building i{height:9px}}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.30.0">
+<link rel="stylesheet" href="worlds.css?v=17.32.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2365,8 +2392,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style>
-<link rel="stylesheet" href="bloc.css?v=17.30.0">
-<link rel="stylesheet" href="fabrica.css?v=17.30.0">
+<link rel="stylesheet" href="bloc.css?v=17.32.0">
+<link rel="stylesheet" href="fabrica.css?v=17.32.0">
 </head>
 <body>
 
@@ -2746,16 +2773,17 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
           <div class="btns" id="stVkWipeWrap" hidden><button type="button" class="btn sm dan" id="stVkWipe">🧹 Șterge cheile din telefon</button></div>
         </div>
       </details>
-      <details class="sadv" id="stModelDet"><summary>⚙️ Modelele <small>Claude pentru personaje; pentru fundal, Haiku</small></summary>
-        <div id="stAntAdv">
-          <label for="stModel">Modelul personajelor</label>
-          <input id="stModel" list="dlModels" placeholder="claude-sonnet-5-5">
-          <datalist id="dlModels"><option value="claude-sonnet-5-5"><option value="claude-opus-5-5"><option value="claude-haiku-5-5"><option value="claude-sonnet-5"></datalist>
-        </div>
-      </details>
+      <h3 class="sh">🧠 Modelele de text</h3>
+      <label id="stModelL">Modelul personajelor<small class="lh">Scrie replicile care contează.</small></label>
+      <button type="button" class="mdlBtn" id="stModelBtn" aria-labelledby="stModelL stModelBtn" aria-haspopup="dialog"></button>
+      <input id="stModel" type="hidden">
+      <div id="stThinkWrap" hidden><label>Cât se gândește înainte să răspundă<small class="lh">Gândirea se plătește ca text scris.</small></label>
+      <div class="seg" id="stThink"><button data-v="low">Puțin</button><button data-v="std">Cât are nevoie</button></div></div>
+      <label id="stAuxL">Modelul din fundal<small class="lh">Rezumate, planuri, verificarea pozelor.</small></label>
+      <button type="button" class="mdlBtn" id="stAuxBtn" aria-labelledby="stAuxL stAuxBtn" aria-haspopup="dialog"></button>
       <h3 class="sh">💸 Costul textului</h3>
       <p class="hint">Reglaje care schimbă doar cât plătești la Claude, nu cum scrie personajul. Implicitul e deja bun.</p>
-      <label>⚡ Amestec Sonnet / Haiku<small class="lh">Mesajele simple le scrie Haiku (de ~15× mai ieftin); tot ce contează (emoție, scene, sfaturi, poze) rămâne pe modelul principal.</small></label>
+      <label>⚡ Amestec<small class="lh">Mesajele simple le scrie modelul din fundal, mult mai ieftin; tot ce contează (emoție, scene, sfaturi, poze) rămâne pe modelul principal.</small></label>
       <div class="seg" id="stSmart"><button data-v="off">Doar principal</button><button data-v="putin">Puțin</button><button data-v="echilibrat">Echilibrat</button><button data-v="mult">Mult</button></div>
       <p class="hint">Puțin: doar „ok / haha / noapte bună”. Echilibrat: și replicile scurte de zi cu zi; în grup, cele care se alătură discuției. Mult: și replicile mai lungi, fără emoție sau decizii; modelul principal scrie tot regulat, ca personajul să-și păstreze vocea. Fiecare personaj poate avea nivelul lui: profil → ⚡ Amestec.</p>
       <label>🧾 Câte mesaje recente primește personajul<small class="lh">Restul e în rezumat. Mai multe = ține minte mai bine, costă mai mult.</small></label>
@@ -2930,11 +2958,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     <div class="panel sec" data-panel="cost" data-title="Consum" hidden>
       <div class="cost" id="stCost"></div>
       <div id="stStat"></div>
-      <details class="sadv"><summary>✏️ Preț personalizat <small>doar dacă vrei altul decât cel automat</small></summary>
-        <label for="stPin">Preț $/1M tokeni: intrare · ieșire</label>
-        <div style="display:flex;gap:8px"><input id="stPin" inputmode="decimal" placeholder="auto"><input id="stPout" inputmode="decimal" placeholder="auto"></div>
-        <div class="hint">Gol = automat după model (Sonnet 5.5: 2 · 10; Opus 5.5: 4 · 20; Haiku 5.5: 0,10 · 0,50). Estimare, nu factura oficială.</div>
-      </details>
+      <p class="hint">E o estimare făcută din tokenii raportați de Anthropic, nu factura oficială. Prețul unui model îl poți corecta din Claude și chei → Modelele de text.</p>
       <div class="btns"><button type="button" class="btn sm" id="stCostReset">Resetează contorul</button></div>
     </div>
 
@@ -2975,31 +2999,32 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </section>
-<script src="jurnal.js?v=17.30.0"></script>
-<script src="native.js?v=17.30.0"></script>
-<script src="conversation-core.js?v=17.30.0"></script>
-<script src="memory-core.js?v=17.30.0"></script>
-<script src="app.js?v=17.30.0"></script>
-<script src="app-pastrare.js?v=17.30.0"></script>
-<script src="app-poze.js?v=17.30.0"></script>
-<script src="app-fidelitate.js?v=17.30.0"></script>
-<script src="app-cerere.js?v=17.30.0"></script>
-<script src="app-grupuri.js?v=17.30.0"></script>
-<script src="app-conversatie.js?v=17.30.0"></script>
-<script src="app-studio.js?v=17.30.0"></script>
-<script src="app-mesaje.js?v=17.30.0"></script>
-<script src="app-profil.js?v=17.30.0"></script>
-<script src="app-apel.js?v=17.30.0"></script>
-<script src="app-editor.js?v=17.30.0"></script>
-<script src="app-setari.js?v=17.30.0"></script>
-<script src="factory-core.js?v=17.30.0"></script>
-<script src="worlds-core.js?v=17.30.0"></script>
-<script src="factory-life.js?v=17.30.0"></script>
-<script src="catalog-core.js?v=17.30.0"></script>
-<script src="catalog.js?v=17.30.0"></script>
-<script src="worlds.js?v=17.30.0"></script>
-<script src="backup-zip.js?v=17.30.0"></script>
-<script src="living-core.js?v=17.30.0"></script>
-<script src="pregatire.js?v=17.30.0"></script>
-<script src="community.js?v=17.30.0"></script></body>
+<script src="jurnal.js?v=17.32.0"></script>
+<script src="native.js?v=17.32.0"></script>
+<script src="conversation-core.js?v=17.32.0"></script>
+<script src="memory-core.js?v=17.32.0"></script>
+<script src="app.js?v=17.32.0"></script>
+<script src="app-pastrare.js?v=17.32.0"></script>
+<script src="app-modele.js?v=17.32.0"></script>
+<script src="app-poze.js?v=17.32.0"></script>
+<script src="app-fidelitate.js?v=17.32.0"></script>
+<script src="app-cerere.js?v=17.32.0"></script>
+<script src="app-grupuri.js?v=17.32.0"></script>
+<script src="app-conversatie.js?v=17.32.0"></script>
+<script src="app-studio.js?v=17.32.0"></script>
+<script src="app-mesaje.js?v=17.32.0"></script>
+<script src="app-profil.js?v=17.32.0"></script>
+<script src="app-apel.js?v=17.32.0"></script>
+<script src="app-editor.js?v=17.32.0"></script>
+<script src="app-setari.js?v=17.32.0"></script>
+<script src="factory-core.js?v=17.32.0"></script>
+<script src="worlds-core.js?v=17.32.0"></script>
+<script src="factory-life.js?v=17.32.0"></script>
+<script src="catalog-core.js?v=17.32.0"></script>
+<script src="catalog.js?v=17.32.0"></script>
+<script src="worlds.js?v=17.32.0"></script>
+<script src="backup-zip.js?v=17.32.0"></script>
+<script src="living-core.js?v=17.32.0"></script>
+<script src="pregatire.js?v=17.32.0"></script>
+<script src="community.js?v=17.32.0"></script></body>
 </html>

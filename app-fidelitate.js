@@ -2989,19 +2989,19 @@ async function duoFaces(blob, A, B){
   return sum(s1) <= sum(s2) ? {n:2, dA:s1[0], dB:s1[1], boxA:f0.box, boxB:f1.box} : {n:2, dA:s2[0], dB:s2[1], boxA:f1.box, boxB:f0.box};
 }
 const duoWorst = F => F && F.n === 2 && F.dA != null && F.dB != null ? Math.max(F.dA, F.dB) : 9;
-async function duoBothPhoto(c0, who, shot, signal, asked){
+async function duoBothPhoto(c0, who, shot, signal, asked, fixNote = ''){
   const A = duoChar(c0, who), B = duoChar(c0, 1 - who);
   let idA = null, idB = null; try{ [idA, idB] = await Promise.all([identityOf(A).catch(e => (jErr(e,'duoBothPhoto'),null)), identityOf(B).catch(e => (jErr(e,'duoBothPhoto'),null))]); }catch(e){jErr(e,'duoBothPhoto');}
   const [fA, fB] = await Promise.all([duoFaceOf(A), duoFaceOf(B)]);
   const bodyOf = async c => (c.photoFull && await DB.get(c.photoFull).catch(e => (jErr(e,'bodyOf'),null))) || await DB.get(c.photo).catch(e => (jErr(e,'bodyOf'),null));
-  const [bA, bB] = await Promise.all([bodyOf(A), bodyOf(B)]);
+  const [gA, gB] = [await groupBody({c:A}, shot), await groupBody({c:B}, shot)], [bA, bB] = [gA || await bodyOf(A), gB || await bodyOf(B)];   // 17.31: corpul real, decupat, fără cap
   if(!fA || !fB) throw new Error('lipsește poza de profil a uneia dintre ele');
   const nA = A.name, nB = B.name, pA = personBrief(A, idA, shot), pB = personBrief(B, idB, shot); shot = requestScene(shot);
   const prompt = `${togetherFraming(shot)}. ${shot}. Exactly two people in this photo, ${nA} and ${nB}, together in the scene described above. Follow the requested mood and composition. Respect the stated ages and keep both characters clothed.
-Image 1 is a close-up of ${nA}'s face; image 2 is a close-up of ${nB}'s face; image 3 shows ${nA}'s whole appearance (body shape, proportions, height, hair); image 4 shows ${nB}'s whole appearance.
+Image 1 is a close-up of ${nA}'s face; image 2 is a close-up of ${nB}'s face; image 3 shows ${nA}'s ${gA ? 'real body, head hidden on purpose' : 'whole appearance'}; image 4 shows ${nB}'s ${gB ? 'real body, head hidden on purpose' : 'whole appearance'}. Each keeps her or his own real proportions from there: bust, waist, hips, build and shoulders.
 ${nA}: ${pA || 'exactly as in images 1 and 3'}.
 ${nB}: ${pB || 'exactly as in images 2 and 4'}.
-They are two different people: keep each one's face, facial features, skin tone, hair and body type exactly as in her own references; do not blend, average or swap their features. One single continuous photograph of the two of them. ${MULTI_ANATOMY} The location, clothing, poses and light come only from the scene description. ${REQUEST_STYLE}`;
+They are two different people: keep each one's face, facial features, skin tone, hair and body type exactly as in her own references; do not blend, average or swap their features. One single continuous photograph of the two of them. ${MULTI_ANATOMY}${fixNote ? ' Most important: ' + fixNote : ''} The location, clothing, poses and light come only from the scene description. ${REQUEST_STYLE}`;
   const one = async () => {
     if(useF3()) return await f3Image(prompt, [fA, fB, bA, bB].filter(Boolean), S.wkSize, signal, 'quiet');
     return await genImage(prompt, fA, signal, fB, {model:'ancorat', force:{two:true}, px1:768, px2:768, extra:[bA, bB].filter(Boolean), quiet:true, why:'duo'});
@@ -3027,7 +3027,7 @@ They are two different people: keep each one's face, facial features, skin tone,
         if(F2.n === 2 && d1 != null && d1 < d0 - .01 && (o0 == null || o1 == null || o1 <= o0 + .03)){ blob = y; F = F2; } }
     }catch(e){ if(e.name === 'AbortError') throw e; }
   }
-  return {blob, prompt, duoF:F, duoNames:[nA, nB]};
+  return {blob, prompt, duoF:F, duoNames:[nA, nB], fds:[{c:A, d:F.dA}, {c:B, d:F.dB}]};
 }
 async function facePass(c, blob, signal, model = 'eco', shot = '', why = 'retus', src = null, area = 'face', extra0 = ''){   // 13.6: extra0 = o cerință în plus (vârsta)   // 9.83 (5): area = 'hair' → doar părul   // 9.35: `src` = altă poză de bază (editor: varianta aleasă)
   const u = URL.createObjectURL(blob); let im;

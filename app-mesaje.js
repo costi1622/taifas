@@ -695,6 +695,7 @@ const FB = [
 async function rateMsg(i, v){
   const m = chat.msgs[i], c = cur; if(!m) return;
   if(v === 1){
+    mdlRate(m, 1);
     if(m.rate === 1){ delete m.rate; c.liked = (c.liked || []).filter(x => x !== plainLike(m.text)); }
     else { m.rate = 1; const t = plainLike(m.text); if(t.length >= 15){ c.liked = [t].concat((c.liked || []).filter(x => x !== t)).slice(0, 3); } relBump(c, 3); toast('👍 Notat. ' + c.name + ' ține minte stilul ăsta.'); }
     await saveChars(); await saveChat(); renderMsgs(); return;
@@ -705,7 +706,7 @@ async function rateMsg(i, v){
     t = t.trim(); if(!t) return;
     c.prefs = (c.prefs || []).filter(x => x.t !== t && !(grp && x.g === grp));    // opusul („prea lung” / „prea scurt”) se înlocuiește
     c.prefs.unshift({t, g:grp || '', ts:Date.now()}); c.prefs = c.prefs.slice(0, 8);
-    m.rate = -1; await saveChars(); await saveChat(); closeSheet(); renderMsgs();
+    mdlRate(m, -1); m.rate = -1; await saveChars(); await saveChat(); closeSheet(); renderMsgs();
     openSheet(`<h4>Reținut ✓ ${esc(c.name)} va ține cont de asta.</h4><div class="pad btns"><button class="btn" data-close>Bine</button><button class="btn pri" id="fbRe">↻ Rescrie răspunsul acum</button></div>`);
     $('#fbRe').onclick = () => { closeSheet(); if(!busy && chat.msgs[i] === m) reply(m, {fix:t}); };
   };
@@ -1727,7 +1728,7 @@ const batchUrl = () => apiUrl('anthropic', '/v1/messages/batches');
 const aHeaders = () => apiHeaders('anthropic', {'content-type':'application/json', 'anthropic-version':'2023-06-01'});
 let batchBroken = false;
 async function jrnBatchSubmit(items){
-  const reqs = items.map((x, i) => ({custom_id:('j' + i + '_' + x.c.id + '_' + x.day).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64), params:{model:modelFor(false), max_tokens:600, system:x.sys, messages:[{role:'user', content:x.prompt}]}}));
+  const reqs = items.map((x, i) => ({custom_id:('j' + i + '_' + x.c.id + '_' + x.day).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64), params:{model:modelFor(false), max_tokens:mdlRoom(modelFor(false), 600), system:x.sys, messages:[{role:'user', content:x.prompt}]}}));
   const r = await fetch(batchUrl(), {method:'POST', headers:aHeaders(), body:safeJSON({requests:reqs})});
   if(!r.ok) throw new Error(await errText(r));
   const j = await r.json(); if(!j.id) throw new Error('batch fără id');
@@ -1799,7 +1800,7 @@ async function laterFlush(){
   try{
     if(!canBatch()) throw new Error('fără lot');
     const pre = Date.now().toString(36);
-    const reqs = items.map((x, i) => ({custom_id:'b' + pre + '_' + i, params:{model:modelFor(true), max_tokens:x.max, system:x.sys, messages:[{role:'user', content:x.text}]}}));
+    const reqs = items.map((x, i) => ({custom_id:'b' + pre + '_' + i, params:{model:modelFor(true), max_tokens:mdlRoom(modelFor(true), x.max || 700), system:x.sys, messages:[{role:'user', content:x.text}]}}));
     const r = await fetch(batchUrl(), {method:'POST', headers:aHeaders(), body:safeJSON({requests:reqs})});
     if(!r.ok) throw new Error(await errText(r));
     const j = await r.json(); if(!j.id) throw new Error('lot fără id');
@@ -2129,6 +2130,7 @@ async function reply(target, opts = {}){
     if(opts.pro || opts.sched) proCount(ch, m);   // 9.96
     if(!eco && !solo && meta.u){ ch.cAt = Date.now(); ch.cTtl = hist === '5m' || S.cacheTtl === '5m' ? '5m' : '1h'; }   // 9.80: doar apelurile care au scris/citit cache-ul
     if(eco) m.eco = true; else delete m.eco;
+    if(meta.model) m.mdl = meta.model;   // 17.32
     m.mixWhy = mix.why;   // 9.60: de ce a ales modelul (pentru depanare și teste)
     // 9.3: de ce s-a rescris tot istoricul în cache (dacă s-a rescris): pentru Consum
     if(meta.u && !solo && !eco && meta.u.cw > 1500 && meta.u.cr < meta.u.cw){
@@ -2377,15 +2379,7 @@ async function allChats(c){
 }
 
 /* consum */
-function priceFor(model){
-  const m = String(model || '').toLowerCase();
-  // 9.17: Haiku 5.5 costă $0,10 / $0,50 (era socotit ca Haiku 4.5, $1 / $5: de 10× prea mult); Fable / Mythos: $10 / $50
-  let p = /fable|mythos/.test(m) ? [10, 50] : m.includes('opus') ? [4, 20] : /haiku-5-5/.test(m) ? [.1, .5] : m.includes('haiku') ? [1, 5] : [2, 10];
-  const pin = parseFloat(String(S.pIn).replace(',', '.')), pout = parseFloat(String(S.pOut).replace(',', '.'));
-  const main = !m.includes('haiku') || String(S.model || '').toLowerCase().includes('haiku');
-  if(main){ if(!isNaN(pin)) p[0] = pin; if(!isNaN(pout)) p[1] = pout; }   // prețul tău personalizat e pentru modelul principal
-  return p;
-}
+// 17.32: prețurile stau în app-modele.js (priceFor)
 function imgPrice(){
   if(lastImgProv === 'runware') return rwPer();   // 9.18: media costului real întors de Runware
   if(S.imgProv === 'worker' && S.cfPlan === 'paid'){ const n = neurPerPhoto(lastImgModel || S.wkModel) || 5000; return neurToday >= 10000 ? n * NEUR_USD : 0; }
@@ -2431,6 +2425,7 @@ function addUsage(cid, usd, kind, tok, tag){
     if(tok){ for(const k of ['inp', 'cw', 'cr', 'out', 'saved']) M[k] = (M[k] || 0) + (tok[k] || 0); M.calls = (M.calls || 0) + 1; if(tok.main) M.mcalls = (M.mcalls || 0) + 1; if(tok.eco){ M.eco = (M.eco || 0) + 1; M.ecoUsd = (M.ecoUsd || 0) + usd; }
       M.tk = M.tk || {}; const T = M.tk[tag] = M.tk[tag] || {inp:0, cw:0, cr:0, out:0, n:0}; for(const k of ['inp', 'cw', 'cr', 'out']) T[k] += tok[k] || 0; T.n++;
       if(tok.uc){ T.uc = T.uc || {}; const U = T.uc[tok.uc] = T.uc[tok.uc] || {inp:0, n:0}; U.inp += tok.inp || 0; U.n++; } }   // 9.95
+    if(tok && tok.mdl) usageModel(u, M, usd, tok, tag); usageDay(u, usd, kind);   // 17.32
     if(cid) u.chars[cid] = (u.chars[cid] || 0) + usd;
     await DB.set('usage', u);
   }).catch(e => jErr(e,'addUsage'));
@@ -2442,8 +2437,8 @@ function recordTokens(cid, usage, model, tag, mult = 1, turn, uc = ''){
   const inp = usage.input_tokens || usage.prompt_tokens || 0, out = usage.output_tokens || usage.completion_tokens || 0;
   const cw = usage.cache_creation_input_tokens || 0, cr = usage.cache_read_input_tokens || 0;
   const cw1h = usage.cache_creation ? (usage.cache_creation.ephemeral_1h_input_tokens || 0) : 0, cw5 = cw - cw1h;
-  const m = String(model).toLowerCase(), rd = /fable|mythos/.test(m) ? .025 : /(sonnet|opus)-5-5/.test(m) ? .05 : .1;   // prețul citirii din cache diferă pe model
+  const rd = cacheRd(model);   // prețul citirii din cache diferă pe model
   const usd = (inp * pin + cw5 * pin * 1.25 + cw1h * pin * 2 + cr * pin * rd + out * pout) / 1e6 * mult;
-  addUsage(cid, usd, 'txt', {inp, cw, cr, out, saved: cr * pin * (1 - rd) / 1e6 * mult, main: model === modelFor(false) || !!turn, eco: !!turn && model !== modelFor(false), uc}, tag);   // 9.95: uc = de unde vine intrarea fără cache
+  addUsage(cid, usd, 'txt', {inp, cw, cr, out, saved: cr * pin * (1 - rd) / 1e6 * mult, main: model === modelFor(false) || !!turn, eco: !!turn && model !== modelFor(false), uc, mdl:mdlId(model), think:usage.output_tokens_details?.thinking_tokens || 0}, tag);   // 9.95: uc = de unde vine intrarea fără cache
 }
 const usd = v => '$' + (v < 10 ? v.toFixed(3) : v.toFixed(2));

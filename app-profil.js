@@ -46,6 +46,7 @@ async function renderCost(){
   $('#stCost').innerHTML = `<b>${usd(tot(M))}</b>luna aceasta · text ${usd(M.txt)} · poze ${usd(M.img)} (${M.n})${M.voc ? ` · voce ${usd(M.voc)} (${M.vn})` : ''}
     ${totIn ? `<div class="row2"><span>Context citit din cache</span><span>${pc}%</span></div><div class="row2"><span>Economisit prin cache</span><span style="color:var(--ok)">${usd(M.saved || 0)}</span></div><div class="row2"><span>Cost mediu pe mesaj</span><span>${usd(M.txt / Math.max(1, M.mcalls || M.calls || 1))}</span></div>` : ''}
     ${M.eco ? `<div class="row2"><span>⚡ Răspunsuri pe Haiku (amestec)</span><span>${M.eco} · ${Math.min(100, Math.round(M.eco / Math.max(1, (((M.tk || {}).chat || {}).n || 0) + (((M.tk || {}).grup || {}).n || 0)) * 100))}% · ${usd(M.ecoUsd || 0)}</span></div>` : ''}
+    ${usageHTML(u, M)}
     ${(() => { const by = Object.entries(M.by || {}).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); if(!by.length) return '';
       { const rest = tot(M) - by.reduce((a, x) => a + x[1], 0); if(rest > .05) by.push(['_rest', rest]); }   // 9.49: ce s-a cheltuit înainte de împărțirea pe categorii
       const mx = Math.max(...by.map(x => x[1]));
@@ -550,7 +551,7 @@ async function charProfile(id, push = true){
     <div class="pfSec"><h3><span>📷 Poze de la ${esc(c.name)}</span></h3><div id="pfPics"></div></div>
     <div class="pfSec"><h3><span>🖼️ Avatar viu</span></h3><div id="pfAv"></div></div>
     <div class="pfSec"><h3><span>😺 Stickere</span></h3><div id="pfStk"></div></div>
-    <div class="pfSec" id="pfMixSec"><h3><span>⚡ Amestec Sonnet / Haiku</span></h3>
+    <div class="pfSec" id="pfMixSec"><h3><span>⚡ Amestec de modele</span></h3>
       <div class="seg pfmix" id="pfMix">${[['', 'Ca în Setări (' + MIX_NAMES[mixGlobal()] + ')'], ['off', 'Doar principal'], ['putin', 'Puțin'], ['echilibrat', 'Echilibrat'], ['mult', 'Mult']].map(([v, l]) => `<button type="button" data-mx="${v}" class="${(c.mix || '') === v ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
       <p class="hint" id="pfMixStat">${esc(pfMixStat(chats))}</p>
       <p class="hint">Pentru conversațiile unde contează fiecare scenă: „Doar principal” sau „Echilibrat”. Pentru discuții ușoare, de zi cu zi: „Mult”. Emoția, sfaturile și cererile importante rămân pe modelul principal la orice nivel.</p></div>
@@ -725,7 +726,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     if(promised && !opt.communityVisit) delete ch.nextShot;
     let shot, where = null, asked = [], together = !!(opt.together || (target && target.together)) && !!S.userPhoto; let sceneOpt = {};   // 10.1
     const tm = {t0:performance.now(), s:{}};   // 9.86 (g): cronometrul pașilor
-    let edited = null, editLog = null, peopleIn = null;
+    let edited = null, editLog = null, peopleIn = null, remake = null, group = null;   // 17.31: cum se reface poza cu mai multe persoane și cine e în ea
     const pjNote = exp => photoJobNote(pj, {scene:shot, where, asked, together, duoBoth, who, people:peopleIn}, (exp || 'clothed') === 'clothed' && exposureMode(shot) === 'clothed');
     if(target && mode === 'edit' && opt.edit){   // 9.40: ✏️ Modifică poza
       const E = opt.edit, base = await DB.get(target.img); if(!base) throw new Error('Nu găsesc poza.');
@@ -752,13 +753,15 @@ async function askPhoto0(spont, target, mode, opt = {}){
       where = target.where || null; asked = target.asked || []; shot = exposureMode(target.scene) === 'clothed' && !asked.some(x => DRINK_ANY.test(x)) ? stripDrinks(target.scene) || target.scene : target.scene; sceneOpt = await sceneOptSame(c, target, opt); pjNote(target.requestedExposure);
       if(duoBoth){
         peopleIn = target.people || {duo:true,self:true,names:[duoNm(c0, 1 - who)]};
-        edited = await duoBothPhoto(c0, who, shot, busy.signal, asked);
+        remake = fix => duoBothPhoto(c0, who, shot, busy.signal, asked, fix); group = [{name:c.name, c}, {name:duoNm(c0, 1 - who), c:duoChar(c0, 1 - who)}];
+        edited = await remake('');
       } else if(target.people){
         const pp = await savedPhotoPerson(c, target.people.pid);
         if(!pp) throw Object.assign(new Error('Reperul celeilalte persoane nu mai este disponibil pentru aceeași scenă.'), {photoKind:'local'});
         peopleIn = target.people;
-        edited = peopleIn.self ? await makeScenePhoto(c, shot, busy.signal, {together:true, partner:pp, asked})
-          : await otherPhoto(c, pp, shot, busy.signal, asked);
+        remake = peopleIn.self ? fix => makeScenePhoto(c, shot, busy.signal, {together:true, partner:pp, asked, ...(fix ? {fixNote:fix} : {})}) : fix => otherPhoto(c, pp, shot, busy.signal, asked, fix);
+        if(peopleIn.self) group = [{name:c.name, c}, {name:pp.name, blob:pp.blob, box:pp.box, key:'om:' + (pp.id || pp.name), hint:pp.desc}];
+        edited = await remake('');
       } else if(target.together && !together){
         throw Object.assign(new Error('Pentru aceeași poză împreună, adaugă din nou fotografia ta de profil.'), {photoKind:'local'});
       }
@@ -796,14 +799,16 @@ async function askPhoto0(spont, target, mode, opt = {}){
       if(duoBoth && !together){
         const pp = duoChar(c0, 1 - who);   // 14.4: generarea cu reperele amândurora + verificarea fiecărei fețe
         if(pp && pp.photo && c.photo){ peopleIn = {names:[pp.name], self:true, pid:'duo:' + (pp.id || 1 - who), duo:true};
-          edited = await duoBothPhoto(c0, who, shot, busy.signal, asked); }
+          remake = fix => duoBothPhoto(c0, who, shot, busy.signal, asked, fix); group = [{name:c.name, c}, {name:pp.name, c:pp}]; edited = await remake(''); }
         else throw Object.assign(new Error('Pentru un cadru cu două personaje, Taifas are nevoie de o poză de profil pentru fiecare.'), {photoKind:'local'});
       }
       // 9.43: o persoană din viața personajului (prietenă, soră, coleg…): aceeași persoană de fiecare dată, alta decât personajul
       else if(pl.people && pl.people.length && S.people !== 'off' && !together){
         const pp = await personFor(c, ch, pl.people[0], busy.signal);
         shot = pl.planned; peopleIn = {names:[pp.name], self:pl.self, pid:pp.id};
-        edited = pl.self ? await makeScenePhoto(c, shot, busy.signal, {together:true, partner:pp, asked}) : await otherPhoto(c, pp, shot, busy.signal, asked);
+        remake = pl.self ? fix => makeScenePhoto(c, shot, busy.signal, {together:true, partner:pp, asked, ...(fix ? {fixNote:fix} : {})}) : fix => otherPhoto(c, pp, shot, busy.signal, asked, fix);
+        if(pl.self) group = [{name:c.name, c}, {name:pp.name, blob:pp.blob, box:pp.box, key:'om:' + (pp.id || pp.name), hint:pp.desc}];
+        edited = await remake('');
       }
     }
     // 9.92: motorul unic: generarea + garanția + finisarea (și pentru editări și pozele împreună)
@@ -822,9 +827,13 @@ async function askPhoto0(spont, target, mode, opt = {}){
     const studioDiagnostic = {};
     const renderOpt = {together, asked, mediaRequest:opt.mediaRequest || (!spont ? photoAsk(ch,m) : ''), miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont,
       verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,usePortraitBody:chatBodyKey(c) === c.photo};
-    const R = edited ? await finishPerson(c, edited, shot, busy.signal, {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))})
+    if(together && !group && S.userPhoto) group = [{name:c.name, c}, {name:S.userName.trim() || 'the user', blob:await DB.get(S.userPhoto).catch(e => (jErr(e,'askPhoto0'),null)), box:S.userBox, key:S.userPhoto, hint:S.userPhys}];
+    const finishOpt = {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))};
+    const R = edited && remake && exposure === 'clothed' && plannedExposure === 'clothed'   // 17.31: și pozele cu două persoane trec prin verificare (cel mult o refacere)
+        ? await anatomyGuard(async fix => finishPerson(c, fix ? await remake(fix) : edited, shot, busy.signal, finishOpt), {shot, people:group ? 2 : 1, signal:busy.signal, cid:c.id, tm, max:1, group, phys:{v:{}, props:drinkProps(photoCleanWords(shot))}})
+      : edited ? await finishPerson(c, edited, shot, busy.signal, finishOpt)
       : (publishDirect || together || sceneOpt.partner || duoBoth || peopleIn) && (sceneOpt.requestedExposure || exposureMode(shot)) === 'clothed'
-        ? await anatomyGuard(fix => renderPerson(c, shot, busy.signal, fix ? {...renderOpt, fixNote:fix} : renderOpt), {shot, people:together || sceneOpt.partner || duoBoth ? 2 : peopleIn ? 'more than one' : 1, signal:busy.signal, cid:c.id, tm, char:chatIdentity ? c : null, opt:renderOpt, phys:chatIdentity ? physCheck(c, framingOf(shot), shot) : {v:{}, props:drinkProps(photoCleanWords(shot))}})   // 17.12: garda de anatomie unde poarta obișnuită nu ajungea
+        ? await anatomyGuard(fix => renderPerson(c, shot, busy.signal, fix ? {...renderOpt, fixNote:fix} : renderOpt), {shot, people:together || sceneOpt.partner || duoBoth ? 2 : peopleIn ? 'more than one' : 1, signal:busy.signal, cid:c.id, tm, group, char:chatIdentity ? c : null, opt:renderOpt, phys:chatIdentity ? physCheck(c, framingOf(shot), shot) : {v:{}, props:drinkProps(photoCleanWords(shot))}})   // 17.12: garda de anatomie unde poarta obișnuită nu ajungea
         : await renderPerson(c,shot,busy.signal,renderOpt);
     const tVerify = performance.now();
     reviewScene = shot;
@@ -832,6 +841,8 @@ async function askPhoto0(spont, target, mode, opt = {}){
       age:canonicalPhotoAge(c),ageSource:photoAgeSource(c),ageDelta:R.lk?.age??null,ageInfo:R.lk?.ageInfo??null,runware:rwImageMeta.get(R.blob)||R.runwareMeta||null,calls:rwCalls.filter(x=>x.i>rwC0).map(({i,...x})=>x)});
     if(!publishDirect && sceneOpt.composition && !chatIdentity) throw Object.assign(new Error('Poza a rămas nepublicată: lipsește portretul necesar verificării cadrului individual.'),{photoKind:'local',reviewBlob:R.blob,photoDiagnostic:{...diagnosticBase(),status:'nepublicată'}});
     if(R.bodyFar?.length) R.lookWarn = [...(R.lookWarn || []), ...R.bodyFar.map(k => k + ' diferit de profil')];   // 17.27
+    if(R.groupFar?.length) R.lookWarn = [...(R.lookWarn || []), ...R.groupFar];   // 17.31
+    if(group) groupLog({fds:R.fds || [{c, d:R.fd}], groupCmp:R.groupCmp}, 'chat');
     if(R.faceFar != null) R.lookWarn = [...(R.lookWarn || []), 'fața seamănă ' + R.faceFar + '%'];   // 17.28
     if(R.faceSoft?.length) R.lookWarn = [...(R.lookWarn || []), ...R.faceSoft];
     if(R.anatomyLog?.some(x => x.verdict === 'neverificată')) R.lookWarn = [...(R.lookWarn || []), 'poza n-a putut fi verificată'];
@@ -884,7 +895,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     if(sceneOpt.composition) m.photoComposition = sceneOpt.composition; else delete m.photoComposition;
     if(sceneOpt.requestedExposure) m.requestedExposure = sceneOpt.requestedExposure; else delete m.requestedExposure;
     addUsage(c0.id, imgPrice(), 'img'); if(duo){ m.who = who; if(duoBoth) m.duoBoth = true; else delete m.duoBoth; }
-    if(edited && edited.duoF){ const F = edited.duoF, pc = d => d == null ? null : idPct(d); m.duoId = [pc(F.dA), pc(F.dB)]; m.duoNm = edited.duoNames; const lo = m.duoId.filter(x => x != null); if(F.n < 2) m.lookWarn = (m.lookWarn || []).concat('nu se văd amândouă fețele'); else if(lo.length && Math.min(...lo) < idPct(idMax(c))) R.faceWarn = Math.min(...lo); } else delete m.duoId;   // 14.4
+    if(R.duoF){ const F = R.duoF, pc = d => d == null ? null : idPct(d); m.duoId = [pc(F.dA), pc(F.dB)]; m.duoNm = R.duoNames; const lo = m.duoId.filter(x => x != null); if(F.n < 2) m.lookWarn = (m.lookWarn || []).concat('nu se văd amândouă fețele'); else if(lo.length && Math.min(...lo) < idPct(idMax(c))) R.faceWarn = Math.min(...lo); } else delete m.duoId;   // 14.4
     if(bd != null) m.bd = Math.round(bd * 1000) / 1000; else delete m.bd;
     if(bodyWarn != null) m.bodyWarn = bodyWarn; else delete m.bodyWarn;   // 9.85 (6)
     if(faceWarn != null) m.faceWarn = faceWarn; else delete m.faceWarn;   // 9.92 (3)
@@ -1186,11 +1197,11 @@ JSON: {"name":"the name (or a fitting Romanian first name if none)","gender":"wo
   return {id:rec.id, name:rec.name, blob:b, box, desc};
 }
 // poza doar cu cealaltă persoană (fără personaj): portretul ei e reperul feței; verificare că nu seamănă cu personajul
-async function otherPhoto(c, pp, shot, signal, asked){
+async function otherPhoto(c, pp, shot, signal, asked, fixNote = ''){
   const st = c.stil || 'photo', fr = framingOf(shot), face = await cropFace(pp.blob, pp.box || null);
   const prompt = `${stilLead(st)}${asked && asked.length ? `REQUESTED, must be clearly visible: ${asked.join('; ')}. ` : ''}${stilFrame(st, fr.p)}. ${requestScene(shot)}. The reference image is a close-up of ${pp.name}'s face: keep exactly this face and identity. ${pp.name}: ${pp.desc}. This photo shows ${pp.name}, not ${c.name}. An adult, fully clothed, ordinary everyday photo. ${st === 'photo' ? REQUEST_STYLE : STIL_TAG[st]}`;
   const gen = async extra => useF3() ? await f3Image(prompt + extra, [face], S.wkSize, signal) : await genImage(prompt + extra, face, signal, null, {model:S.wkChat || 'ancorat', force:{two:false, px:512}, p1:prompt + extra, why:'oameni'});
-  let blob = await gen('');
+  let blob = await gen(fixNote ? ' Most important: ' + fixNote : '');
   const d = (await localFace(blob, c)).d;
   if(d != null && d < .45){ pstage(signal, '👥 Semăna cu ' + c.name + ', o reface', 80); blob = await gen(` ${pp.name} looks clearly different from ${c.name}.`); addUsage(c.id, imgPrice(), 'img', null, 'oameni'); }
   return {prompt, blob};

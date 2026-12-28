@@ -1003,7 +1003,7 @@ function socPicOk(a, b){
 async function socPicSend(s, o, shot, t){
   S.socPicAt = Date.now(); saveSettings();
   const u = S.userName.trim() || 'el';
-  let {blob} = await anatomyGuard(fix => photoTogether([s, o], shot + ', ordinary smartphone photo, natural light', null, s, 'poze', fix), {shot, people:2, cid:s.id, max:1});   // 17.12
+  let {blob} = await checkedTogether([s, o], shot + ', ordinary smartphone photo, natural light', null, s, 'poze', {max:1});   // 17.12
   try{ if(blob.type === 'image/png') blob = await toJpeg(blob, 2048, .92); }catch(e){jErr(e,'socPicSend');}
   const k = await saveImg(blob), tid = s.thread || 'main';
   const ch = cur === s && chat && (chat.tid || 'main') === tid ? chat : live && live.c && live.c.id === s.id && (live.ch.tid || 'main') === tid ? live.ch : await loadChat(s, tid);
@@ -1127,7 +1127,7 @@ async function plotReveal(c, ch){
   const P = S.plot; if(!P) return;
   const u = S.userName.trim() || 'el', people = Object.keys(P.roles).map(charById).filter(Boolean), others = people.filter(o => o !== c).map(o => o.name).join(' și ');
   if(people.length > 1 && S.socPics !== 'off' && S.imgProv !== 'none' && people.every(o => o.photo)){
-    try{ const bdShot = `${people.slice(0, 3).map(o => o.name).join(' and ')} together at home in the evening, smiling at the camera, holding balloons and a small birthday cake with candles, festive but casual, warm indoor light`; let {blob} = await anatomyGuard(fix => photoTogether(people.slice(0, 3), bdShot, null, c, 'poze', fix), {shot:bdShot, people:Math.min(3, people.length), cid:c.id, max:1});   // 17.12
+    try{ const bdShot = `${people.slice(0, 3).map(o => o.name).join(' and ')} together at home in the evening, smiling at the camera, holding balloons and a small birthday cake with candles, festive but casual, warm indoor light`; let {blob} = await checkedTogether(people.slice(0, 3), bdShot, null, c, 'poze', {max:1});   // 17.12
       try{ if(blob.type === 'image/png') blob = await toJpeg(blob, 2048, .92); }catch(e){jErr(e,'plotReveal');}
       ch.msgs.push({id:uid(), role:'ai', img:await saveImg(blob), text:'', scene:'surpriza de ziua lui', people:people.map(o => o.id), ts:Date.now(), life:true}); await saveChat(c, ch); }catch(e){jErr(e,'plotReveal');}
   }

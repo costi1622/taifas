@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.30.0';
+const APP_VER = '17.32.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -74,7 +74,7 @@ const DB = {
 
 /* ───────── stare ───────── */
 const DEF = {
-  prov:'anthropic', key:'', elKey:'', model:'claude-sonnet-5-5',
+  prov:'anthropic', key:'', elKey:'', model:'claude-sonnet-5-5', think:'low',
   userName:'', userAbout:'', len:'mediu', font:16,
   imgProv:'none',
   wkBase:'', wkTok:'', wkModel:'eco', wkSize:'768x1024',
@@ -626,7 +626,7 @@ const thinkPad = new Set(), THINK_ROOM = 3000;
 async function stream0(sys, msgs, opts = {}){
   try{
     if(opts.groupSession) return await streamOnce(sys, msgs, opts);
-    const meta = opts.meta || {}, room = o => thinkPad.has(modelFor(o.aux || o.eco)) ? {...o, meta, max:(o.max || 700) + THINK_ROOM} : {...o, meta};
+    const meta = opts.meta || {}, room = o => ({...o, meta, max:mdlRoom(modelFor(o.aux || o.eco), o.max || 700)});   // 17.32: și pentru cele care gândesc mereu
     const out = await streamOnce(sys, msgs, room(opts)), thought = (meta.blocks || []).some(b => /thinking/.test(b));
     if(meta.stop !== 'max_tokens' || !thought && String(out).trim() || thinkPad.has(meta.model) || opts.onText && String(out).trim()) return out;
     thinkPad.add(meta.model); return await streamOnce(sys, msgs, room(opts));
@@ -642,7 +642,7 @@ function geCredit(e){ return /credit balance|insufficient (?:credit|funds)|credi
 function geStopError(e){ return geCredit(e) || e?.code === 'GROUP_BUDGET'; }
 function geCost(u, model){
   const [a,b]=priceFor(model), w=u.cache_creation_input_tokens||0, h=u.cache_creation?.ephemeral_1h_input_tokens||0, r=u.cache_read_input_tokens||0;
-  const rd=/fable|mythos/i.test(model)?.025:/(sonnet|opus)-5-5/i.test(model)?.05:.1;
+  const rd=cacheRd(model);
   return ((u.input_tokens||0)*a+(w-h)*a*1.25+h*a*2+r*a*rd+(u.output_tokens||0)*b)/1e6;
 }
 // Estimate text tokens from actual UTF-8 payload, not one token per byte.
@@ -1142,6 +1142,7 @@ async function streamOnce(sys, msgs, {max = 700, signal, onText, cid, aux, meta,
   const ttl = conv && !aux && !eco && !cold && S.cacheTtl !== '5m' ? '1h' : '';
   const httl = ttl && hist === '5m' ? '' : ttl;   // 9.49: cache inteligent: istoricul pe 5 min cât vorbiți repede (fișa rămâne pe 1 oră)
   if(!hasKey('anthropic')) throw new Error(vaultOn() ? 'Seiful (Worker-ul) nu are cheia Anthropic.' : 'Lipsește cheia Anthropic. Deschide Setări.');
+  if(groupSession && mdlThinks(model)) max += 1500;   // 17.32: gândirea intră în aceeași limită
   const payload={model,max_tokens:max,stream:true,system:[{type:'text',text:sys,...(conv?{cache_control:ttl?{type:'ephemeral',ttl:'1h'}:{type:'ephemeral'}}:{})}],messages:provMsgs(conv?msgs:msgs.map(x=>x._cache||x._cacheAt!=null?{...x,_cache:false,_cacheAt:null}:x),httl)};
   if(groupSession && cid){
     payload.system=giStaticBlocks(sys,!!conv);
@@ -1150,12 +1151,14 @@ async function streamOnce(sys, msgs, {max = 700, signal, onText, cid, aux, meta,
     groupSession.stats.context={system:giBytes(payload.system),history:giBytes(payload.messages),blocks:payload.system.map(b=>giBytes(b.text)),model,max,cache:!!conv};
   }
   if(groupSession) giThinking(payload);
-  if(tag==='pozeai' && !/^claude-haiku(?:-|$)/i.test(String(model))) payload.thinking=visualThinking(model);
+  if(tag==='pozeai' && !/^claude-haiku(?:-|$)/i.test(String(model)) && !mdlThinks(model)) payload.thinking=visualThinking(model);
+  mdlPayload(payload, model);
   const reservation=groupSession?geReserve(groupSession,payload.system,payload.messages,max,model,!!conv):0;
   if(groupSession) groupSession.stats.attempted=(groupSession.stats.attempted||0)+1;
-  let res; try{ res = await fetch(apiUrl('anthropic', '/v1/messages'), {method:'POST', signal, headers:apiHeaders('anthropic', {
+  const send = () => fetch(apiUrl('anthropic', '/v1/messages'), {method:'POST', signal, headers:apiHeaders('anthropic', {
         'content-type':'application/json', 'anthropic-version':'2023-06-01'}),
-        body: safeJSON(payload)}); }catch(e){if(groupSession) giAccount(groupSession,null,model,reservation,cid,false,'');throw e;}
+        body: safeJSON(payload)});
+  let res; try{ res = await send(); if(res.status === 400 && mdlRefused(400, await errText(res), payload, model)) res = await send(); }catch(e){if(groupSession) giAccount(groupSession,null,model,reservation,cid,false,'');throw e;}
   if(!res.ok){ if(groupSession) groupSession.stats.rejected=(groupSession.stats.rejected||0)+1; const e=new Error(await errText(res));e.http=res.status;if(meta){meta.model=model;meta.max=max;}if(groupSession)giProviderDiag(groupSession,e,cid?charById(cid):null,meta);throw e; }
   const rd = res.body.getReader(), dec = new TextDecoder();
   let buf = '', full = '', usage = null, stop = null, ended = false; const blocks=new Set();

@@ -429,10 +429,11 @@ const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 function fidHead(c){
   const h = $('#pfFidH'); if(!h || !profIs(c)) return;
   const photo = (c.stil || 'photo') === 'photo', K = c.photo && photo ? kitState(c) : null, kb = kitBusy.has(c.id);
-  const a = auditOf(c), fresh = auditFresh(c), open = auditOpen(c), s = statsOf(c), et = etalonOf(c), last = et[et.length - 1], must = mustOf(c), sc = idScore(c);   // 11.6 (F6)
+  const a = auditOf(c), fresh = auditFresh(c), open = auditOpen(c), s = statsOf(c), et = etalonOf(c), last = et[et.length - 1], must = mustOf(c), sc = idScore(c), rl = realScore(c);   // 11.6 (F6); 17.31
   const chip = (t, v, w) => v == null ? '' : `<span class="fidchip${w ? ' w' : ''}">${t} <b>${v}${typeof v === 'number' ? '%' : ''}</b></span>`;
-  h.innerHTML = `<b>🎯 Fidelitatea · ${esc(c.name)}</b>${sc ? `<div class="idbig"><b>${sc.n}</b><span>/100 · nota de identitate<small>${sc.low.length ? 'Cele mai mari scăderi: ' + sc.low.map(p => esc(p.l) + ' −' + p.lost.toFixed(1) + ' p').join(', ') : 'totul e în regulă'}</small></span></div>` : ''}
-    ${sc ? '<details class="hint"><summary>Din ce se calculează nota</summary><p>Nota arată separat reperele existente și asemănarea măsurată. Un unghi fără procent poate conta ca reper dacă este acceptat. Un profil complet poate avea sub 100.</p><ul>' + sc.parts.map(p => '<li>' + esc(p.l) + ' · ' + Math.round(p.v * 100) + '% · −' + p.lost.toFixed(1) + ' p</li>').join('') + '</ul></details>' : ''}
+  h.innerHTML = `<b>🎯 Fidelitatea · ${esc(c.name)}</b>${rl && rl.n != null ? `<div class="idbig" id="pfReal"><b>${rl.n}</b><span>/100 · nota din pozele reale<small>ultimele ${plural(rl.all, 'poză', 'poze')}: ${rl.parts.map(p => esc(p.l) + ' ' + p.v + '%').join(' · ')}</small></span></div>` : rl ? `<p class="hint" id="pfReal">Nota din pozele reale apare după încă ${plural(rl.left, 'poză', 'poze')}.</p>` : ''}
+    ${sc ? `<div class="idbig sub"><b>${sc.n}</b><span>/100 · nota reperelor<small>${sc.low.length ? 'Cele mai mari scăderi: ' + sc.low.map(p => esc(p.l) + ' −' + p.lost.toFixed(1) + ' p').join(', ') : 'totul e în regulă'}</small></span></div>` : ''}
+    ${sc ? '<details class="hint"><summary>Din ce se calculează nota</summary><p>Nota reperelor spune cât de bine e pregătit personajul; nota din pozele reale spune cum ies pozele. Un unghi fără procent poate conta ca reper dacă este acceptat. Un profil complet poate avea sub 100.</p><ul>' + sc.parts.map(p => '<li>' + esc(p.l) + ' · ' + Math.round(p.v * 100) + '% · −' + p.lost.toFixed(1) + ' p</li>').join('') + '</ul></details>' : ''}
     <div class="fidchips">${chip('👤 fața', s.face, s.face != null && s.face < 70)}${chip('🧍 corpul', s.body, s.body != null && s.body < 70)}${chip('🎨 culori', s.look, s.look != null && s.look < 70)}${s.n ? `<span class="fidchip dim">din ${plural(s.n, 'poză', 'poze')}</span>` : '<span class="fidchip dim">cifrele apar de la prima poză</span>'}</div>
     ${c.photo && photo ? '<div class="btns"><button class="btn sm" id="pfLook">🎛️ Reglează aspectul</button></div>' : ''}`;
   const st = (k, t) => { const e = $('#pfFs_' + k); if(e) e.textContent = t; };
@@ -484,11 +485,11 @@ function studioState(c){
 }
 function drawStudio(){
   const el = $('#pfStudioMain'), c = studioChar(); if(!el || !c) return;
-  const st = studioState(c), sc = c.photo ? idScore(c) : null, why = st.k === 'lipsa' && c.photo ? kitWhy.get(c.id) : '';
-  const sig = JSON.stringify([c.id, st.k, st.t, st.d, st.b, st.l, sc && sc.n, why]);
+  const st = studioState(c), sc = c.photo ? idScore(c) : null, why = st.k === 'lipsa' && c.photo ? kitWhy.get(c.id) : '', rl = realScore(c), big = rl && rl.n != null ? {n:rl.n, t:'în poze'} : sc ? {n:sc.n, t:'repere'} : null;   // 17.31
+  const sig = JSON.stringify([c.id, st.k, st.t, st.d, st.b, st.l, big, why]);
   if(el.dataset.sig !== sig){
     el.dataset.sig = sig; el.dataset.k = st.k;
-    el.innerHTML = `<div class="studioTop"><div role="status" aria-live="polite"><b>${st.k === 'lucru' ? '<span class="spin"></span> ' : ''}${esc(st.t)}</b><p>${esc(st.d)}</p>${st.l && st.l.length ? `<ul class="studioList">${st.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>${sc ? `<span class="studioScore" aria-label="Fidelitate ${sc.n} din 100"><b>${sc.n}</b><small>din 100</small></span>` : ''}</div>
+    el.innerHTML = `<div class="studioTop"><div role="status" aria-live="polite"><b>${st.k === 'lucru' ? '<span class="spin"></span> ' : ''}${esc(st.t)}</b><p>${esc(st.d)}</p>${st.l && st.l.length ? `<ul class="studioList">${st.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>${big ? `<span class="studioScore" aria-label="${big.t === 'repere' ? 'Nota reperelor' : 'Nota din pozele reale'}: ${big.n} din 100"><b>${big.n}</b><small>${big.t}</small></span>` : ''}</div>
       ${why ? `<p class="studioWhy" id="pfKitWhy"><b>De ce n-a mers:</b> ${esc(why)}</p>` : ''}
       ${st.b ? `<button class="btn${st.sec ? '' : ' pri'}" id="pfVerifyStudio">${esc(st.b)}</button>` : ''}`;
   }

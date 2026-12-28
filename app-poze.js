@@ -1742,11 +1742,11 @@ const AUDIT_SCALE = {
 };
 /* 17.27: evaluatorul nu mai dă doar un verdict. Enumeră fiecare mână văzută, numără brațele, cănile din jurul persoanei și citește vârsta;
    aplicația numără singură. Un „ok” spus din grabă nu mai trece o a treia mână. */
-async function anatomyAudit(blob, shot, people, signal, cid, bust, ref){
+async function anatomyAudit(blob, shot, people, signal, cid, bust, ref, group){
   const pr = bust && bust.props || {};   // 17.18: ochelari și obiecte neinvitate
   const keys = !bust ? [] : bust.v ? Object.keys(bust.v) : ['bust'];   // 17.17: bust = {v:{cheie:nivel}} (sau vechiul {lvl})
   const cupAsk = pr.drink || pr.drinkMax;
-  const imgs = [await blobToB64(await toJpeg(blob, 1024, .86))]; if(ref) imgs.push(await blobToB64(await toJpeg(ref, 1024, .88)));
+  const imgs = [await blobToB64(await toJpeg(blob, 1024, .86))]; if(ref) imgs.push(await blobToB64(await toJpeg(ref, 1024, .88))); else if(group) imgs.push(await blobToB64(await toJpeg(group.img, 1536, .88)));   // 17.31
   const faceAsk = (+people || 1) === 1 && !/\b(?:from behind|from the back|back view|profile|looking away|silhouette)\b/i.test(String(shot || ''));
   const j = await evalJSON('You audit generated photos for anatomy defects only. Be precise; answer with JSON only.', [{role:'user', images:imgs, text:
 `${ref ? 'Image 1 is the generated photo to audit. Image 2 only shows the same person\'s real body (head hidden on purpose) for comparison.\n' : ''}Requested scene: "${requestScene(shot).slice(0, 600)}". Expected number of people in the photo: ${people || 1}.
@@ -1757,7 +1757,7 @@ Audit ONLY anatomy and physical coherence, not identity, style or beauty. For ev
 - two people merged, sharing a limb, or limbs passing through bodies; the same person or face duplicated; a person in the photo who was not requested;
 - an object held in a hand that is melted, doubled or impossibly gripped; a limb or joint bent in an impossible way.
 Cropping, occlusion, hands out of frame, motion blur and small background people are NOT defects. If unsure, answer "ok".
-${pr.glasses ? 'Also report "glasses": "yes" if the main person wears any glasses or sunglasses on the face, "no" if the face is clearly bare of them, "unsure" otherwise. This does not change the anatomy verdict.\n' : ''}${cupAsk ? 'Also report "cups": how many cups, mugs, drinking glasses, bottles or cans are in the main person\'s hands or on the surface right in front of or beside her/him (0 if none; ignore far background shelves).' + (pr.drink ? ' And "drink": "yes" only if one of them is in a hand, otherwise "no".' : '') + ' This does not change the anatomy verdict.\n' : ''}${pr.age ? 'Also report "age": the apparent age of the main person in years, one honest number, judged from the face; 0 if the face is not clear. This does not change the anatomy verdict.\n' : ''}${keys.length ? 'Also rate the main person on these fixed scales, judged against her/his own frame; describe what is there, do not flatter; 0 if not visible or unsure. This does not change the anatomy verdict.\n' + keys.map(k => AUDIT_SCALE[k]).join('\n') + '\n' : ''}${ref ? 'Then put the two bodies side by side and compare image 1 with image 2, relative to the shoulder width and head size, judging the shape under the clothes and allowing for pose and distance. "cmp": for bust, build and hips say "same", "smaller"/"slimmer"/"narrower" or "larger"/"heavier"/"wider" for a difference you can clearly see, "much ..." for a big one, "hidden" when a garment, object or crop hides it. Be strict: generated photos tend to shrink the body toward an average figure, the bust most of all; say "same" for the bust only when it is just as wide and projects just as far as in image 2. "bustPct": the widest width of the bust as a percentage of the shoulder width, estimated in image 1 and then in image 2, two honest numbers, 0 where a garment, arm or object hides it. This does not change the anatomy verdict.\n' : ''}${faceAsk ? 'Also report "face": "covered" if a phone, hand or object covers part of the face, "tinted" if the face has an unnatural color cast that the rest of the skin does not have, otherwise "clear".\n' : ''}JSON: {"hands":["left: …"],"arms":0,"verdict":"ok|bad","people":0,"issue":"","fix":""${keys.map(k => ',"' + k + '":0').join('')}${pr.glasses ? ',"glasses":"yes|no|unsure"' : ''}${cupAsk ? ',"cups":0' : ''}${pr.drink ? ',"drink":"yes|no"' : ''}${pr.age ? ',"age":0' : ''}${ref ? ',"cmp":{"bust":"","build":"","hips":""},"bustPct":[0,0]' : ''}${faceAsk ? ',"face":"clear|covered|tinted"' : ''}}
+${pr.glasses ? 'Also report "glasses": "yes" if the main person wears any glasses or sunglasses on the face, "no" if the face is clearly bare of them, "unsure" otherwise. This does not change the anatomy verdict.\n' : ''}${cupAsk ? 'Also report "cups": how many cups, mugs, drinking glasses, bottles or cans are in the main person\'s hands or on the surface right in front of or beside her/him (0 if none; ignore far background shelves).' + (pr.drink ? ' And "drink": "yes" only if one of them is in a hand, otherwise "no".' : '') + ' This does not change the anatomy verdict.\n' : ''}${pr.age ? 'Also report "age": the apparent age of the main person in years, one honest number, judged from the face; 0 if the face is not clear. This does not change the anatomy verdict.\n' : ''}${keys.length ? 'Also rate the main person on these fixed scales, judged against her/his own frame; describe what is there, do not flatter; 0 if not visible or unsure. This does not change the anatomy verdict.\n' + keys.map(k => AUDIT_SCALE[k]).join('\n') + '\n' : ''}${ref ? 'Then put the two bodies side by side and compare image 1 with image 2, relative to the shoulder width and head size, judging the shape under the clothes and allowing for pose and distance. "cmp": for bust, build and hips say "same", "smaller"/"slimmer"/"narrower" or "larger"/"heavier"/"wider" for a difference you can clearly see, "much ..." for a big one, "hidden" when a garment, object or crop hides it. Be strict: generated photos tend to shrink the body toward an average figure, the bust most of all; say "same" for the bust only when it is just as wide and projects just as far as in image 2. "bustPct": the widest width of the bust as a percentage of the shoulder width, estimated in image 1 and then in image 2, two honest numbers, 0 where a garment, arm or object hides it. This does not change the anatomy verdict.\n' : ''}${group && !ref ? groupAsk(group) : ''}${faceAsk ? 'Also report "face": "covered" if a phone, hand or object covers part of the face, "tinted" if the face has an unnatural color cast that the rest of the skin does not have, otherwise "clear".\n' : ''}JSON: {"hands":["left: …"],"arms":0,"verdict":"ok|bad","people":0,"issue":"","fix":""${keys.map(k => ',"' + k + '":0').join('')}${pr.glasses ? ',"glasses":"yes|no|unsure"' : ''}${cupAsk ? ',"cups":0' : ''}${pr.drink ? ',"drink":"yes|no"' : ''}${pr.age ? ',"age":0' : ''}${ref ? ',"cmp":{"bust":"","build":"","hips":""},"bustPct":[0,0]' : ''}${group && !ref ? ',"bodies":[{"name":"","bust":"","build":"","hips":""}]' : ''}${faceAsk ? ',"face":"clear|covered|tinted"' : ''}}
 "issue": the defect in Romanian, max 8 words ("" if ok). "fix": one short English instruction for regenerating, saying exactly where each of the affected person's two arms and hands should be (e.g. "her left hand rests on the table, her right arm holds the phone out of frame") ("" if ok).`}], {max:1500, signal, cid, aux:true, tag:'pozeai'}, x => x && /^(?:ok|bad)$/.test(String(x.verdict || '').trim().toLowerCase()));
   const hands = Array.isArray(j?.hands) ? j.hands.filter(x => String(x || '').trim().length > 1 && !/^(?:none|no hands?)\b/i.test(String(x).trim())) : [], arms = Math.round(+j?.arms || 0);
   const extra = (+people || 1) === 1 && (hands.length > 2 || arms > 2);
@@ -1776,7 +1776,7 @@ ${pr.glasses ? 'Also report "glasses": "yes" if the main person wears any glasse
   const pct = ref && Array.isArray(j?.bustPct) ? j.bustPct.map(x => +x || 0) : [];
   if(!cmp.bust && !/hidden|unclear/.test(yn(j?.cmp?.bust)) && pct[0] > 30 && pct[1] > 30){ const q = pct[0] / pct[1]; if(q < .92) cmp.bust = -1; else if(q > 1.12) cmp.bust = 1; if(cmp.bust && !seenB.includes('bust')) seenB.push('bust'); }
   const soft = faceAsk && /covered|tinted/.test(yn(j?.face)) ? [yn(j.face) === 'covered' ? 'față acoperită' : 'culoare ciudată pe față'] : [];
-  return {m, px, cmp, seenB, pct, soft, hands:hands.length, arms, cups, ...(age ? {age} : {}), extra, bust:m.bust || 0, verdict, people:Number.isFinite(+j?.people) ? +j.people : null, issue:verdict === 'bad' ? issue || (extra ? HAND_EXTRA : 'anatomie greșită') : issue, fix:String(j?.fix || '').trim().slice(0, 300)};
+  return {m, px, cmp, seenB, pct, soft, group:groupRead(group, j), hands:hands.length, arms, cups, ...(age ? {age} : {}), extra, bust:m.bust || 0, verdict, people:Number.isFinite(+j?.people) ? +j.people : null, issue:verdict === 'bad' ? issue || (extra ? HAND_EXTRA : 'anatomie greșită') : issue, fix:String(j?.fix || '').trim().slice(0, 300)};
 }
 /* make(fix) generează poza (fix = corecția pentru reîncercare); returnează {blob,...} sau un blob.
    17.27: o singură socoteală pentru tot: cel mult o.max refaceri (2 în chat, 1 la cele făcute singure), fiecare cu corecția a ceea ce s-a
@@ -1788,13 +1788,15 @@ async function anatomyGuard(make, o = {}){
   const ph = o.phys || (o.bust ? {v:{bust:o.bust.lvl}} : null);   // 17.17: toate trăsăturile măsurate (bustul inclus)
   const log = [], max = o.max ?? 2, isRes = x => x && typeof x === 'object' && !(x instanceof Blob); let best = null, last = null, bodyTry = 0;
   const ref = o.char ? await guardBodyRef(o.char, o.shot, o.opt) : null, skipB = physChangeAsked(o.shot);
-  const done = x => { if(isRes(x)) x.anatomyLog = log; return x; };
+  const group = !o.char && o.group ? await groupRefs(o.group, o.shot) : null, tried = [];   // 17.31
+  const done = x => { if(isRes(x)) x.anatomyLog = log; if(o.char) fidKeep(o.char, x, tried); return x; };
   const hold = (blob, why) => Object.assign(new Error(`Poza a rămas nepublicată: ${why} (și după ${log.length} încercări). Verifică manual fotografia sau cere-o din nou.`), {photoKind:'local', reviewBlob:blob, anatomyLog:log, photoDiagnostic:{version:APP_VER, status:'nepublicată', anatomy:log}});
   const lim = o.char ? idMax(o.char) : null, far = d => lim != null && d != null && d > lim; let faceTry = 0;
   for(let t = 0;; t++){
+    if(isRes(r)) tried.push(r);
     const blob = r && r.blob ? r.blob : r, tA = performance.now(); let a = null; const fdP = o.char ? guardFace(o.char, r, o.shot) : Promise.resolve(null);
     let why = '';
-    try{ a = await anatomyAudit(blob, o.shot, o.people, o.signal, o.cid, ph, ref); }
+    try{ a = await anatomyAudit(blob, o.shot, o.people, o.signal, o.cid, ph, ref, group); }
     catch(e){   // evaluatorul indisponibil nu blochează poza, dar motivul rămâne scris
       if(e.name === 'AbortError') throw e; jErr(e,'anatomyGuard'); why = e.why || String(e.message || e).slice(0, 200);
       if(e.refusal && ph){   // a refuzat: se întreabă doar despre mâini, vârstă și obiecte, fără corp
@@ -1806,19 +1808,20 @@ async function anatomyGuard(make, o = {}){
     if(!a){ if(best) break; log.push({verdict:'neverificată', issue:'', why, ...(fd != null ? {fd} : {})}); if(far(fd)){ const y = await guardFaceFix(o.char, r, fd, o.shot, o.signal); r = y.r; fd = y.fd; } if(isRes(r)){ if(fd != null) r.fd = fd; r.faceFar = far(fd) ? idPct(fd) : null; } return done(r); }
     const px = a.px || [], cmp = Object.fromEntries(Object.entries(a.cmp || {}).filter(([k]) => !skipB.has(k))), soft = a.soft || [], bad = a.verdict === 'bad';
     // unde s-a putut compara cu reperul, hotărăște comparația; nota pe scară rămâne pentru rest
-    const drift = [...new Set([...(ph ? physDrift(a.m, ph.v || {}).filter(k => !(a.seenB || []).includes(k)) : []), ...Object.keys(cmp)])];
-    log.push({verdict:a.verdict, issue:a.issue, hands:a.hands, arms:a.arms, ...(fd != null ? {fd} : {}), ...(a.age ? {age:a.age, ageRef:ph.props.age.at} : {}), ...(ph ? {m:a.m, ref:ph.v || {}, px} : {}), ...(ref ? {cmp, ...(a.pct?.[0] && a.pct?.[1] ? {pct:a.pct} : {})} : {}), ...(soft.length ? {soft} : {}), ...(a.noBody ? {noBody:a.noBody} : {}), ...(t ? {retry:last} : {})});
-    const clean = !bad && !px.length && !drift.length && !soft.length;
+    const drift = [...new Set([...(ph ? physDrift(a.m, ph.v || {}).filter(k => !(a.seenB || []).includes(k)) : []), ...Object.keys(cmp)])], gd = a.group.diff;
+    if(isRes(r)){ r.bodyCmp = ref && (a.seenB || []).length ? Math.max(0, ...Object.values(cmp).map(Math.abs)) : null; if(group) r.groupCmp = a.group.seen; }
+    log.push({verdict:a.verdict, issue:a.issue, hands:a.hands, arms:a.arms, ...(fd != null ? {fd} : {}), ...(a.age && ph?.props?.age ? {age:a.age, ageRef:ph.props.age.at} : {}), ...(ph ? {m:a.m, ref:ph.v || {}, px} : {}), ...(ref ? {cmp, ...(a.pct?.[0] && a.pct?.[1] ? {pct:a.pct} : {})} : {}), ...(soft.length ? {soft} : {}), ...(group ? {group:gd.map(d => d.name + ': ' + PHYS[d.k].ro)} : {}), ...(a.noBody ? {noBody:a.noBody} : {}), ...(t ? {retry:last} : {})});
+    const clean = !bad && !px.length && !drift.length && !soft.length && !gd.length;
     if(clean && far(fd)){ const y = await guardFaceFix(o.char, r, fd, o.shot, o.signal); r = y.r; fd = y.fd; }   // totul e bun, doar fața s-a îndepărtat: se retușează doar ea
     if(isRes(r) && fd != null) r.fd = fd;
     if(clean && !far(fd)) return done(r);
-    const score = (ph ? physScore(a.m, ph.v || {}) : 0) + Object.values(cmp).reduce((s, n) => s + 3 * Math.abs(n), 0) + 4 * soft.length + (far(fd) ? 2 + 40 * (fd - lim) : 0) + 20 * px.length + (bad ? 1000 : 0);
-    if(!best || score < best.score) best = {r, fd, faced:clean, blob:r && r.blob ? r.blob : r, score, px, drift, soft, bad, issue:a.issue};
+    const score = (ph ? physScore(a.m, ph.v || {}) : 0) + Object.values(cmp).reduce((s, n) => s + 3 * Math.abs(n), 0) + 3 * gd.reduce((s, d) => s + Math.abs(d.n), 0) + 4 * soft.length + (far(fd) ? 2 + 40 * (fd - lim) : 0) + 20 * px.length + (bad ? 1000 : 0);
+    if(!best || score < best.score) best = {r, fd, faced:clean, blob:r && r.blob ? r.blob : r, score, px, drift, soft, gd, bad, issue:a.issue};
     if(clean && faceTry++) break;   // fața: retuș, o singură poză nouă, apoi cea mai apropiată
     if(t >= max || (!clean && !bad && !px.length && bodyTry >= (Object.keys(cmp).length || soft.length ? 2 : 1))) break;   // fără reper alături, scara e aproximativă: o singură refacere
     if(!clean && !bad && !px.length) bodyTry++;
-    last = [bad ? a.issue : '', ...px, ...drift, ...soft, far(fd) ? 'fața' : ''].filter(Boolean).join(',');
-    if(o.signal) pstage(o.signal, bad ? `🖐 Refac poza (${a.issue})` : `👗 Refac poza (${[...px, ...drift, ...soft, ...(far(fd) ? ['fața diferită de profil'] : [])].map(k => PHYS[k] ? PHYS[k].ro + ' diferit de profil' : k).join(', ')})`, 70);
+    last = [bad ? a.issue : '', ...px, ...drift, ...gd.map(d => d.name + ': ' + d.k), ...soft, far(fd) ? 'fața' : ''].filter(Boolean).join(',');
+    if(o.signal) pstage(o.signal, bad ? `🖐 Refac poza (${a.issue})` : `👗 Refac poza (${[...px, ...drift, ...new Set(gd.map(d => 'corpul lui ' + d.name)), ...soft, ...(far(fd) ? ['fața diferită de profil'] : [])].map(k => PHYS[k] ? PHYS[k].ro + ' diferit de profil' : k).join(', ')})`, 70);
     // 17.27.1: doar corpul e greșit → se îndreaptă pe poza deja bună; dacă nu iese, abia apoi o poză nouă
     if(ref && !bad && !px.length && !soft.length && Object.keys(cmp).length && bodyTry === 1){
       let y = null; try{ y = await bodyRepair(o.char, r, ref, o.shot, o.signal, cmp); }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'bodyRepair'); }
@@ -1827,12 +1830,13 @@ async function anatomyGuard(make, o = {}){
     // o mână în plus: dacă scena nu are nevoie de mâini, cadrul nou le lasă afară; altfel, corecția spune unde stă fiecare
     const handsFree = bad && a.extra && !(+o.people > 1) && !HANDS_SAID.test(requestScene(o.shot)) && photoCameraMode(o.shot) !== 'mirror' && framingOf(String(o.shot || '')).k !== 'full';
     const fix = [bad ? (handsFree ? HANDS_OUT : [a.fix, 'Natural human anatomy: exactly two arms and two hands per person, five fingers on each fully visible hand, nothing extra or merged.'].filter(Boolean).join(' ')) : '',
-      ...px.map(k => propFix(k, ph)), ph ? physFix(Object.fromEntries(Object.entries(a.m).filter(([k]) => !(a.seenB || []).includes(k))), ph.v || {}) : '', cmpFix(cmp), soft.length ? 'The whole face is visible, unobstructed, in the same natural light and skin tone as the neck.' : '', far(fd) ? FACE_FIX : ''].filter(Boolean).join(' ');
+      ...px.map(k => propFix(k, ph)), ph ? physFix(Object.fromEntries(Object.entries(a.m).filter(([k]) => !(a.seenB || []).includes(k))), ph.v || {}) : '', cmpFix(cmp), groupFix(gd), soft.length ? 'The whole face is visible, unobstructed, in the same natural light and skin tone as the neck.' : '', far(fd) ? FACE_FIX : ''].filter(Boolean).join(' ');
     try{ r = await make(fix); }catch(e){ if(e.name === 'AbortError' || bad) throw e; jErr(e,'anatomyGuard'); break; }
   }
   if(best.bad) throw hold(best.blob, best.issue);
   if(best.px.length) throw hold(best.blob, best.px.join(', '));
   if(far(best.fd) && !best.faced){ const y = await guardFaceFix(o.char, best.r, best.fd, o.shot, o.signal); best.r = y.r; best.fd = y.fd; }
+  if(isRes(best.r) && best.gd.length) best.r.groupFar = [...new Set(best.gd.map(d => `${d.name}: ${PHYS[d.k].ro} diferit de profil`))];   // 17.31
   if(isRes(best.r)){ if(best.fd != null) best.r.fd = best.fd; best.r.faceFar = far(best.fd) ? idPct(best.fd) : null; best.r.bodyFar = best.drift.map(k => PHYS[k].ro); best.r.faceSoft = best.soft; }
   return done(best.r);
 }
@@ -1907,10 +1911,12 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     const head = `${togetherFraming(sc)}. ${sc}.${ownFix ? ` Most important: ${ownFix}` : ''} Exactly two people in this photo, ${c.name} and ${u}, together in the scene described above. ${MULTI_ANATOMY}`;
     const tail = `Keep both identities exactly as in the references: the same faces, ages, skin tones, hair and body types. One single continuous photograph; the location, clothing, poses and light come only from the scene description. ${photoSt ? REQUEST_STYLE : stil}`;
     const pPair = `${head} The reference image shows the two of them side by side: on the LEFT is ${c.name} (${meT}); on the RIGHT is ${u}${uPhys ? ' (' + idCut(uPhys, 300) + ')' : ''}. ${tail}${P ? ` ${u} is a different person from ${c.name}; both are adults, fully clothed, ordinary everyday photo.` : ''}`;
-    const pTwo = `${head} Image 1 is a close-up of ${c.name}'s face (${meT}); image 2 is a close-up of ${u}'s face${uPhys ? ' (' + idCut(uPhys, 300) + ')' : ''}. ${tail}${P ? ` ${u} is a different person from ${c.name}; both are adults, fully clothed, ordinary everyday photo.` : ''}`;
+    const pals = [{name:c.name, c}, {name:u, blob:me, box:ub, key:P ? 'om:' + (P.id || P.name) : S.userPhoto, hint:uPhys}];   // 17.31: și corpurile
+    const LY = await groupLayout(pals.map(p => p.name), [await cropFace(full, cb), await cropFace(me, ub)], [await groupBody(pals[0], sc), await groupBody(pals[1], sc)], useF3() ? 10 : 4);
+    const pTwo = `${head} Image 1 is a close-up of ${c.name}'s face (${meT}); image 2 is a close-up of ${u}'s face${uPhys ? ' (' + idCut(uPhys, 300) + ')' : ''}. ${LY.say ? LY.say + ' ' : ''}${tail}${P ? ` ${u} is a different person from ${c.name}; both are adults, fully clothed, ordinary everyday photo.` : ''}`;
     const model = S.imgProv === 'worker' ? (S.wkChat || S.wkModel) : undefined;
-    if(useF3()) return {prompt:pTwo, blob: await f3Image(pTwo, [await cropFace(full, cb), await cropFace(me, ub)], S.wkSize, signal)};   // 9.43
-    if(S.imgProv === 'worker') return {prompt:pTwo, blob: await genImage(pTwo, await cropFace(full, cb), signal, await cropFace(me, ub), {model, p1:pPair, one:ref})};
+    if(useF3()) return {prompt:pTwo, blob: await f3Image(pTwo, LY.imgs, S.wkSize, signal)};   // 9.43
+    if(S.imgProv === 'worker') return {prompt:pTwo, blob: await genImage(pTwo, LY.imgs[0], signal, LY.imgs[1], {model, p1:pPair, one:ref, extra:LY.imgs.slice(2)})};
     return {prompt:pPair, blob: await genImage(pPair, ref, signal, null, {model})};
   }
   const phys = opt.chatIdentity ? chatIdentityText(c, id, {shot, faceOnly:fr && fr.faceOnly, exposure:opt.requestedExposure || exposureMode(shot)}) : physFull(c, id) ? ` Her/his permanent physical traits (exactly as in the reference): ${physFull(c, id)}.` : '';

@@ -875,7 +875,7 @@ function idScore(c){
   if(wantBody(c).length){ const nB = wantBody(c).length, bv = bsheetOf(c).filter(x => !x.weak), bd = bv.filter(x => x.bd != null);
     add('corpRepere', 'acoperirea fișei corpului', bv.length / nB, 5);
     if(bd.length) add('corp', 'asemănarea siluetelor măsurabile', bd.reduce((a,x) => a + bodyPct(x.bd),0) / bd.length / 100, 5); }
-  const s = statsOf(c); if(s.face != null && s.nf >= 3) add('chat', 'fața în pozele din chat', s.face / 100, 20); if(s.body != null && s.nb >= 3) add('chatCorp', 'corpul în pozele din chat', s.body / 100, 10);
+  // 17.31: pozele reale au nota lor (realScore); aici rămân doar reperele
   const a = auditOf(c); add('desc', 'descrierea verificată cu pozele', !a ? 0 : !auditFresh(c) ? .5 : auditOpen(c).length ? .6 : 1, 5);
   const W = parts.reduce((x, p) => x + p.w, 0); if(!W) return null;
   const n = Math.round(100 * parts.reduce((x, p) => x + p.v * p.w, 0) / W);

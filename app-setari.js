@@ -3,11 +3,11 @@
 const aiReady = () => hasKey('anthropic');
 const FIELDS = {stElKey:'elKey', stKey:'key', stModel:'model', stUser:'userName', stAbout:'userAbout', stBday:'userBday',
   stWkBase:'wkBase', stWkTok:'wkTok', stWkModel:'wkModel', stWkSize:'wkSize',
-  stPin:'pIn', stPout:'pOut', stVkBase:'wkBase', stVkTok:'wkTok', stRwKey:'rwKey'};
+  stVkBase:'wkBase', stVkTok:'wkTok', stRwKey:'rwKey'};
 const SEGS = {stCallClips:'callClips', stCallReal:'callReal', stRw:'rw', stRwCap:'rwCap', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stCfCap:'cfCap', stCfPlan:'cfPlan', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stVault:'vault', stCallAmb:'callAmb', stTypeReal:'typeReal', stImgRoute:'imgRoute', stCfFallback:'cfFallback', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stPov:'pov', stShotPrev:'shotPrev'};
 SEGS.stVoiceReal = 'voiceReal';   // 12.9
 SEGS.stVid = 'vid'; SEGS.stVidQ = 'vidQ'; SEGS.stVidS = 'vidS';   // 13.5
-SEGS.stCallPre = 'callPre';   // 14.2
+SEGS.stThink = 'think'; SEGS.stCallPre = 'callPre';   // 14.2
 SEGS.stVidFid = 'vidFid';   // 14.0   // 13.8: o singură alegere, pentru video-uri și apeluri
 let setPanel = null, setPanelPushed = false;
 /* 8.7: actualizare din aplicație. Codul vine oricum din rețea la pornire;
@@ -122,6 +122,7 @@ function openSetPanel(p, push = true){
   $('#stScroll').scrollTop = 0;
   if(p === 'img'){ loadNeurons(); drawChatHint(); }
   if(p === 'ai'){ $('#stVaultDet').open = S.vault === 'on'; const wc = $('#stWkConn'); if(wc) wc.open = !String(S.wkBase || '').trim(); const rk = $('#stRwKeyDet'); if(rk) rk.open = !!String(S.rwKey || '').trim(); }   // 12.8: cheile și Worker-ul stau aici
+  if(p === 'ai') drawModels();   // 17.32
   if(p === 'me') drawMe();
   if(p === 'data') drawBk();
   if(p === 'jurnal' && window.TaifasJurnal) TaifasJurnal.draw($('#stJurBox')).catch(e => jErr(e,'openSetPanel'));   // 17.25
@@ -143,7 +144,7 @@ function renderSetSummary(){
   $('#stMeAv').textContent = (nm || '?')[0].toUpperCase();
   $('#stMeName').textContent = nm || 'Tu';
   $('#stMeSub').innerHTML = aiReady() ? `<span style="color:var(--ok)">● conectat</span> · ${chars.length} ${chars.length === 1 ? 'personaj' : 'personaje'}` : '<span style="color:var(--err)">● lipsește cheia</span>';
-  $('#sum_ai').innerHTML = hasKey('anthropic') ? `<span class="ok">✓</span> Claude · ${esc(S.model || DEF.model)}${vaultOn() ? ' · 🔐 seif' : ''}` : '<span class="bad">lipsește cheia</span>';
+  $('#sum_ai').innerHTML = hasKey('anthropic') ? `<span class="ok">✓</span> ${esc(mdlName(S.model || DEF.model))}${vaultOn() ? ' · 🔐 seif' : ''}` : '<span class="bad">lipsește cheia</span>';
   $('#sum_me').textContent = nm ? nm + (S.userAbout.trim() ? ' · ' + S.userAbout.trim() : '') : 'Cum să-ți spună personajele';
   const ip = S.imgProv !== 'worker' ? 'Oprite' : S.rw === 'on' ? '⚡ Runware' + (S.rwCap && S.rwCap !== 'none' ? ' · plafon $' + String(S.rwCap).replace('.', ',') + '/zi' : ' · fără plafon') + (S.cfFallback === 'free' ? ' · rezervă Cloudflare' : '') : '☁️ Cloudflare · ' + (S.wkModel || 'eco');   // 12.8
   $('#sum_img').textContent = ip;
@@ -194,7 +195,7 @@ function healthIssues(){
 }
 async function renderDash(){
   const ai = $('#dAi'); if(!ai) return;
-  const key = hasKey('anthropic'), mdl = String(S.model || DEF.model).replace(/^claude-/, '').replace(/-(\d+)-(\d+)$/, ' $1.$2');
+  const key = hasKey('anthropic'), mdl = mdlName(S.model || DEF.model);
   ai.textContent = key ? mdl.charAt(0).toUpperCase() + mdl.slice(1) : 'fără cheie';
   ai.parentElement.className = 'stile ' + (key ? 'ok' : 'bad');
   const im = $('#dImg'), sub = $('#dImgSub');
@@ -992,6 +993,7 @@ function bind(){
     saveSettings(); syncSegs(); toast('🧹 Cheile au fost scoase din telefon');
   });
   $('#stExport').onclick = () => exportAll(false);
+  $('#stModelBtn').onclick = () => modelSheet(false); $('#stAuxBtn').onclick = () => modelSheet(true);   // 17.32
   $('#stLost').onclick = () => lostPhotosSheet().catch(e => { jErr(e,'lostPhotos'); toast('Căutarea nu a reușit: ' + e.message, 4000); });   // 17.30
   $('#stExportShare').onclick = () => exportAll(true);
   $('#btnHomeMore').onclick = () => sheet([
@@ -1083,6 +1085,7 @@ async function init(){
   // 14.9: setul Animas extins + redare hibridă: clipuri pentru reacții, gură sincronizată procedural pe text în timpul vorbirii.
   if((S.sv || 0) < 47){ S.callTalk = 'hybrid'; S.sv = 47; saveSettings(); }   // 9.51: cache-ul de 5 min a dus la rescrieri complete după pauze de 5-60 min (mai scump decât economia)
   if(fixSettings()) saveSettings();   // 17.18
+  if(mdlMigrate()) saveSettings();   // 17.32
   onlyOurProviders();   // 9.19: la fiecare pornire (și după o restaurare dintr-un backup vechi)
   if(cspSync(true)) return;   // 8.20: adresă nouă → repornim o dată, ca politica de securitate să o permită
   chars = (await DB.get('chars') || []).filter(c => c && c.id && c.name);

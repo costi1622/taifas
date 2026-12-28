@@ -419,3 +419,132 @@ async function sendRequest(c, shot, signal, fix, opt, id, fr, R){
   }
   return {prompt:second ? text : alone, blob, engine:'creator', refs, sref:!!place, retTried:tried};
 }
+
+/* ═════════ 17.31: mai multe persoane în aceeași poză ═════════
+   Până acum pozele cu mai multe personaje primeau doar fețele (corpurile, doar la duo și cu tot cu decor). Acum fiecare persoană vine cu
+   corpul ei real, decupat și fără cap; la recepție evaluatorul compară fiecare corp cu al lui, nu doar numără mâinile.
+   Persoana = {name, c} (personaj) sau {name, blob, box, key, hint} (tu ori cineva din viața ei). */
+async function groupBody(p, shot){
+  const fr = framingOf(shot);
+  if(exposureMode(shot) !== 'clothed' || fr.faceOnly || fr.k === 'close') return null;
+  try{
+    if(p.c) return !p.c.photo || looksYoung(p.c) || (p.c.stil || 'photo') !== 'photo' ? null : (await bodyRefFor(p.c, shot, {sceneWardrobe:true}))?.blob || null;
+    if(!p.blob || !p.box || !(p.box.h > 0) || p.box.h > .3) return null;   // portret de aproape: corpul nu se vede
+    return await headHide(await bodyOnNeutral(p.blob, 'n:' + p.key), 'hn:' + p.key);
+  }catch(e){ jErr(e,'groupBody'); return null; }
+}
+// corpurile unul lângă altul, la aceeași înălțime, pe același fond neutru
+async function bodyLineup(blobs){
+  const urls = blobs.map(b => URL.createObjectURL(b));
+  try{
+    const ims = await Promise.all(urls.map(loadImgEl)), H = 1024, gap = 48, ws = ims.map(im => im.naturalWidth * H / im.naturalHeight);
+    const W = ws.reduce((a, w) => a + w, 0) + gap * (ims.length + 1), s = Math.min(1, 1536 / W), cv = document.createElement('canvas'); cv.width = Math.round(W * s); cv.height = Math.round(H * s);
+    const g = cv.getContext('2d'); g.fillStyle = '#b9b9b9'; g.fillRect(0, 0, cv.width, cv.height);
+    let x = gap; ims.forEach((im, i) => { g.drawImage(im, x * s, 0, ws[i] * s, H * s); x += ws[i] + gap; });
+    return await new Promise(r => cv.toBlob(r, 'image/jpeg', .93));
+  } finally { urls.forEach(u => URL.revokeObjectURL(u)); }
+}
+/* locurile de reper: întâi fețele, apoi corpurile. Modelul obișnuit primește 4 imagini: la 2 persoane, fiecare corp are imaginea lui;
+   la 3, corpurile stau pe o singură imagine; la 4, fețele ocupă tot și corpurile rămân descrise în cuvinte. */
+async function groupLayout(names, faces, bodies, max = 4){
+  const imgs = faces.slice(0, max), free = max - imgs.length, has = bodies.map((b, i) => b ? i : -1).filter(i => i >= 0); let say = '';
+  if(has.length && free > 0){
+    if(has.length <= free){ say = has.map(i => { imgs.push(bodies[i]); return `Image ${imgs.length} shows ${names[i]}'s real body, head hidden on purpose.`; }).join(' '); }
+    else { const L = await bodyLineup(has.map(i => bodies[i])); imgs.push(L); say = `Image ${imgs.length} shows the real bodies, heads hidden on purpose, from left to right: ${has.map(i => names[i]).join(', ')}.`; }
+    say += ' Each person keeps her or his own real proportions from there: bust, waist, hips, build and shoulders. The clothes and poses come only from the scene.';
+  }
+  return {imgs, say, bodies:has.length && free > 0 ? has.length : 0};
+}
+function groupHint(p){
+  if(!p.c) return idCut(p.hint || '', 160);
+  const id = p.c.faceBox && p.c.faceBox.k === p.c.photo ? p.c.faceBox : null, a = requestAge(p.c, id);
+  return idCut([`a ${a ? a + '-year-old ' : ''}${personWords(p.c, id).noun}`, faceWords(p.c, id, '')].filter(Boolean).join('; '), 200);
+}
+// ce primește evaluatorul: corpurile reale puse alături + după ce recunoaște pe fiecare
+async function groupRefs(list, shot){
+  if(!list || list.length < 2 || S.imgCheck === 'off' || !aiReady() || physChangeAsked(shot).size) return null;
+  const out = []; for(const p of list){ const b = await groupBody(p, shot); if(b) out.push({name:p.name, hint:groupHint(p), b}); }
+  if(!out.length) return null;
+  try{ return {img:await bodyLineup(out.map(x => x.b)), list:out.map(({name, hint}) => ({name, hint}))}; }catch(e){ jErr(e,'groupRefs'); return null; }
+}
+const groupAsk = g => `Image 2 shows the real bodies of the people expected in the photo, heads hidden on purpose, from left to right: ${g.list.map(p => `${p.name} (${p.hint})`).join('; ')}. Recognise each of them in image 1 by face, hair and age. "bodies": one item per person from that list, comparing her or his body in image 1 with the real one, relative to the shoulder width and head size, judging the shape under the clothes and allowing for pose and distance: for bust, build and hips say "same", "smaller"/"slimmer"/"narrower" or "larger"/"heavier"/"wider" for a difference you can clearly see, "much ..." for a big one, "hidden" when a garment, person, object or crop hides it. Generated group photos tend to give everyone the same average figure: look for that. This does not change the anatomy verdict.\n`;
+function groupRead(g, j){
+  const diff = [], seen = {}; if(!g || !Array.isArray(j?.bodies)) return {diff, seen};
+  for(const b of j.bodies){ const p = g.list.find(x => pnorm(x.name) === pnorm(b?.name || '')); if(!p) continue;
+    for(const k of CMP_KEYS){ const w = String(b[k] || '').trim().toLowerCase(); if(!w || /hidden|unclear|unsure/.test(w)) continue; const n = CMP_LEVEL(w); seen[p.name] = Math.max(seen[p.name] || 0, Math.abs(n)); if(n) diff.push({name:p.name, k, n}); } }
+  return {diff, seen};
+}
+const groupFix = diff => diff.map(d => `${d.name}'s ${d.k} must match her or his own body image, clearly ${{bust:['larger', 'smaller'], build:['heavier', 'slimmer'], hips:['wider', 'narrower']}[d.k][d.n < 0 ? 0 : 1]} than in the previous attempt.`).join(' ');
+// aceeași poză, pe trei porțiuni care se suprapun, fiecare mărită; pătratele fețelor revin la coordonatele pozei întregi
+async function facesUpClose(blob){
+  const u = URL.createObjectURL(blob), out = [];
+  try{
+    const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight, side = Math.min(W, H, Math.max(W, H) * .5), wide = W >= H, n = 3;
+    for(let i = 0; i < n; i++){
+      const x = wide ? (W - side) * i / (n - 1) : 0, y = wide ? 0 : (H - side) * i / (n - 1), w = wide ? side : W, h = wide ? H : side, k = Math.min(2.5, 1216 / Math.max(w, h));
+      const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.getContext('2d').drawImage(im, x, y, w, h, 0, 0, cv.width, cv.height);
+      for(const f of await faceDescs(await new Promise(r => cv.toBlob(r, 'image/jpeg', .94)))) if(f && f.d && f.box) out.push({...f, box:{x:x + f.box.x / k, y:y + f.box.y / k, w:f.box.w / k, h:f.box.h / k}});
+    }
+  } finally { URL.revokeObjectURL(u); }
+  return out;
+}
+// fiecare față din poză, împerecheată cu persoana ei (cea mai bună potrivire întâi)
+async function groupFaces(blob, people){
+  const got = (await faceDescs(blob).catch(e => (jErr(e,'groupFaces'),[]))).filter(f => f && f.d && f.box);
+  if(got.length < people.length) for(const f of await facesUpClose(blob).catch(e => (jErr(e,'groupFaces'),[]))){   // fețe mici în cadru larg
+    const c = b => [b.x + b.w / 2, b.y + b.h / 2]; if(!got.some(g => { const [x, y] = c(g.box), [u, v] = c(f.box); return Math.hypot(x - u, y - v) < Math.max(g.box.w, f.box.w) * .6; })) got.push(f);
+  }
+  const refs = await Promise.all(people.map(c => refDescs(c).catch(e => (jErr(e,'groupFaces'),[]))));
+  const pairs = []; got.forEach((f, i) => refs.forEach((R, k) => { const L = R.filter(r => r.length === f.d.length); if(L.length) pairs.push({i, k, d:Math.min(...L.map(r => fdist(f.d, r)))}); }));
+  pairs.sort((a, b) => a.d - b.d); const out = people.map(() => null), used = new Set();
+  for(const p of pairs) if(!out[p.k] && !used.has(p.i)){ out[p.k] = {d:p.d, box:got[p.i].box}; used.add(p.i); }
+  return {n:got.length, f:out};
+}
+async function groupFaceFix(blob, people, shot, signal, pay){
+  let F = await groupFaces(blob, people); const tried = new Set();
+  for(let r = 0; r < 2 && fixBudget(); r++){
+    const i = F.f.map((x, k) => ({x, k})).filter(o => o.x && o.x.d > FACE_RET && !tried.has(o.k)).sort((a, b) => b.x.d - a.x.d)[0]?.k; if(i == null) break;
+    tried.add(i); if(signal) pstage(signal, `✨ Potrivește fața lui ${people[i].name}`, 90);
+    try{
+      const b = F.f[i].box; facePickFor.set(blob, [b.x + b.w / 2, b.y + b.h / 2]);
+      const y = await facePass(people[i], blob, signal, rwFor('ancorat') ? 'ancorat' : 'eco', shot, 'retus'); if(!y) continue; pay();
+      const G = await groupFaces(y, people);
+      if(G.f[i] && G.f[i].d < F.f[i].d - .01 && F.f.every((x, k) => k === i || !x || G.f[k] && G.f[k].d <= x.d + .03)){ blob = y; F = G; }
+    }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'groupFaceFix'); }
+  }
+  return {blob, F};
+}
+// poza cu mai multe personaje, cu verificare și cu măsurătorile puse în dreptul fiecăruia
+async function checkedTogether(people, shot, signal, by, tag, o = {}){
+  const list = people.filter(c => c.photo).map(c => ({name:c.name, c}));
+  const r = await anatomyGuard(fix => photoTogether(people, shot, signal, by, tag, fix), {shot, people:people.length, signal, cid:by.id, group:list, ...o});
+  r.warn = r.warn || {}; if(r.groupFar?.length) r.warn.lookWarn = r.groupFar;
+  groupLog(r, tag); return r;
+}
+
+/* ── jurnalul pozelor reale ── */
+// o linie pentru poza publicată; încercările aruncate nu rămân în statistică
+function fidKeep(c, x, tried){
+  if(!c || charById(c.id) !== c || !x || typeof x !== 'object' || x instanceof Blob) return;
+  for(const y of tried) if(y && y.fidE && y.fidE !== x.fidE && c.fid) c.fid = c.fid.filter(e => e !== y.fidE);
+  const e = x.fidE || fidLog(c, x, {kind:'chat'}); if(!e) return; x.fidE = e;
+  if(x.fd != null) e.fd = r3n(x.fd);
+  if(x.bodyCmp != null) e.bc = x.bodyCmp; else delete e.bc;
+  if(x.faceFar != null || x.bodyFar?.length || x.faceSoft?.length) e.w = 1; else delete e.w;
+  saveChars();
+}
+function groupLog(r, kind = 'grup'){
+  for(const {c, d} of r.fds || []){ if(!c || charById(c.id) !== c) continue; const bc = r.groupCmp?.[c.name]; if(d == null && bc == null) continue;
+    const e = fidLog(c, {fd:d}, {kind}); if(e){ if(bc != null) e.bc = bc; if(d != null && d > idMax(c) || bc) e.w = 1; } }
+}
+/* nota din pozele reale: ultimele 30 de poze publicate. 60% fața, 25% corpul (comparat cu al lui), 15% câte au ieșit fără semn. */
+const REAL_MIN = 3, REAL_LAST = 30;
+function realScore(c){
+  if(!c || !c.photo || (c.stil || 'photo') !== 'photo') return null;
+  const all = (c.fid || []).filter(e => e.k !== 'etalon' && !e.rej && (e.fd != null || e.bc != null || e.bd != null)).slice(-REAL_LAST), arc = all.filter(e => e.j === 'a' && e.fd != null);
+  const F = (arc.length >= REAL_MIN ? arc : all.filter(e => e.fd != null)).map(e => idPct(e.fd)), B = all.filter(e => e.bc != null || e.bd != null).map(e => e.bc != null ? [100, 65, 30][Math.min(2, e.bc)] : bodyPct(e.bd));
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length; if(F.length < REAL_MIN) return {n:null, left:REAL_MIN - F.length, all:all.length};
+  const ok = all.filter(e => !e.w && e.fw == null && e.bw == null && !(e.lk && e.lk.bad)).length / all.length * 100;
+  const P = [['fața', avg(F), 60, F.length], ...(B.length >= REAL_MIN ? [['corpul', avg(B), 25, B.length]] : []), ['poze fără semn', ok, 15, all.length]], W = P.reduce((a, p) => a + p[2], 0);
+  return {n:Math.round(P.reduce((a, p) => a + p[1] * p[2], 0) / W), all:all.length, parts:P.map(([l, v, w, n]) => ({l, v:Math.round(v), w, n}))};
+}
