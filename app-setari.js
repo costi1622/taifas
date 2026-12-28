@@ -121,7 +121,7 @@ function openSetPanel(p, push = true){
   $('#stTitle').textContent = el ? el.dataset.title : 'Setări';
   $('#stScroll').scrollTop = 0;
   if(p === 'img'){ loadNeurons(); drawChatHint(); }
-  if(p === 'ai'){ $('#stVaultDet').open = S.vault === 'on'; const wc = $('#stWkConn'); if(wc) wc.open = !String(S.wkBase || '').trim(); const rk = $('#stRwKeyDet'); if(rk) rk.open = !!String(S.rwKey || '').trim(); }   // 12.8: cheile și Worker-ul stau aici
+  if(p === 'ai'){ $('#stVaultDet').open = S.vault === 'on'; const wc = $('#stWkConn'); if(wc) wc.open = S.imgProv === 'worker' && S.rw !== 'on' && !String(S.wkBase || '').trim(); if(S.vault === 'on') $('#stMoreAi').open = true; }   // 12.8: cheile și Worker-ul stau aici
   if(p === 'ai') drawModels();   // 17.32
   if(p === 'me') drawMe();
   if(p === 'data') drawBk();
@@ -145,10 +145,7 @@ function renderSetSummary(){
   $('#stMeAv').textContent = (nm || '?')[0].toUpperCase();
   $('#stMeName').textContent = nm || 'Tu';
   $('#stMeSub').innerHTML = aiReady() ? `<span style="color:var(--ok)">● conectat</span> · ${chars.length} ${chars.length === 1 ? 'personaj' : 'personaje'}` : '<span style="color:var(--err)">● lipsește cheia</span>';
-  $('#sum_ai').innerHTML = hasKey('anthropic') ? `<span class="ok">✓</span> ${esc(mdlName(S.model || DEF.model))}${vaultOn() ? ' · 🔐 seif' : ''}` : '<span class="bad">lipsește cheia</span>';
   $('#sum_me').textContent = nm ? nm + (S.userAbout.trim() ? ' · ' + S.userAbout.trim() : '') : 'Cum să-ți spună personajele';
-  const ip = S.imgProv !== 'worker' ? 'Oprite' : S.rw === 'on' ? '⚡ Runware' + (S.rwCap && S.rwCap !== 'none' ? ' · plafon $' + String(S.rwCap).replace('.', ',') + '/zi' : ' · fără plafon') + (S.cfFallback === 'free' ? ' · rezervă Cloudflare' : '') : '☁️ Cloudflare · ' + (S.wkModel || 'eco');   // 12.8
-  $('#sum_img').textContent = ip;
   $('#sum_chat').textContent = {scurt:'Scurte', mediu:'Medii', lung:'Lungi'}[S.len] + ' · ' + (S.chatMode === 'chat' ? 'chat pe telefon' : 'roleplay') + (S.typeReal === 'off' ? '' : ' · ritm real');   // 12.8
   { const sc = $('#sum_calls'); if(sc) sc.textContent = (S.callClips === 'off' ? 'Fără clipuri' : S.callClips === 'profil' ? 'Clipuri doar pe avatar' : 'Mișcare reală') + (S.callReal === 'off' ? ' · răspunde mereu' : ' · ca un om') + (S.callAmb === 'off' ? '' : ' · sunetul locului'); }
   { const rh = $('#rvHint'); if(rh) rh.textContent = S.voiceReal === 'off' ? 'Oprită: vorbește vocea telefonului.' : String(S.rwKey || '').trim() ? '✅ Cheia Runware e în telefon: personajele feminine vorbesc cu voce reală.' : '⚠️ Lipsește cheia Runware din telefon (Claude și chei → 🔑 Cheie Runware); până atunci, vocea telefonului.'; }
@@ -184,9 +181,9 @@ function applyMode(k){
 function healthIssues(){
   const out = [];
   if(!hasKey('anthropic')) out.push({t:'🔑 Lipsește cheia Anthropic', p:'ai'});
-  if(S.imgProv === 'worker' && !String(S.wkBase || '').trim()) out.push({t:'🔗 Lipsește adresa Worker-ului', p:'ai'});
+  if(photosLack()) out.push({t:'📸 Pozele au nevoie de cheia Runware', p:'ai'});   // 17.38: cu cheia în telefon, Worker-ul nu mai e obligatoriu
   if(S.imgProv === 'worker' && S.rw === 'on'){
-    if(!rwReady()) out.push({t:'⚡ Runware n-are cheie (RUNWARE_KEY în Worker)', p:'img'});
+    if(photosLack()) ; else if(!rwReady()) out.push({t:'⚡ Runware n-are cheie (RUNWARE_KEY în Worker)', p:'img'});
     else if(rwPaused()) out.push({t:'⚡ Runware a dat erori: pozele merg 10 min pe Cloudflare', p:'img'});
     else if(rwCapLeft() < rwPer()) out.push({t:'⚡ Plafonul Runware de azi e atins: pozele merg pe Cloudflare', p:'img'});
   }
@@ -262,6 +259,7 @@ function syncSegs(){
   if(!$('#vSet').hidden) renderSetSummary();
   $$('#stImg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.imgProv));
   $('#stImgTestWrap').hidden = S.imgProv === 'none';
+  drawImgNeed();   // 17.38
   $('#stChatWrap').hidden = S.imgProv !== 'worker'; drawChatHint(); drawFixHint(); drawBodyHint(); drawBestHint();
   drawWkEst(); drawRw();
   $('#stCapWrap').hidden = S.cfPlan !== 'paid';
@@ -643,7 +641,7 @@ function bind(){
   $$('[data-back]').forEach(b => b.onclick = back);
   $('#btnSettings').onclick = openSettings;
   $$('#nav [data-tab]').forEach(b => b.onclick = () => { if(homeTab === b.dataset.tab){ $('#homeScroll').scrollTo({top:0, behavior:'smooth'}); return; } homeTab = b.dataset.tab; renderHome(); $('#homeScroll').scrollTop = 0; const sc = $('#homeScroll'); sc.classList.remove('tabin'); void sc.offsetWidth; sc.classList.add('tabin'); });
-  $('#obStart').onclick = () => openSettings();
+  $('#obStart').onclick = () => obOpen(); $('#stGuide').onclick = () => { if(S.vault === 'on'){ $('#stMoreAi').open = $('#stVaultDet').open = true; $('#stVaultDet').scrollIntoView({block:'center'}); } else obOpen('chat'); };   // 17.38
   $('#obImport').onclick = bkImportAsk;   // 17.34
   if(APK) $('#obImpHint').textContent = 'Vii din Taifas din Chrome? Acolo: Setări → Backup → descarcă, apoi alege fișierul aici. Cheile API nu intră în backup, deci le scrii din nou.';
   $$('#stMode button').forEach(b => b.onclick = () => applyMode(b.dataset.v));
@@ -941,14 +939,14 @@ function bind(){
   $('#sceneBar').onclick = editScene;
   $('#stCostReset').onclick = () => confirmSheet('Resetezi contorul de consum?', 'Resetează', async () => { await DB.del('usage'); renderCost(); });
   // setări: salvare automată la orice schimbare
-  for(const [id, k] of Object.entries(FIELDS)) $('#' + id).addEventListener('change', e => { S[k] = e.target.value.trim(); for(const [id2, k2] of Object.entries(FIELDS)) if(k2 === k && id2 !== id) $('#' + id2).value = S[k]; saveSettings(); if(k === 'wkBase' || k === 'wkTok' || k === 'wkModel' || k === 'wkSize') loadNeurons(); if(k === 'wkBase' || k === 'oaBase'){ S.vaultHas = null; saveSettings(); cspSync(false); } if(k === 'wkTok' && S.pushOn) pushCfgToSW().catch(e => jErr(e,'bind')); drawWkEst(); renderSetSummary(); });
+  for(const [id, k] of Object.entries(FIELDS)) $('#' + id).addEventListener('change', e => { S[k] = e.target.value.trim(); for(const [id2, k2] of Object.entries(FIELDS)) if(k2 === k && id2 !== id) $('#' + id2).value = S[k]; if(k === 'rwKey' && photoRouteFix()) syncSegs(); saveSettings(); if(k === 'wkBase' || k === 'wkTok' || k === 'wkModel' || k === 'wkSize') loadNeurons(); if(k === 'wkBase' || k === 'oaBase'){ S.vaultHas = null; saveSettings(); cspSync(false); } if(k === 'wkTok' && S.pushOn) pushCfgToSW().catch(e => jErr(e,'bind')); drawWkEst(); renderSetSummary(); });
   for(const [id, g] of Object.entries(GROUP_SET)) $$('#' + id + ' button').forEach(b => b.onclick = () => { g.set(b.dataset.v); saveSettings(); syncSegs(); });   // 17.18
   for(const [id, k] of Object.entries(SEGS)) $$('#' + id + ' button').forEach(b => b.onclick = () => {
     let v = k === 'font' ? +b.dataset.v : b.dataset.v;
     if(k === 'bestOf' && sceneModel() !== 'eco'){ S.bestOf9 = v; saveSettings(); syncSegs(); return; }   // 9.1: pe 9B variantele se țin separat
     // 9.18: pe Runware o variantă costă ~1/5 dintr-o poză 9B Cloudflare, așa că 3 variante (fața cea mai apropiată câștigă) sunt tot mai ieftine
     if(k === 'rw' && v !== S.rw){ if(v === 'on' && (S.bestOf9 || '1') === '1') S.bestOf9 = '3'; if(v === 'off' && S.bestOf9 === '3') S.bestOf9 = '1'; }
-    S[k] = v; saveSettings(); syncSegs();
+    S[k] = v; if(k === 'imgProv') photoRouteFix(); saveSettings(); syncSegs();   // 17.38
     if(k === 'imgProv' || k === 'cfPlan') loadNeurons();
     if(k === 'cfPlan') drawWkEst();
   });
@@ -1087,7 +1085,9 @@ async function init(){
   bkBoot();   // 17.34
   setTimeout(dmqKick, 2500);   // 17.11: mesajele private promise înainte să închizi aplicația ajung acum
   if(S.lock && S.lock !== 'off') showLock();   // întâi blocarea: scurtătura se deschide abia după deblocare
+  if(photoRouteFix()) saveSettings();   // 17.38
   if(!aiReady() && !chars.length) show('vWelcome', false);
+  else if(!aiReady() && S.vault !== 'on') obOpen('chat', 'Personajele și conversațiile sunt aici. Cheile nu intră în backup, deci mai trebuie scrise o dată.');
   else if(!aiReady()) openSettings();
   else if(go) whenUnlocked(() => runShortcut(go));
   // 8.4: ecranul modern revine; logo-ul stă exact unde îl lasă ecranul Android (centru, ~22% din lățime), deci trecerea nu se vede

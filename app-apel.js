@@ -2800,7 +2800,7 @@ function ccChip(c, txt, ms){   // 12.5: o etichetă mică sub nume: ce se pregă
 function ccWhyNot(cc){
   if(S.imgProv !== 'worker' || S.rw !== 'on') return 'Runware e oprit (Setări → Poze)';
   if(!rwReady()) return 'lipsește cheia Runware (Setări → Poze)';
-  if(!rwDirect()) return 'cheia Runware nu e în telefon: prin Worker merg doar poze (Setări → Poze → cheia Runware)';
+  if(!rwDirect()) return 'cheia Runware nu e în telefon: prin Worker merg doar poze (Setări → Claude și chei)';
   return '';
 }
 /* ═════════ 📚 14.7: clipurile de apel din Animas ═════════

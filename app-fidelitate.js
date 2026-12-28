@@ -4333,7 +4333,7 @@ function drawRw(){
   kvDraw();   // 13.3
   const w = $('#stRwWrap'); if(!w) return;
   w.hidden = S.imgProv !== 'worker';
-  $('#stRwBox').hidden = S.rw !== 'on';
+  for(const id of ['stRwBox', 'stRwMain', 'stVidMain', 'stVidMore']) $('#' + id).hidden = S.rw !== 'on';   // 17.38
   const h = $('#stRwHint'), cf = neurPerPhoto('ancorat') || 1455;
   if(S.rw !== 'on'){ h.innerHTML = `Cloudflare: ~${Math.round(cf).toLocaleString('ro-RO')} neuroni pe poză 9B (cam ${Math.floor(10000 / cf)} pe zi gratuit, apoi ~${usd(cf * NEUR_USD)} pe poză). Runware rulează același model, de câteva ori mai ieftin.`; }
   else {

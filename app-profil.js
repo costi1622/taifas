@@ -33,7 +33,7 @@ async function statDraw(){
     ${s.ca.n ? `<small>📞 Apeluri (${s.ca.sets} ${s.ca.sets === 1 ? 'loc' : 'locuri'}, ${s.ca.n} clipuri): ${s.ca.chk ? `👤 ${pc(s.ca.face)} pe ${s.ca.chk} verificate · ${s.ca.redo} ${s.ca.redo === 1 ? 'refăcut' : 'refăcute'} · ${s.ca.bad} ${s.ca.bad === 1 ? 'nefolosit' : 'nefolosite'}` : 'clipuri de dinainte de 13.8, neverificate'}${s.ca.setCost != null ? ' · ' + usd(s.ca.setCost) + ' / loc' : ''}</small>` : ''}
   </div>`).join('') : '<p class="hint">Încă nu sunt poze, video-uri sau clipuri de apel măsurate.</p>');
 }
-async function costMini(){ const M = ((await DB.get('usage') || {}).months || {})[new Date().toISOString().slice(0, 7)] || {txt:0, img:0}; $('#stCostMini').textContent = 'Luna aceasta: ' + usd(M.txt + M.img + (M.voc || 0)); }
+async function costMini(){ const M = ((await DB.get('usage') || {}).months || {})[new Date().toISOString().slice(0, 7)] || {txt:0, img:0}; const el = $('#stCostMini'); if(el) el.textContent = 'Luna aceasta: ' + usd(M.txt + M.img + (M.voc || 0)); }
 async function renderCost(){
   statDraw().catch(e => jErr(e,'renderCost'));   // 13.9
   const u = await DB.get('usage') || {months:{}, chars:{}};
@@ -42,7 +42,7 @@ async function renderCost(){
   const M = u.months[mo] || {txt:0, img:0, n:0}, P = u.months[d.toISOString().slice(0, 7)];
   const top = Object.entries(u.chars).map(([id, v]) => [charById(id), v]).filter(x => x[0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
   const tot = X => X.txt + X.img + (X.voc || 0);
-  $('#stCostMini').textContent = 'Luna aceasta: ' + usd(tot(M));
+  if($('#stCostMini')) $('#stCostMini').textContent = 'Luna aceasta: ' + usd(tot(M));
   const totIn = (M.inp || 0) + (M.cw || 0) + (M.cr || 0), pc = totIn ? Math.round((M.cr || 0) / totIn * 100) : 0;
   $('#stCost').innerHTML = `<b>${usd(tot(M))}</b>luna aceasta · text ${usd(M.txt)} · poze ${usd(M.img)} (${M.n})${M.voc ? ` · voce ${usd(M.voc)} (${M.vn})` : ''}
     ${totIn ? `<div class="row2"><span>Context citit din cache</span><span>${pc}%</span></div><div class="row2"><span>Economisit prin cache</span><span style="color:var(--ok)">${usd(M.saved || 0)}</span></div><div class="row2"><span>Cost mediu pe mesaj</span><span>${usd(M.txt / Math.max(1, M.mcalls || M.calls || 1))}</span></div>` : ''}

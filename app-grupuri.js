@@ -43,11 +43,13 @@ window.addEventListener('popstate', () => {
   if(phoneEl && !$('.viewer')){ closePhone(); history.pushState(history.state, ''); return; }
   // intrarea-gardă de la pornire: Înapoi închide ce e deschis; abia pe Acasă, fără nimic deschis, iese din aplicație
   if(history.state && history.state.root){
+    if(!$('.scrim,.viewer') && obBack()){ history.pushState(null, ''); return; }
     if($('.scrim,.viewer,.wrapv,.rscrim') || setPanel || $('#vHome').hidden){ closeSheet(); closeReactPicker(); if(setPanel) closeSetPanel(true); if($('#vHome').hidden) goHome(); history.pushState(null, ''); }
     else if(APK){ history.pushState(null, ''); APK.minimizeaza(); }   // 17.23: în APK, aplicația trece în fundal (ca WhatsApp)
     else history.back();
     return;
   }
+  if(!$('.scrim,.viewer') && obBack()){ history.pushState(history.state, ''); return; }   // 17.38
   if($('.rscrim')){ closeReactPicker(); history.pushState(history.state, ''); return; }
   if($('.scrim,.viewer,.wrapv')){ closeSheet(); history.pushState(history.state, ''); return; }
   if(!$('#vSet').hidden && setPanel && !setPanelPushed){ closeSetPanel(); history.pushState({v:'vSet'}, ''); return; }
