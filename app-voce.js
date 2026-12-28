@@ -120,7 +120,7 @@ async function voiceTest(n = 5){
   if(!aiReady()) return toast('Lipsește cheia Anthropic.', 3500);
   toast('Aleg mesaje din conversațiile tale…', 20000); const picks = await voiceTestPick(n); toast('', 1);
   if(!picks.length) return toast('Ai nevoie de câteva mesaje într-o conversație privată.', 4500);
-  const stop = new AbortController(), sum = {n:0, v:0, e:0}; let left = false;
+  const stop = new AbortController(), sum = {n:0, v:0, e:0}, log = []; let left = false;
   const s = openSheet('<h4>🧪 Care sună mai bine?</h4><div class="pad vtest" id="vtBox"></div>'), box = s.querySelector('#vtBox');
   new MutationObserver((_, o) => { if(!s.isConnected){ left = true; stop.abort(); o.disconnect(); } }).observe(document.body, {childList:true});
   for(let i = 0; i < picks.length && !left; i++){
@@ -135,14 +135,21 @@ async function voiceTest(n = 5){
     const pick = await new Promise(res => {
       box.innerHTML = `<p class="hint">${i + 1} din ${picks.length}, cu ${esc(p.c.name)}. Tu ai scris:</p><p class="vtMe">${esc(plain(p.ch.msgs[p.idx].text).slice(0, 400))}</p>${v.map((x, k) => `<button type="button" class="vpk" data-vt="${x[0]}"><div class="vh">RĂSPUNSUL ${'AB'[k]}<span>Alege ›</span></div>${voiceShow(x[1])}</button>`).join('')}<div class="btns"><button type="button" class="btn" data-vt="e">La fel de bune</button></div>`;
       s.querySelector('.sheet').scrollTop = 0; box.querySelectorAll('[data-vt]').forEach(q => q.onclick = () => res(q.dataset.vt)); stop.signal.addEventListener('abort', () => res(null)); });
-    if(pick) sum[pick]++;
+    if(pick){ sum[pick]++; const why = pick === 'e' ? '' : await voiceWhy(box, stop.signal); if(why === null) break;
+      log.push({at:Date.now(), c:p.c.name, me:plain(p.ch.msgs[p.idx].text).slice(0, 300), n:faraLiniute(talkClean(a)), v:faraLiniute(talkClean(b)), pick, why}); }
   }
+  if(log.length) await DB.set('vtest:log', [...(await DB.get('vtest:log') || []), ...log].slice(-60)).catch(e => jErr(e, 'voiceTest'));
   if(sum.n + sum.v + sum.e){ const t = S.vTest = S.vTest || {n:0, v:0, e:0}; for(const k of ['n', 'v', 'e']) t[k] += sum[k]; await saveSettings(); }
   if(left){ drawVoice(); return; }
-  const better = sum.n === sum.v ? 'E egal.' : sum.n > sum.v ? 'Ți-a plăcut mai mult felul nou.' : 'Ți-a plăcut mai mult felul dinainte.', now = S.talk === 'vechi' ? 'v' : 'n', want = sum.n === sum.v ? now : sum.n > sum.v ? 'n' : 'v';
-  box.innerHTML = `<p><b>${better}</b></p><p>${voiceScore(sum)}</p>${S.vTest.n + S.vTest.v + S.vTest.e > sum.n + sum.v + sum.e ? `<p class="hint">Din toate testele: ${voiceScore(S.vTest)}</p>` : ''}<div class="btns"><button class="btn" id="vtMore">Încă ${n}</button><button class="btn pri" id="vtUse">${want === now ? 'Închide' : want === 'n' ? 'Folosește felul nou' : 'Revino la cel dinainte'}</button></div>`;
+  const df = sum.n - sum.v, all = S.vTest.n + S.vTest.v, better = !df ? 'E egal.' : (df > 0 ? 'Ți-a plăcut mai mult felul nou.' : 'Ți-a plăcut mai mult felul dinainte.') + (Math.abs(S.vTest.n - S.vTest.v) < 2 * Math.sqrt(all) ? ' Diferența e încă mică: poate fi întâmplare.' : ''), now = S.talk === 'vechi' ? 'v' : 'n', want = sum.n === sum.v ? now : sum.n > sum.v ? 'n' : 'v';
+  box.innerHTML = `<p><b>${better}</b></p><p>${voiceScore(sum)}</p>${S.vTest.n + S.vTest.v + S.vTest.e > sum.n + sum.v + sum.e ? `<p class="hint">Din toate testele: ${voiceScore(S.vTest)}</p>` : ''}${voiceLogHTML(log)}<div class="btns"><button class="btn" id="vtCopy">Copiază raportul</button></div><div class="btns"><button class="btn" id="vtMore">Încă ${n}</button><button class="btn pri" id="vtUse">${want === now ? 'Închide' : want === 'n' ? 'Folosește felul nou' : 'Revino la cel dinainte'}</button></div>`;
+  $('#vtCopy').onclick = async () => { const L = await DB.get('vtest:log') || log; navigator.clipboard?.writeText(voiceReport(L)).then(() => toast('Raport copiat: ' + L.length + ' alegeri.'), e => { jErr(e, 'voiceTest'); toast('Nu s-a putut copia.'); }); };
   $('#vtMore').onclick = () => { closeSheet(); voiceTest(n).catch(e => jErr(e, 'voiceTest')); };
   $('#vtUse').onclick = async () => { if(want !== now){ S.talk = want === 'n' ? 'nou' : 'vechi'; await saveSettings(); syncSegs(); } closeSheet(); drawVoice(); };
 }
+const VOICE_WHY = ['Sună ca el/ea', 'Mai firesc', 'Lungimea', 'A înțeles mai bine', 'Mai puține clișee'];
+const voiceWhy = (box, signal) => new Promise(res => { box.innerHTML = `<p><b>De ce?</b> Un motiv, dacă îl știi.</p><div class="vwhy">${VOICE_WHY.map(w => `<button type="button" class="btn" data-vw="${w}">${w}</button>`).join('')}<button type="button" class="btn" data-vw="">Nu știu, doar mi-a plăcut</button></div>`; box.querySelectorAll('[data-vw]').forEach(b => b.onclick = () => res(b.dataset.vw)); signal.addEventListener('abort', () => res(null)); });
+const voiceLogHTML = log => log.length ? `<details><summary>Vezi răspunsurile, cu care e care</summary>${log.map(x => `<p class="hint">${esc(x.c)}. Tu: ${esc(x.me)}</p>${[['n', 'FELUL NOU'], ['v', 'DINAINTE']].map(([k, l]) => `<div class="vpk${x.pick === k ? ' vmy' : ''}"><div class="vh">${l}<span>${x.pick === k ? '✓ ' + esc(x.why || 'ales') : ''}</span></div>${fmtMsg(x[k])}</div>`).join('')}`).join('')}</details>` : '';
+const voiceReport = log => log.map((x, i) => `${i + 1}. ${x.c}\nEu: ${x.me}\nNOU${x.pick === 'n' ? ' (ales' + (x.why ? ': ' + x.why : '') + ')' : ''}: ${x.n}\nDINAINTE${x.pick === 'v' ? ' (ales' + (x.why ? ': ' + x.why : '') + ')' : ''}: ${x.v}${x.pick === 'e' ? '\n(la fel)' : ''}`).join('\n\n');
 const voiceScore = t => `Felul nou: ${t.n} · dinainte: ${t.v} · la fel: ${t.e}`;
 function drawVoice(){ const el = $('#stVoiceInfo'); if(el) el.textContent = S.vTest ? 'Testele tale până acum: ' + voiceScore(S.vTest) + '.' : 'Cinci mesaje de-ale tale, câte două răspunsuri, fără să știi care e care. Conversațiile nu se schimbă. Costă cât vreo zece răspunsuri.'; }

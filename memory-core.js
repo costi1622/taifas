@@ -12,7 +12,7 @@
   const GROUPS = [['serviciu','job','munca','lucrez','lucreaza','birou','slujba','firma','angajat','angajare'], ['sef','sefa','manager','director'], ['masina','auto','automobil'], ['mama','mami','maica'], ['tata','tati','taica'], ['frate','fratele'], ['sora','surioara','surori'],
     ['caine','catel','cainele','catelus','catea'], ['pisica','motan','pisic','mata'], ['casa','apartament','locuinta','garsoniera'], ['vacanta','concediu'], ['doctor','medic','spital','clinica'], ['copil','copii','baiat','fiu','fetita','fiica'], ['prieten','amic','prietena'],
     ['nevasta','sotie','sotia'], ['sot','barbat'], ['mancare','mananc','pranz','cina'], ['film','seriale','serial'], ['carte','carti','citesc','roman'], ['muzica','melodie','cantec','piesa'], ['nascut','aniversare','nastere'], ['examen','test','sesiune'], ['interviu','angajare'], ['oras','localitate'], ['bani','salariu']];
-  const SUF = ['ului','elor','ilor','iile','ului','eaza','easca','este','esc','ând','and','ile','ele','iei','ul','ii','ea','ia','ei','le','lor','lui','uri','at','it','ut','a','e','i','u'];
+  const SUF = ['ului','elor','ilor','iile','ului','eaza','easca','este','esc','ând','and','ile','ele','iei','ul','ii','ea','ia','ie','ei','le','lor','lui','uri','at','it','ut','a','e','i','u'];
   const stem = w => { if (/\d/.test(w) || w.length < 4) return w; for (const s of SUF) if (w.endsWith(s) && w.length - s.length >= 3) return w.slice(0, -s.length); return w; };
   const SYN = new Map(); GROUPS.forEach((g, i) => g.forEach(w => { if (!SYN.has(stem(w))) SYN.set(stem(w), '#' + i); }));
   const tokens = t => { const out = []; for (const w of fold(plain(t)).match(/[\p{L}\p{N}]+/gu) || []) { if (STOP.has(w) || (w.length < 3 && !/\d/.test(w))) continue; const s = stem(w); if (!STOP.has(s) || /\d/.test(s)) out.push(SYN.get(s) || s); } return out; };
@@ -31,7 +31,7 @@
       const t = String(it && it.t || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (!t) continue;
       const w = it.w != null ? it.w : null, twin = list.find(f => live(f) && (f.w != null ? f.w : null) === w && same(f.t, t));
       if (twin) { if (it.pin) twin.pin = true; continue; }
-      const f = {t, ts: now, ...(it.k ? {k: it.k} : {}), ...(w != null ? {w} : {}), ...(it.src ? {src: it.src} : {}), ...(it.pin ? {pin: true} : {})};
+      const f = {t, ts: now, ...(it.k ? {k: it.k} : {}), ...(w != null ? {w} : {}), ...(it.src ? {src: it.src} : {}), ...(it.g ? {g: String(it.g).replace(/\s+/g, ' ').trim().slice(0, 160)} : {}), ...(it.pin ? {pin: true} : {})};
       if (it.old && !it.k) {
         const o = list.find(x => live(x) && !x.pin && !x.k && (x.w != null ? x.w : null) === w && same(x.t, it.old));   // ce ai fixat tu nu se înlocuiește singur
         if (o) { o.off = now; o.by = t; f.rep = o.t; }
@@ -71,12 +71,22 @@
   /* faptele care nu sunt în fișă, dar se leagă de ce discutați */
   function facts(c, now, before, inPrompt, max = 4) {
     const all = (c.facts || []).filter(f => live(f) && f.k !== 'lex' && !inPrompt(f.t)); if (!all.length) return [];
-    const docs = all.map(f => tokens(f.t)), hits = rank(docs, query(now, before), {max});
+    const docs = all.map(f => f.g ? [...tokens(f.t), ...tokens(f.g)] : tokens(f.t)), hits = rank(docs, query(now, before), {max});
     return hits.map(h => all[h.i]);
   }
 
-  /* mesajele vechi (cele care nu mai sunt în conversația trimisă). Cuvintele fiecărui mesaj se calculează o singură dată. */
   const seen = new WeakMap();
+  /* 17.36: amintirile scurte {t, g}: se caută și după cuvintele de legătură (g). Fără întrebare despre trecut, doar la o potrivire clară. */
+  function cards(list, now, before, opt = {}) {
+    const asked = asks(now), q = query(now, before), strong = new Set([...q].filter(x => x[1] >= 1).map(x => x[0])); if (!list.length || !strong.size) return [];
+    const docs = list.map(x => { let t = seen.get(x); if (!t || t.x !== x.t + x.g) { t = {x: x.t + x.g, w: [...tokens(x.t), ...tokens(x.g || '')]}; seen.set(x, t); } return t.w; });
+    const df = new Map(); for (const d of docs) for (const w of new Set(d)) if (strong.has(w)) df.set(w, (df.get(w) || 0) + 1);
+    const rare = w => df.get(w) <= Math.max(2, docs.length * .04);
+    const hits = rank(docs, q, {max: 12}).filter(h => { const u = new Set(docs[h.i]), m = [...strong].filter(w => u.has(w)); return asked ? m.some(rare) || m.length >= 2 : (m.length >= 2 && m.some(rare)) || (strong.size <= 3 && m.some(rare)); });
+    return hits.slice(0, opt.max || (asked ? 3 : 1)).filter(h => h.s >= hits[0].s * .5).map(h => list[h.i]);
+  }
+
+  /* mesajele vechi (cele care nu mai sunt în conversația trimisă). Cuvintele fiecărui mesaj se calculează o singură dată. */
   function episodes(msgs, upTo, now, before, opt = {}) {
     if (upTo < 1) return [];
     const asked = asks(now), q = query(now, before), strong = [...q].filter(x => x[1] >= 1); if (!strong.length) return [];
@@ -93,7 +103,7 @@
     return out.filter(o => o.s >= out[0].s * .45).sort((a, b) => a.at - b.at);
   }
 
-  const api = {MAX, IN_SHEET, tokens, stem, same, live, add, sheet, top, rank, query, asks, facts, episodes, plain};
+  const api = {MAX, IN_SHEET, tokens, stem, same, live, add, sheet, top, rank, query, asks, facts, cards, episodes, plain};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TaifasMemory = api;
 })(typeof window !== 'undefined' ? window : globalThis);

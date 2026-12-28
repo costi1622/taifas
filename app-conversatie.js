@@ -291,15 +291,21 @@ function memRecall(c, ch){
   const inPrompt = t => warm ? warm.includes(t) : sheet.has(t);
   // aflate sau schimbate de când e înghețată fișa: le știe din prima, nu după o oră
   const fresh = warm ? (c.facts || []).filter(f => M.live(f) && f.k !== 'lex' && sheet.has(f.t) && !warm.includes(f.t)).slice(-5) : [];
-  const facts = [...fresh, ...M.facts(c, now, before, t => inPrompt(t) || fresh.some(f => f.t === t), 4)];
+  // 17.36: ce i-am amintit deja de două ori în ultimele răspunsuri nu mai intră, dacă nu întrebi tu
+  const pick = ch._pick && ch._pick.id === lu.id ? ch._pick : null; delete ch._pick;
+  const asked = M.asks(now), said = new Map(); if(!asked) for(const m of ms.slice(-16)) for(const t of m.mem || []) said.set(t, (said.get(t) || 0) + 1);
+  const dt = ts => ts ? fmtD({day:'numeric', month:'long', ...(new Date(ts).getFullYear() !== new Date().getFullYear() ? {year:'numeric'} : {})}, new Date(ts)) : 'mai demult', tired = t => (said.get(t) || 0) >= 2;
+  const facts = [...fresh, ...[...(pick ? pick.facts : []), ...M.facts(c, now, before, t => inPrompt(t) || fresh.some(f => f.t === t) || tired(t), 4)].filter((f, k, a) => a.indexOf(f) === k).slice(0, 5)];
+  const cards = [...(pick ? pick.cards : []), ...(pick && pick.cards.length ? [] : M.cards(epCards(ch), now, before).filter(x => !tired(dt(x.a) + ' · ' + x.t)))].slice(0, 4);
   const who = f => f.w != null && duoOn(c) ? `(doar ${duoNm(c, f.w)} știe asta) ` : '';
   const old = f => f.k === 'urm' && Date.now() - (f.ts || 0) > 21 * 864e5 ? ` (plan de acum ${gapText(Date.now() - f.ts)})` : '';
-  const u = S.userName.trim() || 'utilizatorul', asked = M.asks(now), say = (m, n) => `${m.role === 'user' ? u : 'tu'}: „${plain(stripMood(stripReact(m.text))).replace(/\s+/g, ' ').trim().slice(0, n)}”`;
-  const eps = M.episodes(ms, Math.min(ch._from || 0, i), now, before).map(e => { const m = ms[e.at], nx = asked ? ms.slice(e.at + 1, e.at + 3).find(x => x.text && !x.err && x.role !== m.role && x.role !== 'sys') : null;
-    return {d:m.ts ? fmtD({day:'numeric', month:'long', ...(new Date(m.ts).getFullYear() !== new Date().getFullYear() ? {year:'numeric'} : {})}, new Date(m.ts)) : 'mai demult', t:say(m, 240) + (nx ? '; ' + say(nx, 160) : '')}; });
-  ch._mem = [...facts.map(f => f.t), ...eps.map(e => e.d + ' · ' + e.t)];
+  const u = S.userName.trim() || 'utilizatorul', say = (m, n) => `${m.role === 'user' ? u : 'tu'}: „${plain(stripMood(stripReact(m.text))).replace(/\s+/g, ' ').trim().slice(0, n)}”`;
+  const eps = M.episodes(ms, Math.min(ch._from || 0, i), now, before).filter(e => asked || !cards.some(x => ms[e.at].ts >= x.a && ms[e.at].ts <= x.b)).slice(0, cards.length ? 2 : 3).map(e => { const m = ms[e.at], nx = asked ? ms.slice(e.at + 1, e.at + 3).find(x => x.text && !x.err && x.role !== m.role && x.role !== 'sys') : null;
+    return {d:dt(m.ts), t:say(m, 240) + (nx ? '; ' + say(nx, 160) : '')}; }).filter(e => !tired(e.d + ' · ' + e.t));
+  ch._mem = [...facts.map(f => f.t), ...cards.map(x => dt(x.a) + ' · ' + x.t), ...eps.map(e => e.d + ' · ' + e.t)];
   let x = '';
   if(facts.length) x += ` (din ce știi despre ${u}: ${facts.map(f => who(f) + f.t + old(f) + (f.rep ? ` [nu mai e valabil: ${f.rep}]` : '')).join('; ')})`;
+  if(cards.length) x += ` (din trecutul vostru: ${cards.map(x => dt(x.a) + ', ' + x.t).join(' | ')})`;
   if(eps.length) x += ` (îți amintești din conversațiile voastre mai vechi: ${eps.map(e => e.d + ', ' + e.t).join(' | ')})`;
   if(x) x += ' (folosește amintirile doar dacă se leagă firesc de ce spune acum; nu le enumera și nu spune că le-ai căutat)';
   if(asked) x += ` (te întreabă de ceva din trecut: răspunde după ce știi, după conversația de mai sus sau după amintiri; dacă nu apare nicăieri, recunoaște firesc că nu mai știi exact, nu inventa)`;
@@ -1217,10 +1223,11 @@ A) "fapte": lucruri NOI (nu cele știute), max 5, câte o propoziție de max 14 
 - "glumă": o glumă internă, o poreclă sau o expresie născută între ei;
 - "limbaj": un cuvânt, o expresie, un fel de a spune sau o poreclă care ține de felul în care vorbește ${u} sau de limbajul lor (cum îi spune el ei, o expresie pe care o tot folosește), scrisă exact, între ghilimele, și pe scurt cum o folosește.
 Fără ce face doar în scenă, fără presupuneri. Poate fi [].
+La fiecare pune și "leg": 4-8 cuvinte simple cu care ar putea reveni vorba și care nu apar în "t" (sinonime, domeniul, locul).
 Dacă un "fapt" nou arată că unul deja știut NU mai e valabil (s-a mutat, și-a schimbat jobul, s-au despărțit…), pune și "vechi": textul exact al faptului știut pe care îl înlocuiește. Altfel nu pune "vechi".${duoOn(c) ? `
 La fiecare fapt pune și "cine": "${duoNm(c, 0)}" sau "${duoNm(c, 1)}" dacă ${u} i-a spus-o doar ei (mesajul lui începea cu „(către …)”), altfel "amândouă".` : ''}
 B) "relatie": cum s-a schimbat, realist, cu pași mici (de obicei -3..+4): trust (crește când e sincer, ține minte, o susține; scade când minte, ignoră, își bate joc), warm (apropiere, afecțiune), tension (o mică supărare reală: nepoliticos, a uitat ceva important, a lipsit mult după o promisiune; scade când se lămuresc; nu inventa conflicte), why (motivul tensiunii sau gol), moment (doar dacă s-a întâmplat ACUM ceva memorabil și nou: secret, gluma, sprijin, cearta, impacare, incredere, amintire, dor, surpriza; altfel null; "t" = propoziție scurtă la persoana a II-a plural).
-JSON: {"fapte":[{"t":"…","tip":"fapt"}],"relatie":{"trust":0,"warm":0,"tension":0,"why":"","moment":null}}`, {max:600, tag:'fundal'});
+JSON: {"fapte":[{"t":"…","tip":"fapt","leg":"…"}],"relatie":{"trust":0,"warm":0,"tension":0,"why":"","moment":null}}`, {max:800, tag:'fundal'});
   }catch(e){jErr(e,'bgAnalyze');}
 }
 LATER.analiza = async (out, d, cid) => {   // 8.19: rezultatul analizei (direct sau din lot)
@@ -1228,7 +1235,7 @@ LATER.analiza = async (out, d, cid) => {   // 8.19: rezultatul analizei (direct 
   try{
     const j = parseJSON(out);
     const wOf = x => { if(!duoOn(c) || !x || !x.cine) return null; const n = pnorm(x.cine); for(const k of [0, 1]) if(n && (n === pnorm(duoNm(c, k)) || n === pnorm(duoNm(c, k).split(' ')[0]))) return k; return null; };   // 14.3
-    const arr = (Array.isArray(j.fapte) ? j.fapte : []).map(x => ({t:faraLiniute(String(x && x.t || '').trim()), old:x && typeof x.vechi === 'string' ? x.vechi : '', w:wOf(x), k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''}))
+    const arr = (Array.isArray(j.fapte) ? j.fapte : []).map(x => ({t:faraLiniute(String(x && x.t || '').trim()), g:x && typeof x.leg === 'string' ? x.leg : '', old:x && typeof x.vechi === 'string' ? x.vechi : '', w:wOf(x), k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''}))
       .filter(x => x.t && !(c.facts || []).some(f => f.t === x.t)).slice(0, 5);
     if(arr.length) window.TaifasMemory.add(c, arr);
     if(j.relatie && typeof j.relatie === 'object') applyBond(c, j.relatie);

@@ -2081,6 +2081,7 @@ async function reply(target, opts = {}){
         //       persoană, la rând), deci un punct pus pe ele n-ar mai fi găsit la răspunsul tău.
         for(let k = li - 1; k >= 0; k--) if(ctx[k].role === 'user'){ ctx[k]._cache = true; break; }
       } else for(let k = li - 1; k >= 0; k--) if(ctx[k].role === 'assistant'){ ctx[k]._cache = true; break; }
+      if(!opts.pro && !opts.sched && !opts.cont && opts.tag !== 'apel' && !call) await memAsk(c, ch, um).catch(e => jErr(e,'memAsk'));   // 17.36
       let extra = turnExtras(c, ch, opts) + afterCall(ch, opts);   // 12.6
       if(ch._mem && ch._mem.length) m.mem = ch._mem.slice(0, 7); else delete m.mem; delete ch._mem;   // 17.22: se vede din meniul mesajului
       if(!opts.pro && !opts.sched && !opts.cont && opts.tag !== 'apel' && !call && um && !nou) extra += lenHint(um, ch);   // 9.49 (2)
@@ -2256,7 +2257,7 @@ async function reply(target, opts = {}){
   if(ch.dead) return;
   if(joinNm) setTimeout(() => guestJoin(c, ch, joinNm, m).catch(e => jErr(e,'reply')), S.typeReal === 'off' ? 50 : 1500 + Math.random() * 2500);   // 9.97 (3)
   if(!m.err){
-    summarizeIfNeeded(c, ch);
+    summarizeIfNeeded(c, ch); epStep(c, ch).catch(e => jErr(e,'epStep'));   // 17.36
     ch.factCount = (ch.factCount || 0) + 1;
     if(ch.factCount >= 6){ ch.factCount = 0; bgAnalyze(c, ch); }   // 8.17: fapte + relație într-un singur apel
     // 9.39: cererile directe de fotografie din chat declanșează imaginea chiar dacă personajul a răspuns doar în text.
@@ -2333,9 +2334,10 @@ async function extractFacts(c, ch){
 - "limbaj": un cuvânt, o expresie, un fel de a spune sau o poreclă care ține de felul în care vorbește ${u} sau de limbajul lor (cum îi spune el ei, o expresie pe care o tot folosește), scrisă exact, între ghilimele, și pe scurt cum o folosește.
 Fără ce se știe deja, fără ce face doar în scenă, fără presupuneri. Fiecare: o propoziție scurtă, max 14 cuvinte.
 Dacă un "fapt" nou arată că unul deja știut NU mai e valabil (s-a mutat, și-a schimbat jobul, s-au despărțit…), pune și "vechi": textul exact al faptului știut pe care îl înlocuiește. Altfel nu pune "vechi".
-Răspunde STRICT cu un array JSON (poate fi gol []): [{"t":"…","tip":"fapt|urmează|glumă|limbaj"}]`}], {max:500, cid:c.id, aux:true});
+La fiecare pune și "leg": 4-8 cuvinte simple cu care ar putea reveni vorba și care nu apar în "t" (sinonime, domeniul, locul).
+Răspunde STRICT cu un array JSON (poate fi gol []): [{"t":"…","tip":"fapt|urmează|glumă|limbaj","leg":"…"}]`}], {max:800, cid:c.id, aux:true});
     const a = out.indexOf('['), b = out.lastIndexOf(']');
-    const arr = JSON.parse(out.slice(a, b + 1)).map(x => typeof x === 'string' ? {t:x} : {t:x && x.t, old:x && typeof x.vechi === 'string' ? x.vechi : '', k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''})
+    const arr = JSON.parse(out.slice(a, b + 1)).map(x => typeof x === 'string' ? {t:x} : {t:x && x.t, g:x && typeof x.leg === 'string' ? x.leg : '', old:x && typeof x.vechi === 'string' ? x.vechi : '', k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''})
       .map(x => ({...x, t:faraLiniute(String(x.t || '').trim())})).filter(x => x.t).slice(0, 5);
     if(!arr.length) return 0;
     const added = window.TaifasMemory.add(c, arr);   // 17.22: fără limita de 40

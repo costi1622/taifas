@@ -564,6 +564,7 @@ async function charProfile(id, push = true){
       <ul class="facts" id="pfFacts"></ul>
       <p class="hint">📌 = ține minte mereu. Ce adaugi tu se fixează singur. Celelalte nu se mai pierd: și le amintește când vine vorba de ele.</p>
       <div class="addfact"><input id="pfFactIn" placeholder="Adaugă ceva ce să știe"><button class="btn sm" id="pfFactAdd">＋</button><button class="btn sm" id="pfFactScan" title="Caută fapte noi în conversație">🔄</button></div>
+      <button class="btn" id="pfEp" style="margin-top:10px">📖 Amintiri din conversație</button>
     </div>
 `;
   const body = $('#pfBody');
@@ -619,6 +620,7 @@ async function charProfile(id, push = true){
   };
   const ja = $('#pfJrnAll'); if(ja) ja.onclick = () => openSheet(`<h4>📔 Jurnal · ${esc(c.name)}</h4><div class="pad">${jHTML(c.journal || [])}</div>`);
   $('#pfFactAdd').onclick = async () => { const v = $('#pfFactIn').value.trim(); if(!v) return; window.TaifasMemory.add(c, [{t:v, pin:true}]); $('#pfFactIn').value = ''; await saveChars(); drawFacts(); };
+  $('#pfEp').onclick = () => epSheet(c).catch(e => jErr(e,'epSheet'));   // 17.36
   $('#pfFactScan').onclick = async () => {
     const b = $('#pfFactScan'); b.disabled = true; b.innerHTML = '<span class="spin"></span>';
     const ch = (chat && cur && cur.id === id) ? chat : await loadChat(c, c.thread || 'main');
