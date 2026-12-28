@@ -897,6 +897,8 @@ function ttsWatch(){
     if(!TTS_KEEP.size){ clearInterval(ttsDog); ttsDog = 0; clearInterval(ttsKA); ttsKA = 0; return; }
     const now = performance.now(), head = [...TTS_KEEP][0];
     if(head._st){
+      // 17.37: în apel, unele voci nu anunță că au terminat; dacă motorul tace de 1,5 s după cât trebuia să dureze, replica e gata
+      if(head._rtag === 'apel'){ let on = true; try{ on = speechSynthesis.speaking || speechSynthesis.pending; }catch(e){jErr(e,'ttsWatch');} head._mute = on || now - head._st < ttsEst(head) ? 0 : (head._mute || 0) + 1; if(head._mute >= 3){ ttsFinish(head, {type:'end', utterance:head}); return; } }
       if(now - head._st > ttsEst(head) * 2.4 + 5000){ console.warn('tts: replica nu s-a terminat, o închid', head.text); ttsFinish(head, {type:'forced', utterance:head}); let sp = false; try{ sp = speechSynthesis.speaking; }catch(e){jErr(e,'ttsWatch');} if(sp) ttsCancel(); }   // motorul a rămas agățat: îl eliberăm (restul replicii se pierde, dar apelul merge mai departe)
     } else if(now - Math.max(head._q || 0, ttsAct) > 7000){
       let sp = false; try{ sp = speechSynthesis.speaking; }catch(e){jErr(e,'ttsWatch');}
