@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.32.0';
+const APP_VER = '17.33.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -20,7 +20,7 @@ const DB = {
   open(){ return new Promise((res, rej) => {
     const r = indexedDB.open('taifas2', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
-    r.onsuccess = () => { this.db = r.result; for(const k of ['imeta', 'settings', 'chars', 'groups', 'feed']) this.pf.set(k, this._req('readonly', s => s.get(k))); res(); };
+    r.onsuccess = () => { this.db = r.result; for(const k of ['crv:chars', 'imeta', 'settings', 'chars', 'groups', 'feed']) this.pf.set(k, this._req('readonly', s => s.get(k))); res(); };
     r.onerror = () => rej(r.error);
   }); },
   // 17.18: memoria plină nu mai trece în tăcere
@@ -94,7 +94,54 @@ let scPend = null;
 function saveChars(){ if(!scPend){ let res, rej; const pr = new Promise((a, b) => { res = a; rej = b; }); scPend = {pr, res, rej, t:setTimeout(scFlush, 30)}; } return scPend.pr; }
 let charWrite = Promise.resolve();
 let savedChars = [];
-const sameCharValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/* 17.33: salvarea personajelor. Înainte, orice salvare (și după fiecare mesaj) copia, compara ca text și rescria TOATE personajele.
+   Acum se copiază doar personajele schimbate; dacă nu s-a schimbat nimic, nu se scrie; iar lista din bază se recitește doar când a
+   scris-o altă fereastră (semnul crv:chars nu mai e al nostru). charDisk = ce știm că e în bază. */
+const CHARS_REV = 'crv:chars';
+let charDisk = [], charsRev = '';
+function sameDeep(a, b){
+  if(a === b) return true;
+  if(typeof a !== 'object' || typeof b !== 'object' || !a || !b) return a !== a && b !== b;
+  if(Array.isArray(a)){ if(!Array.isArray(b) || a.length !== b.length) return false; for(let i = 0; i < a.length; i++) if(!sameDeep(a[i], b[i])) return false; return true; }
+  if(a.constructor !== Object || b.constructor !== Object) return false;   // Blob, Date…: se scriu de fiecare dată
+  const ka = Object.keys(a); if(ka.length !== Object.keys(b).length) return false;
+  for(const k of ka) if(!Object.hasOwn(b, k) || !sameDeep(a[k], b[k])) return false;
+  return true;
+}
+function charsKnown(rows, rev){ savedChars = structuredClone(rows); charDisk = rows; charsRev = rev; }
+async function writeChars(){
+  if(DB.restoreTask) throw Error('O restaurare este în curs.');
+  const before = new Map(savedChars.map(c => [c.id, c]));
+  const local = chars.map(c => { const p = before.get(c.id); return p && sameDeep(p, c) ? p : structuredClone(c); });
+  const has = new Set(local.map(c => c.id)), dirty = local.filter(c => before.get(c.id) !== c), gone = [...before.keys()].filter(id => !has.has(id));
+  if(!dirty.length && !gone.length) return;
+  const rev = uid(); let written = null;
+  await new Promise((resolve, reject) => {
+    const tx = DB.db.transaction('kv', 'readwrite'), store = tx.objectStore('kv'); let failure = null;
+    tx.oncomplete = resolve; tx.onabort = () => reject(DB.quota(failure || tx.error) || Error('Stocarea locală a anulat operațiunea.'));
+    const put = rows => {
+      try{
+        const current = new Map(rows.map(c => [c.id, c]));
+        for(const id of gone) current.delete(id);
+        for(const row of dirty){
+          const prior = before.get(row.id), old = current.get(row.id);
+          if(!prior){ if(!old) current.set(row.id, row); continue; }
+          if(!old) continue;   // șters în altă fereastră
+          const disk = {...old};
+          for(const key of new Set([...Object.keys(prior), ...Object.keys(row)])){
+            if(sameDeep(prior[key], row[key])) continue;
+            if(Object.hasOwn(row, key)) disk[key] = row[key]; else delete disk[key];
+          }
+          current.set(row.id, disk);
+        }
+        written = [...current.values()]; store.put(written, 'chars'); store.put(rev, CHARS_REV);
+      }catch(e){ failure = e; tx.abort(); }
+    };
+    const mark = store.get(CHARS_REV);
+    mark.onsuccess = () => { if((mark.result || '') === charsRev) return put(charDisk); const all = store.get('chars'); all.onsuccess = () => put(all.result || []); };
+  });
+  savedChars = local; charDisk = written; charsRev = rev;
+}
 function queueCharWrite(run){
   const next = charWrite.then(run);
   charWrite = next.catch(e => jErr(e,'queueCharWrite'));
@@ -129,28 +176,7 @@ function scFlush(){
   if(!pending) return charWrite;
   scPend = null;
   clearTimeout(pending.t);
-  const saved = queueCharWrite(async () => {
-    const local = structuredClone(chars);
-    const before = new Map(savedChars.map(c => [c.id, c]));
-    const edited = new Map(local.map(c => [c.id, c]));
-    await characterTransaction(['chars'], (data, store) => {
-      const current = new Map((data.chars || []).map(c => [c.id, c]));
-      for(const id of before.keys()) if(!edited.has(id)) current.delete(id);
-      for(const [id, row] of edited){
-        const prior = before.get(id);
-        const disk = current.get(id);
-        if(!prior){ if(!disk) current.set(id, row); continue; }
-        if(!disk) continue;
-        for(const key of new Set([...Object.keys(prior), ...Object.keys(row)])){
-          if(sameCharValue(prior[key], row[key])) continue;
-          if(Object.hasOwn(row, key)) disk[key] = row[key];
-          else delete disk[key];
-        }
-      }
-      store.put([...current.values()], 'chars');
-    });
-    savedChars = local;
-  });
+  const saved = queueCharWrite(writeChars);
   saved.then(pending.res, pending.rej);
   return saved.catch(e => jErr(e,'scFlush'));
 }
@@ -300,6 +326,7 @@ async function purgeMsg(m, c){
   for(const k of new Set([m.img, m.reviewImg, ...(m.imgAlts || [])])) if(k && !kept.has(k)) await delImg(k).catch(e => jErr(e,'purgeMsg'));
   for(let a = 0; a < Math.max(1, (m.alts || []).length); a++) DB.del('aud:' + m.id + ':' + a).catch(e => jErr(e,'purgeMsg'));
   if(m.vid && !/^u:/.test(m.vid)) await delImg(m.vid).catch(e => jErr(e,'purgeMsg'));   // 13.5
+  if(m.photoDiagnostic?.runware?.thumbs) DB.del('rt:' + m.id).catch(e => jErr(e,'purgeMsg'));   // 17.33
 }
 // o poză veche de profil se șterge doar dacă nu mai apare în nicio conversație
 async function delPhotoIfUnused(c, k){
@@ -348,6 +375,7 @@ async function hydrate(root = document){
     if(el.classList.contains('big')) el.addEventListener('load', () => { const b = el.closest('.picbox'); if(b && el.naturalWidth && !b.style.getPropertyValue('--ar')){ b.style.setProperty('--ar', (el.naturalWidth / el.naturalHeight).toFixed(4)); el.style.aspectRatio = el.naturalWidth + '/' + el.naturalHeight; } }, {once:true});   // 17.4   // 9.13.1: pozele din chat din afara ecranului se încarcă doar când ajungi la ele
     if(u) { el.src = u; const frame=el.closest('.pfHero,.hero'); if(frame && !el.closest('.pfDuoHero')){ frame.style.setProperty('--portrait-ambient', `url(${JSON.stringify(u)})`); frameFit(frame, el); } } el.removeAttribute('data-k');
   });
+  const rts = [...root.querySelectorAll('img[data-rt]')]; if(rts.length) thumbsShow(rts).catch(e => jErr(e,'hydrate'));   // 17.33
   await pool([...root.querySelectorAll('[data-bgk]')], 4, async el => {
     const k = el.dataset.bgk; if(!k) return; let u = '';
     if(imeta[k] && imeta[k].m === 1){ u = await imgUrl(thKey('m', k)); if(!u){ delete imeta[k].m; imetaSave(); } }   // 9.15: fundal din miniatură

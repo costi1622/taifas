@@ -1321,7 +1321,7 @@ function heroHTML(){
 function renderMsgs(toBottom, keep){
   const box = $('#msgs');
   if(msgFor !== chat || msgStart > chat.msgs.length) resetMsgWin();   // altă conversație (fir nou, conversație nouă): fereastra ei
-  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  const near = toBottom && !keep || box.scrollHeight - box.scrollTop - box.clientHeight < 120;   // 17.33: când merge oricum la final, nu mai măsoară pagina de două ori
   let lastAi = -1; chat.msgs.forEach((m, i) => { if(m.role === 'ai' && !m.guest) lastAi = i; });   // 9.97: butoanele rămân pe mesajul ei
   if(lastAi >= 0 && chat.msgs.slice(lastAi + 1).some(m => m.role === 'user')) lastAi = -1;
   let seen = seenMap.get(chat);

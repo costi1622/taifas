@@ -509,7 +509,7 @@ const SITE_FILES = ['vendor/face-api/face-api.js', 'vendor/face-api/tfjs-backend
   'vendor/arc/w600k_mbf.onnx.0', 'vendor/arc/w600k_mbf.onnx.1', 'vendor/arc/w600k_mbf.onnx.2', 'vendor/ort/ort.wasm.min.js', 'vendor/ort/ort-wasm-simd-threaded.mjs',
   'vendor/ort/ort-wasm-simd-threaded.wasm.0', 'vendor/ort/ort-wasm-simd-threaded.wasm.1', 'vendor/ort/ort-wasm-simd-threaded.wasm.2',
   'vendor/pose/movenet-lightning.json', 'vendor/pose/movenet-lightning.bin', 'vendor/seg/selfie.json', 'vendor/seg/selfie.bin', 'vendor/sr/x2/model.json', 'vendor/sr/x2/group1-shard1of1.bin',
-  'native.js', 'jurnal.js', 'pregatire.js', 'factory-life.js', 'img/fabrica-hale.jpg'];
+  'native.js', 'jurnal.js', 'pregatire.js', 'factory-life.js', 'fir-fata.js', 'img/fabrica-hale.jpg'];
 async function siteMissing(){
   if(APK || !navigator.onLine) return [];
   const x = await Promise.all(SITE_FILES.map(async f => { try{ return (await fetch(f, {method:'HEAD', cache:'no-store'})).status === 404 ? f : ''; }catch(e){jErr(e,'siteMissing'); return ''; } }));
@@ -523,7 +523,7 @@ async function siteCheck(){ const m = await siteMissing(); if(m.length) toast('�
 async function faceWhy(c){
   const d = await refDescs(c).catch(e => (jErr(e,'faceWhy'),[])); if(d.length) return '';
   if(!await DB.get(c.photo).catch(e => (jErr(e,'faceWhy'),null))) return 'Poza de profil lipsește din telefon. Pune-o din nou din editor.';
-  try{ await faceApi(); await ssdLoad(); }catch(e){ const m = (await siteMissing()).filter(f => f.startsWith('vendor/face-api/')); if(m.length) return siteMissTxt(m); return 'Modelele de recunoaștere a feței nu s-au descărcat (' + String(e && e.message || e).slice(0, 90) + '). Verifică internetul și apasă din nou.'; }
+  try{ await tfWarm(['ssd']); }catch(e){ const m = (await siteMissing()).filter(f => f.startsWith('vendor/face-api/')); if(m.length) return siteMissTxt(m); return 'Modelele de recunoaștere a feței nu s-au descărcat (' + String(e && e.message || e).slice(0, 90) + '). Verifică internetul și apasă din nou.'; }
   if(tfStalled) return 'Recunoașterea feței din telefon s-a blocat. Închide complet Taifas, redeschide-l și apasă din nou.';
   try{ const fs = await faceDescs(await DB.get(c.photo)); if(fs.length){ delete c.faceEmb; return (await refDescs(c)).length ? '' : 'Amprenta feței nu s-a putut calcula. Apasă din nou.'; } }
   catch(e){ return 'Fața nu s-a putut măsura (' + String(e && e.message || e).slice(0, 90) + '). Apasă din nou.'; }

@@ -173,7 +173,7 @@ async function lostPhotos(){
   const mark = v => { for(const k of JSON.stringify(v ?? '').match(/img:[a-z0-9]+/g) || []) left.delete(k); };
   for(const v of [chars, groups, feedCache, S, chat]) mark(v);
   for(const k of keys){
-    if(/^(img:|th[a-z]:|aud:|crv:)/.test(k) || k === 'imeta') continue;
+    if(/^(img:|th[a-z]:|aud:|crv:|rt:)/.test(k) || k === 'imeta') continue;
     const v = await DB.get(k).catch(e => (jErr(e,'lostPhotos'),null)); if(v && !(v instanceof Blob)) mark(v);
   }
   const out = [];
@@ -214,3 +214,19 @@ async function lostPhotosSheet(){
     }]));
   };
 }
+
+/* ───────── 17.33: conversații mai ușoare ─────────
+   Fiecare poză ținea în conversație și miniaturile reperelor ei (diagnosticul), deci un chat cu multe poze avea mulți MB, copiați la
+   fiecare mesaj. Miniaturile stau acum separat (rt:<mesaj>) și se citesc doar când deschizi „Detalii”. */
+const thumbsOf = m => { const rw = m && m.photoDiagnostic && m.photoDiagnostic.runware, L = rw && rw.referenceManifest; return Array.isArray(L) && L.some(x => x && x.thumbnail) ? L : null; };
+async function thumbsOut(msgs){
+  const L = msgs.filter(m => m && m.id && thumbsOf(m)); if(!L.length || DB.restoreTask) return 0;
+  try{
+    await new Promise((res, rej) => { const tx = DB.db.transaction('kv', 'readwrite'), st = tx.objectStore('kv'); tx.oncomplete = res; tx.onabort = () => rej(tx.error || Error('miniaturi')); for(const m of L) st.put(Object.fromEntries(thumbsOf(m).filter(x => x.thumbnail).map(x => [x.index, x.thumbnail])), 'rt:' + m.id); });
+  }catch(e){ jErr(e,'thumbsOut'); return 0; }   // fără loc: miniaturile rămân unde erau
+  for(const m of L){ const d = m.photoDiagnostic, rw = d.runware; m.photoDiagnostic = {...d, runware:{...rw, thumbs:true, referenceManifest:rw.referenceManifest.map(({thumbnail, ...x}) => x)}}; }
+  return L.length;
+}
+async function thumbsShow(imgs){ for(const el of imgs){ const id = el.dataset.rt; el.removeAttribute('data-rt'); const T = await DB.get('rt:' + id), u = T && T[el.dataset.ri]; if(/^data:image\/jpeg;base64,/.test(u || '')) el.src = u; } }
+// o dată pe conversație, când telefonul e liber: miniaturile vechi se mută
+function chatSlim(c, ch){ if(ch.slim) return; whenIdle(async () => { if(ch.dead || live && live.ch === ch) return; const n = await thumbsOut(ch.msgs); ch.slim = 1; if(n) await saveChat(c, ch); }, 6000); }

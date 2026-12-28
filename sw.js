@@ -1,13 +1,13 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const VER = '17.32.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
+const VER = '17.33.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
 const CACHE = 'taifas2-' + VER;
 // 17.24.1: modelele din vendor/ (~45 MB) au cache propriu, păstrat între versiuni; amprenta se schimbă doar când se schimbă fișierele
 const VENDOR = '86760a5c71';                    // scris de tools/sync-version.mjs — nu edita manual
 const MODELS = 'taifas-modele-' + VENDOR;
 const SHELL = ['./', './index.html', './version.json', './community.html?v=' + VER,
-  ...['jurnal.js', 'backup-zip.js', 'living-core.js', 'native.js', 'conversation-core.js', 'memory-core.js', 'pregatire.js', 'app.js', 'app-pastrare.js', 'app-modele.js', 'app-poze.js', 'app-fidelitate.js', 'app-cerere.js', 'app-grupuri.js', 'app-conversatie.js', 'app-studio.js', 'app-mesaje.js', 'app-profil.js', 'app-apel.js', 'app-editor.js', 'app-setari.js', 'factory-core.js', 'factory-life.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'worlds.css', 'bloc.css', 'fabrica.css'].map(f => './' + f + '?v=' + VER),
+  ...['jurnal.js', 'backup-zip.js', 'living-core.js', 'native.js', 'conversation-core.js', 'memory-core.js', 'pregatire.js', 'app.js', 'app-pastrare.js', 'app-modele.js', 'app-poze.js', 'app-fidelitate.js', 'app-cerere.js', 'app-grupuri.js', 'app-conversatie.js', 'app-studio.js', 'app-mesaje.js', 'app-profil.js', 'app-apel.js', 'app-editor.js', 'app-setari.js', 'factory-core.js', 'factory-life.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'fir-fata.js', 'worlds.css', 'bloc.css', 'fabrica.css'].map(f => './' + f + '?v=' + VER),
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png', './img/fabrica-hale.jpg',
   './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2',
   ...['bsd-latin-800', 'bsd-latin-ext-800', 'bc-latin-600', 'bc-latin-ext-600', 'bc-latin-700', 'bc-latin-ext-700', 'lit-latin-400', 'lit-latin-ext-400', 'lit-latin-400i', 'lit-latin-ext-400i'].map(f => './fonts/' + f + '.woff2')];
@@ -54,7 +54,8 @@ self.addEventListener('fetch', e => {
     const net = fetch(req, {cache: 'no-cache'}).then(put);
     const cached = () => caches.match(req, {ignoreSearch: true}).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : null));
     try {
-      const slow = new Promise(res => setTimeout(res, 3500, 'slow'));
+      // 17.33: pagina deja în telefon nu mai așteaptă 3,5 s după internet; versiunea nouă se descarcă în fundal și apare bara „Actualizează”
+      const slow = new Promise(res => setTimeout(res, req.mode === 'navigate' ? 600 : 3500, 'slow'));
       const first = await Promise.race([net, slow]);
       if (first !== 'slow') return first;
       e.waitUntil(net.catch(() => {}));

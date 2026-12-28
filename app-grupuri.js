@@ -24,7 +24,7 @@ function show(id, push = true, dir){
       if(tok !== viewTok) return;
       el.classList.remove('vprep-' + d); old.classList.remove('vhold');
       el.classList.add('vin-' + d); old.classList.add('vout-' + d);
-      vtT = setTimeout(() => { el.classList.remove('vin-' + d); old.classList.remove('vout-' + d); viewSettled(tok); }, 280);   // 11.7: 0,26 s
+      vtT = setTimeout(() => { el.classList.remove('vin-' + d); old.classList.remove('vout-' + d); viewSettled(tok); }, 200);   // 17.33: 0,18 s
     }));
   } else setTimeout(() => viewSettled(tok), 0);
   flyNext = false;

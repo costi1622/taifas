@@ -35,7 +35,7 @@ async function openChat(id, push = true, tid, dir){
   $('#sugg').innerHTML = '';
   clearReply(); jumpCount = 0;
   if((cur.sched || []).some(x => x.at <= Date.now())) runDueSched(); else annCheck(cur).then(async done => { if(!done) done = await bdayCheck(cur); if(!done) maybeProactive(); });
-  setTimeout(jrnSweep, 2500);
+  setTimeout(jrnSweep, 2500); chatSlim(cur, chat);   // 17.33
 }
 function tagLine(c){
   const ts = threadsOf(c);

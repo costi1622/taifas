@@ -1912,7 +1912,10 @@ function bcClean(c, t){
 /* ── 🪟 adâncime 3D: persoana (segmentată în telefon) e aproape, fundalul departe; mișcarea telefonului le mișcă diferit ── */
 let segP = null; const depthCache = new Map();
 function segModel(){ if(!segP){ segP = faceApi().then(f => f.tf.loadGraphModel('vendor/seg/selfie.json').then(m => ({tf:f.tf, m}))); segP.catch(_je => {jErr(_je,'segModel'); segP = null; }); } return segP; }
-function segMask(img){ return segModel().then(() => tfRun('silueta', () => segMask0(img), TF_TO.seg)); }   // 10.8
+async function segMask(img){   // 10.8; 17.33: pe firul modelelor
+  if(await firReady()){ await tfWarm(['seg']); const bm = await createImageBitmap(img); return tfRun('silueta', () => firAsk('seg', {bm}, [bm]), TF_TO.seg); }
+  await segModel(); return tfRun('silueta', () => segMask0(img), TF_TO.seg);
+}
 async function segMask0(img){   // 256×256, 0…1: cât de sigur e persoană în fiecare punct
   const {tf, m} = await segModel();
   const y = tf.tidy(() => { let o = m.execute(tf.image.resizeBilinear(tf.browser.fromPixels(img), [256, 256]).toFloat().div(255).expandDims(0)); if(Array.isArray(o)) o = o[0]; return o.reshape([256 * 256]); });

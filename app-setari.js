@@ -107,7 +107,7 @@ function openSettings(){
   $('#stWelcome').hidden = aiReady();
   $('#stTestRes').textContent = '';
   $('#stVer').textContent = 'Taifas ' + APP_VER;
-  renderCost();
+  costMini().catch(e => jErr(e,'openSettings'));   // 17.33: statistica pe personaje citește toate conversațiile; doar la „Consum”
   loadNeurons();
   closeSetPanel(true);
   show('vSet');
@@ -1088,8 +1088,9 @@ async function init(){
   if(mdlMigrate()) saveSettings();   // 17.32
   onlyOurProviders();   // 9.19: la fiecare pornire (și după o restaurare dintr-un backup vechi)
   if(cspSync(true)) return;   // 8.20: adresă nouă → repornim o dată, ca politica de securitate să o permită
-  chars = (await DB.get('chars') || []).filter(c => c && c.id && c.name);
-  savedChars = structuredClone(chars);
+  const rev0 = await DB.get(CHARS_REV) || '', rows0 = await DB.get('chars') || [];   // 17.33: întâi semnul
+  chars = rows0.filter(c => c && c.id && c.name);
+  charsKnown(rows0.length === chars.length ? rows0 : structuredClone(chars), rev0); if(rows0.length !== chars.length) charsRev = null; else chars = structuredClone(chars);
   for(const c of chars) if(c.referenceSetup === c.photo && sheetOn(c)) kitEnsure(c,{gen:true,toast:true});
   { let dch = false; for(const c of chars) if(duoFix(c)) dch = true; if(dch) saveChars(); }   // 14.3: al doilea personaj din duo devine personaj complet
   groups = (await DB.get('groups') || []).filter(g => g && g.id && Array.isArray(g.members));   // 9.44

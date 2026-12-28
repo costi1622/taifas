@@ -1161,7 +1161,7 @@ function photoWarm(c){
   if(!c || !c.photo || S.imgProv !== 'worker' || warmDone.has(c.id + '|' + c.photo)) return;
   warmDone.add(c.id + '|' + c.photo);
   const go = async () => { if(typeof call !== 'undefined' && call){ warmDone.delete(c.id + '|' + c.photo); return; }   // nu în timpul unui apel (încarcă telefonul)
-    try{ await faceApi(); await Promise.all([poseModel(), segModel()]); await refDescs(c); if(!(c.bodySig && c.bodySig.v3 && !c.bodySig.v)) await refBodySigs(c); await bodyNoise(c); }catch(e){jErr(e,'go');} };   // 10.3: o măsurare ratată se reîncearcă la poză, nu la deschiderea conversației
+    try{ await tfWarm(['pose', 'seg']); await refDescs(c); if(!(c.bodySig && c.bodySig.v3 && !c.bodySig.v)) await refBodySigs(c); await bodyNoise(c); }catch(e){jErr(e,'go');} };   // 10.3: o măsurare ratată se reîncearcă la poză, nu la deschiderea conversației
   (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => go(), {timeout:5000});
 }
 /* (3) editorul de corp, același în creator și în „Modifică poza”: pe grupuri, cu ‹ › pe fiecare rând, și ce schimbi, înainte să aplici */
@@ -1271,24 +1271,24 @@ async function srUpscale(blob, alive = () => true, onProg){
   const u = URL.createObjectURL(blob); let im;
   try{ im = await loadImgEl(u); } finally { URL.revokeObjectURL(u); }
   const W = im.naturalWidth, H = im.naturalHeight; if(Math.max(W, H) > 1400) return null;   // deja mare
-  const {tf, m} = await srModel();   // 10.6: modelul, doar când chiar trebuie mărită
+  const fir = await firReady(); if(fir) await tfWarm(['sr']); const {tf, m} = fir ? {} : await srModel();   // 10.6: modelul, doar când chiar trebuie mărită
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').drawImage(im, 0, 0);
   const out = document.createElement('canvas'); out.width = W * 2; out.height = H * 2; const go = out.getContext('2d');
-  const src = tf.browser.fromPixels(cv), P = 128, pad = 8,   // 10.8: înapoi la 128 (256 încărca prea mult placa video)
+  const src = fir ? null : tf.browser.fromPixels(cv), P = 128, pad = 8,   // 10.8: înapoi la 128 (256 încărca prea mult placa video)
       // 10.6: bucăți mai mari pe placa video (de 4× mai puține treceri)
     tiles = Math.ceil(W / P) * Math.ceil(H / P); let done = 0;
   try{
     for(let y = 0; y < H; y += P) for(let x = 0; x < W; x += P){
       if(!alive()) return null;
       const x0 = Math.max(0, x - pad), y0 = Math.max(0, y - pad), x1 = Math.min(W, x + P + pad), y1 = Math.min(H, y + P + pad);
-      const px = await tfRun('mărirea', async () => { const t = tf.tidy(() => m.predict(src.slice([y0, x0, 0], [y1 - y0, x1 - x0, 3]).toFloat().expandDims(0)).squeeze().clipByValue(0, 255).toInt());
+      const px = await tfRun('mărirea', async () => { if(fir) return firAsk('sr', {px:cv.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0)}); const t = tf.tidy(() => m.predict(src.slice([y0, x0, 0], [y1 - y0, x1 - x0, 3]).toFloat().expandDims(0)).squeeze().clipByValue(0, 255).toInt());
         try{ return await tf.browser.toPixels(t); } finally { t.dispose(); } }, TF_TO.tile);   // 10.8: pe rând cu celelalte, cu limită de timp
       const id = new ImageData(px, (x1 - x0) * 2, (y1 - y0) * 2);
       go.putImageData(id, x0 * 2, y0 * 2, (x - x0) * 2, (y - y0) * 2, Math.min(P, W - x) * 2, Math.min(P, H - y) * 2);
       done++; if(onProg) onProg(done / tiles);
       await new Promise(r => setTimeout(r, 0));   // telefonul rămâne fluid
     }
-  } finally { src.dispose(); }
+  } finally { if(src) src.dispose(); }
   return await new Promise(r => out.toBlob(r, 'image/jpeg', .92));
 }
 /* ═════════ 9.88 ═════════
@@ -1956,6 +1956,7 @@ function ageLookYoung(detected, apparent, minorText, declaredAdult){
   return borderline && !(declaredAdult || (apparent != null && apparent >= 25));
 }
 async function ageOne(f, b, flip){
+  if(await firReady()){ await tfWarm(['age']); const a = await tfRun('vârsta', () => firAsk('age', {blob:b, flip:!!flip}), TF_TO.age); if(a != null) return a; await ssdLoad(); return tfRun('vârsta', () => firAsk('age', {blob:b, flip:!!flip, big:true}), TF_TO.age); }
   const u = URL.createObjectURL(b);
   try{ let im = await loadImgEl(u);
     if(flip){ const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const g = cv.getContext('2d'); g.translate(cv.width, 0); g.scale(-1, 1); g.drawImage(im, 0, 0); im = cv; }
@@ -1970,7 +1971,7 @@ async function ageLook(c, again){
   const srcKey = [portrait, cr ? cr.img : '', c.photoFull || '', front.map(x => x.k).join(','), declaredAdultCharacter(c)].join('|');
   if(c.ageLook && c.ageLook.k === c.photo && c.ageLook.v === AGE_V && c.ageLook.src === srcKey) return c.ageLook;
   const ages = [];
-  try{ const f = await faceApi(); if(!f.nets.ageGenderNet.isLoaded) await f.nets.ageGenderNet.loadFromUri(FA + 'model');
+  try{ await tfWarm(['age']); const f = firW ? null : await faceApi();
     const list = [[c.photo, false], [c.photo, true]]; if(cr) list.push([cr.img, false]); if(c.photoFull) list.push([c.photoFull, false]); for(const x of front) list.push([x.k, false]);
     for(const [k, flip] of list){ const b = await DB.get(k).catch(e => (jErr(e,'ageLook'),null)); if(!b) continue; try{ const a = await ageOne(f, b, flip); if(a != null && Number.isFinite(a)) ages.push(a); }catch(e){jErr(e,'ageLook');} }
   }catch(e){jErr(e,'ageLook');}
@@ -2155,10 +2156,10 @@ async function lookSig(blob, c, o = {}){
       if(ep.length >= 16) out.eye = labCore(ep, 18);
     }
     // VÂRSTA APARENTĂ (aceeași rețea ca la protecția de vârstă)
-    if(!o.noAge){ try{ const fa = await faceApi(); if(!fa.nets.ageGenderNet.isLoaded) await fa.nets.ageGenderNet.loadFromUri(FA + 'model');
+    if(!o.noAge){ try{ await tfWarm(['age']); const fa = firW ? null : await faceApi();
       const m = Math.max(B.w, B.h) * .2, x0 = Math.max(0, B.x - m), y0 = Math.max(0, B.y - m), w = Math.min(W - x0, B.w + m * 2), h = Math.min(H - y0, B.h + m * 2);
       const fc = document.createElement('canvas'); fc.width = Math.max(8, Math.round(w)); fc.height = Math.max(8, Math.round(h)); fc.getContext('2d').drawImage(cv, x0, y0, w, h, 0, 0, fc.width, fc.height);
-      const r = await fa.nets.ageGenderNet.predictAgeAndGender(fc); if(r && Number.isFinite(r.age)) out.age = r1(r.age); }catch(e){jErr(e,'lookSig');} }
+      const r = firW ? {age:await tfRun('vârsta', () => firAsk('ageFace', {px:fc.getContext('2d').getImageData(0, 0, fc.width, fc.height)}), TF_TO.age)} : await fa.nets.ageGenderNet.predictAgeAndGender(fc); if(r && Number.isFinite(r.age)) out.age = r1(r.age); }catch(e){jErr(e,'lookSig');} }
     return out;
   }catch(e){jErr(e,'lookSig'); return null; } finally { URL.revokeObjectURL(u); }
 }
@@ -2756,20 +2757,49 @@ function tfRun(what, fn, ms){
 function tfStall(what){
   if(tfStalled) return;
   if(tfBeNow !== 'wasm' && tfBeNow !== 'cpu' && !tfForce){
-    tfForce = 'wasm'; tfEpoch++;
+    tfForce = 'wasm'; tfEpoch++; if(firW){ firStop('placa video nu mai răspunde'); if(!arcOff) arcP = null; }   // 17.33: firul blocat se închide cu totul
     try{ localStorage.setItem('taifas-tfbe', JSON.stringify({be:'wasm', at:Date.now(), what})); }catch(e){jErr(e,'tfStall');}
     // modelele încărcate pe placa video nu se mai pot citi de acolo: se încarcă din nou, pe procesor
-    try{ for(const n of Object.values(window.faceapi.nets)) if(n && n.isLoaded) try{ n.dispose(false); }catch(e){jErr(e,'tfStall');} }catch(e){jErr(e,'tfStall');}
+    if(window.faceapi) try{ for(const n of Object.values(window.faceapi.nets)) if(n && n.isLoaded) try{ n.dispose(false); }catch(e){jErr(e,'tfStall');} }catch(e){jErr(e,'tfStall');}
     faP = poseP = segP = srP = null;
     try{ toast('Placa video nu mai răspunde. Continui pe procesor, mai lent.', 5000); }catch(e){jErr(e,'tfStall');}
     return;
   }
-  tfStalled = true;
+  tfStalled = true; if(firW) firStop('motorul din telefon nu răspunde');
   try{ localStorage.setItem('taifas-tfbe', JSON.stringify({be:'wasm', at:Date.now(), what})); }catch(e){jErr(e,'tfStall');}
   try{ toast('⚠️ Recunoașterea din telefon s-a blocat (placa video nu mai răspunde). Închide și redeschide aplicația: de acum merge pe procesor.', 8000); }catch(e){jErr(e,'tfStall');}
 }
 const tfOrder = () => { if(tfForce) return [tfForce, 'cpu']; try{ const x = JSON.parse(localStorage.getItem('taifas-tfbe') || 'null'); if(x && x.be === 'wasm' && Date.now() - x.at < 864e5) return ['wasm', 'webgl', 'cpu']; }catch(e){jErr(e,'tfOrder');} return ['webgl', 'wasm', 'cpu']; };
 const FA = 'vendor/face-api/';
+/* ═════════ 17.33: modelele pe un fir separat ═════════
+   Fața, poziția, silueta și vârsta blocau ecranul 0,3–2 s la fiecare măsurare (la deschiderea unui chat, la fiecare poză). Acum le face
+   fir-fata.js, un Worker: ecranul rămâne liber. Coada și limitele de timp (tfRun) rămân aici; la blocaj, firul se închide și repornește pe
+   procesor. Dacă telefonul nu poate porni firul, totul merge ca înainte, pe firul ecranului. */
+let firW = null, firP = null, firN = 0, firOff = false; const firWait = new Map(), firHas = new Set();   // firHas = modelele deja încărcate în fir
+const firOn = () => !firOff && !window.__faraFir && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function';
+function firStop(why){ const w = firW; firW = firP = null; if(w) w.terminate(); for(const x of firWait.values()) x.rej(new Error(why)); firWait.clear(); firHas.clear(); }
+function firAsk(op, data, move){ return new Promise((res, rej) => { if(!firW) return rej(new Error('firul modelelor e oprit')); const id = ++firN; firWait.set(id, {res, rej}); firW.postMessage({id, op, data}, move || []); }); }
+// true = firul e gata; false = se lucrează pe firul ecranului
+function firReady(){
+  if(!firOn()) return Promise.resolve(false); if(firP) return firP;
+  firP = (async () => {
+    try{
+      firW = new Worker('fir-fata.js?v=' + APP_VER);
+      firW.onmessage = e => { const x = firWait.get(e.data.id); if(!x) return; firWait.delete(e.data.id); if(e.data.err != null) x.rej(new Error(e.data.err)); else x.res(e.data.v); };
+      firW.onerror = e => { e.preventDefault?.(); firStop('firul modelelor a căzut: ' + (e.message || 'fișierul nu s-a încărcat')); };
+      const r = await firAsk('start', {order:tfOrder()}); tfBeNow = r.be; return true;
+    }catch(e){ jErr(e,'firReady'); firStop('firul nu a pornit'); firOff = true; arcP = null; return false; }
+  })();
+  return firP;
+}
+// modelele, încărcate din timp; numele: ssd, age, seg, pose, sr
+async function tfWarm(names = []){
+  if(await firReady()){   // ce e deja încărcat nu mai trece prin fir: un fir blocat ar ține cererea la nesfârșit
+    const need = names.filter(n => !firHas.has(n)); if(!need.length) return true; let t;
+    try{ await Promise.race([firAsk('load', {names:need}), new Promise((_, rej) => { t = setTimeout(() => rej(new Error('modelele nu s-au descărcat')), 180e3); })]); need.forEach(n => firHas.add(n)); return true; } finally { clearTimeout(t); }
+  }
+  const f = await faceApi(); for(const n of names) await (n === 'ssd' ? ssdLoad() : n === 'age' ? (f.nets.ageGenderNet.isLoaded || f.nets.ageGenderNet.loadFromUri(FA + 'model')) : n === 'seg' ? segModel() : n === 'pose' ? poseModel() : srModel());
+}
 let faP = null;
 function faceApi(){
   if(faP) return faP;
@@ -2814,6 +2844,7 @@ function arcScript(){ return window.ort ? Promise.resolve() : new Promise((res, 
 function arcLoad(){
   if(arcP) return arcP;
   arcP = (async () => {
+    if(await firReady()){ arcMs = (await firAsk('arc', {parts:ARC_PARTS})).ms; return null; }   // 17.33
     const t0 = performance.now(); await arcScript();
     ort.env.wasm.wasmPaths = new URL(ORT_DIR, location.href).href; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
     // 14.1: fișierele mari vin în bucăți de cel mult 5 MB (GitHub nu primește din browser fișiere peste 25 MB), lipite aici la loc
@@ -2863,9 +2894,9 @@ async function faceDescs(blob){
   return (await cached.pending).map(x => ({...x}));
 }
 const TF_NEED = {need:'ssd'};   // 17.24.1: detectorul mare se descarcă în afara limitei de timp (pe semnal slab trecea drept „motor blocat”)
-async function ssdLoad(){ const f = await faceApi(); if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA + 'model'); return f; }
+async function ssdLoad(){ if(await firReady()) return tfWarm(['ssd']); const f = await faceApi(); if(!f.nets.ssdMobilenetv1.isLoaded) await f.nets.ssdMobilenetv1.loadFromUri(FA + 'model'); return f; }
 async function faceDescs0(blob){
-  const go = async () => { await faceApi(); await fdMode();
+  const go = async () => { if(!await firReady()) await faceApi(); await fdMode();
     let r = await tfRun('fața', () => faceDescs0x(blob), TF_TO.face);
     if(r === TF_NEED){ await ssdLoad(); r = await tfRun('fața', () => faceDescs0x(blob), TF_TO.face); }
     return r; };
@@ -2873,6 +2904,10 @@ async function faceDescs0(blob){
   try{ return await go(); }catch(e){ if(ep !== tfEpoch && !tfStalled) return go(); throw e; }
 }   // modelele se încarcă în afara limitei de timp   // 10.8
 async function faceDescs0x(blob){
+  if(firW){
+    const mode = arcOn() && arcP && arcMs != null, r = await firAsk('face', {blob, arc:mode}); if(r.need) return TF_NEED;
+    if(r.arcErr){ arcOff = true; arcErr = 'amprenta n-a mers: ' + r.arcErr; } return r.out;
+  }
   const f = await faceApi(), u = URL.createObjectURL(blob);
   try{
     const im = await loadImgEl(u), area = im.naturalWidth * im.naturalHeight;

@@ -309,13 +309,13 @@ async function crCheck(v){
   return out;
 }
 // MoveNet pe poza încadrată într-un pătrat (fără deformare): coordonatele se întorc în pixelii pozei
-function crPose(im){ return poseModel().then(() => tfRun('poziția', () => crPose0(im), TF_TO.pose)); }   // 10.8
+async function crPose(im){ await tfWarm(['pose']); return tfRun('poziția', () => crPose0(im), TF_TO.pose); }   // 10.8; 17.33
 async function crPose0(im){
-  const {tf, m} = await poseModel(), W = im.naturalWidth, H = im.naturalHeight, Sq = Math.max(W, H), ox = (Sq - W) / 2, oy = (Sq - H) / 2;
+  const {tf, m} = firW ? {} : await poseModel(), W = im.naturalWidth, H = im.naturalHeight, Sq = Math.max(W, H), ox = (Sq - W) / 2, oy = (Sq - H) / 2;
   const cv = document.createElement('canvas'); cv.width = cv.height = 384; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 384, 384);
   g.drawImage(im, ox * 384 / Sq, oy * 384 / Sq, W * 384 / Sq, H * 384 / Sq);
-  const kp = tf.tidy(() => m.execute(tf.image.resizeBilinear(tf.browser.fromPixels(cv), [192, 192]).toInt().expandDims(0)));
-  const a = (await kp.array())[0][0]; kp.dispose();
+  let a; if(firW) a = await firAsk('pose', {px:g.getImageData(0, 0, 384, 384)});
+  else { const kp = tf.tidy(() => m.execute(tf.image.resizeBilinear(tf.browser.fromPixels(cv), [192, 192]).toInt().expandDims(0))); a = (await kp.array())[0][0]; kp.dispose(); }
   return a.map(([y, x, sc]) => [x * Sq - ox, y * Sq - oy, sc]);
 }
 // Claude se uită la mâini, degete și picioare (o singură cerere pentru tot lotul; pornit implicit)

@@ -33,6 +33,7 @@ async function statDraw(){
     ${s.ca.n ? `<small>📞 Apeluri (${s.ca.sets} ${s.ca.sets === 1 ? 'loc' : 'locuri'}, ${s.ca.n} clipuri): ${s.ca.chk ? `👤 ${pc(s.ca.face)} pe ${s.ca.chk} verificate · ${s.ca.redo} ${s.ca.redo === 1 ? 'refăcut' : 'refăcute'} · ${s.ca.bad} ${s.ca.bad === 1 ? 'nefolosit' : 'nefolosite'}` : 'clipuri de dinainte de 13.8, neverificate'}${s.ca.setCost != null ? ' · ' + usd(s.ca.setCost) + ' / loc' : ''}</small>` : ''}
   </div>`).join('') : '<p class="hint">Încă nu sunt poze, video-uri sau clipuri de apel măsurate.</p>');
 }
+async function costMini(){ const M = ((await DB.get('usage') || {}).months || {})[new Date().toISOString().slice(0, 7)] || {txt:0, img:0}; $('#stCostMini').textContent = 'Luna aceasta: ' + usd(M.txt + M.img + (M.voc || 0)); }
 async function renderCost(){
   statDraw().catch(e => jErr(e,'renderCost'));   // 13.9
   const u = await DB.get('usage') || {months:{}, chars:{}};
@@ -934,6 +935,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
   delete m.pendingImg; busy = null; live = null;
   if(m._drop){ delete m._drop; const di = ch.msgs.indexOf(m); if(di >= 0 && !m.img) ch.msgs.splice(di, 1); }
   if(!m.err && !(chat === ch && !$('#vChat').hidden)) c0.unread = (c0.unread || 0) + 1;
+  await thumbsOut([m]);   // 17.33
   try{ await saveChat(c0, ch); }finally{ await photoJobClose(pj, pjKeep); }
   if(!$('#vHome').hidden) renderHome();
   if(chat === ch){ setBusyUI(false); renderMsgs(true); if(!m.err && navigator.vibrate) try{ navigator.vibrate(12); }catch(e){jErr(e,'askPhoto0');} }

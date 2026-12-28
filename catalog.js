@@ -12,7 +12,7 @@
   let paint = 0;
 
   // Adopt committed fields without replacing active character objects or overwriting pending local edits.
-  function adopt(rows) {
+  function adopt(rows, rev) {
     const before = new Map(savedChars.map(c => [c.id, c]));
     const disk = new Map(rows.map(c => [c.id, c]));
     chars = chars.filter(c => !before.has(c.id) || disk.has(c.id));
@@ -30,23 +30,23 @@
         else delete current[field];
       }
     }
-    savedChars = structuredClone(rows);
+    charsKnown(rows, rev);   // 17.33
   }
 
   async function load() {
     await flushCharacterEdits();
     await queueCharWrite(async () => {
-      const {disk, catalog} = await characterTransaction(['chars', storeKey], data =>
-        ({disk:data.chars || [], catalog:data[storeKey] || C.empty()}));
+      const {disk, catalog, rev} = await characterTransaction(['chars', storeKey, CHARS_REV], data =>
+        ({disk:data.chars || [], catalog:data[storeKey] || C.empty(), rev:data[CHARS_REV] || ''}));
       state = catalog;
-      adopt(disk);
+      adopt(disk, rev);
     });
   }
 
   async function commit(update) {
     await flushCharacterEdits();
     await queueCharWrite(async () => {
-      const result = await characterTransaction(['chars', storeKey], (data, store, abort) => {
+      const rev = uid(), result = await characterTransaction(['chars', storeKey], (data, store, abort) => {
         const disk = data.chars || [], catalog = data[storeKey] || C.empty();
         const write = {
           photo: (key, blob) => {
@@ -64,12 +64,12 @@
           }
         };
         update(catalog, disk, write);
-        store.put(disk, 'chars');
+        store.put(disk, 'chars'); store.put(rev, CHARS_REV);   // 17.33
         store.put(catalog, storeKey);
         return {disk, catalog};
       });
       state = result.catalog;
-      adopt(result.disk);
+      adopt(result.disk, rev);
     });
     if (!$('#vHome').hidden) renderHome();
   }
