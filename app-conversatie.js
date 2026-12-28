@@ -312,20 +312,21 @@ function turnExtras(c, ch, opts = {}){
   const freshTurn = !opts.pro && !opts.sched && !opts.cont;   // răspuns la un mesaj nou de-al tău
   x += cRulesNote(c);   // 9.74: regulile voastre, la fiecare tură
   delete ch._mem; if(freshTurn) try{ x += memRecall(c, ch); }catch(e){ console.warn('Memoria: căutarea', e); }   // 17.22
+  const nou = talkNew(c);   // 17.35: stilul stă într-o singură notă (talkNote); aici rămân doar faptele
   // dacă ultimele răspunsuri s-au terminat toate cu întrebări, cerem explicit o pauză de la întrebări
   const ais = (chat && chat.msgs || []).filter(m => m.role === 'ai' && m.text && !m.err && !m.pending).slice(-3);
   const q = ais.filter(m => /\?\s*(\*[^*]*\*\s*)?$/.test(stripMood(m.text).trim())).length;
-  if(ais.length >= 2 && q >= 2) x += ' (notă de stil: ultimele tale mesaje s-au încheiat cu întrebări; de data asta nu încheia cu o întrebare, spune ceva de-al tău, în afară de cazul în care trebuie să luați împreună o decizie din scenă)';
+  if(!nou && ais.length >= 2 && q >= 2) x += ' (notă de stil: ultimele tale mesaje s-au încheiat cu întrebări; de data asta nu încheia cu o întrebare, spune ceva de-al tău, în afară de cazul în care trebuie să luați împreună o decizie din scenă)';
   // 7.7: după o pauză de peste 3 ore: întreabă de ce urma să i se întâmple + o întâmplare măruntă din ziua personajului
   const ms = (chat && chat.msgs || []).filter(m => !m.err && m.ts && !m.pending), li = ms.map(m => m.role).lastIndexOf('user');
   const gapNow = li > 0 ? ms[li].ts - ms[li - 1].ts : 0;
   if(freshTurn && gapNow > 3 * 36e5){
     const f = (c.facts || []).find(z => z.k === 'urm' && !z.asked && !z.off && Date.now() - (z.ts || 0) > 6 * 36e5 && Date.now() - (z.ts || 0) < 21 * 864e5);
     if(f){ f.asked = Date.now(); saveChars(); x += ` (îți amintești că urma să i se întâmple: „${f.t}”. Întreabă-l firesc cum a fost, dacă se potrivește cu ce-ți scrie acum)`; }
-    x += ' (între timp, în ziua ta s-a întâmplat ceva mărunt, potrivit cu programul și viața ta; dacă se leagă, povestește-i scurt, din proprie inițiativă)';
+    if(!nou || Math.random() < .35) x += ' (între timp, în ziua ta s-a întâmplat ceva mărunt, potrivit cu programul și viața ta; dacă se leagă, povestește-i scurt, din proprie inițiativă)';
   }
   // 7.7: lungime variabilă, ca într-un chat real
-  const rnd = Math.random();
+  const rnd = nou ? .5 : Math.random();
   if(rnd < .16) x += ' (de data asta, dacă momentul o permite, răspunde foarte scurt, ca pe chat: câteva cuvinte, poate un emoji)';
   else if(rnd > .9) x += ' (de data asta, dacă ai ceva de spus, poți fi mai povestitor decât de obicei)';
   // 7.6: scena în desfășurare: personajul continuă de unde ați rămas, cu pasul următor mic
@@ -334,8 +335,9 @@ function turnExtras(c, ch, opts = {}){
   // 6.7: întrebările din ultimul tău mesaj sunt numite explicit, ca personajul să nu le ocolească
   const lu = [...(chat && chat.msgs || [])].reverse().find(m => m.role === 'user' && m.text && !m.err);
   if(lu && freshTurn){ const qs = plain(lu.text).split(/(?<=[?])/).map(x => x.trim()).filter(x => x.endsWith('?') && x.length > 3).slice(-4);
-    if(qs.length) x += ` (${S.userName.trim() || 'el'} te-a întrebat: ${qs.map(q => '„' + q.slice(-160) + '”').join(' ')}; răspunde-i concret la ${qs.length > 1 ? 'fiecare' : 'ea'}, în felul tău)`; }
-  if(modeOf(chat) === 'chat') x += ' (mod chat pe telefon: scrie doar mesajul, ca pe WhatsApp, fără acțiuni narate între asteriscuri)';   // 9.31
+    if(nou){ if(qs.length > 1) x += ` (${S.userName.trim() || 'el'} te-a întrebat mai multe: ${qs.map(q => '„' + q.slice(-160) + '”').join(' ')})`; }
+    else if(qs.length) x += ` (${S.userName.trim() || 'el'} te-a întrebat: ${qs.map(q => '„' + q.slice(-160) + '”').join(' ')}; răspunde-i concret la ${qs.length > 1 ? 'fiecare' : 'ea'}, în felul tău)`; }
+  if(!nou && modeOf(chat) === 'chat') x += ' (mod chat pe telefon: scrie doar mesajul, ca pe WhatsApp, fără acțiuni narate între asteriscuri)';   // 9.31
   x += charTimeNote(c);
   if(!opts.cont) x += giftExtras(c);
   x += socialExtras(c, opts);

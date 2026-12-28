@@ -4,7 +4,7 @@ const aiReady = () => hasKey('anthropic');
 const FIELDS = {stElKey:'elKey', stKey:'key', stModel:'model', stUser:'userName', stAbout:'userAbout', stBday:'userBday',
   stWkBase:'wkBase', stWkTok:'wkTok', stWkModel:'wkModel', stWkSize:'wkSize',
   stVkBase:'wkBase', stVkTok:'wkTok', stRwKey:'rwKey'};
-const SEGS = {stCallClips:'callClips', stCallReal:'callReal', stRw:'rw', stRwCap:'rwCap', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stCfCap:'cfCap', stCfPlan:'cfPlan', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stVault:'vault', stCallAmb:'callAmb', stTypeReal:'typeReal', stImgRoute:'imgRoute', stCfFallback:'cfFallback', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stPov:'pov', stShotPrev:'shotPrev'};
+const SEGS = {stTalk:'talk', stCallClips:'callClips', stCallReal:'callReal', stRw:'rw', stRwCap:'rwCap', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stCfCap:'cfCap', stCfPlan:'cfPlan', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stVault:'vault', stCallAmb:'callAmb', stTypeReal:'typeReal', stImgRoute:'imgRoute', stCfFallback:'cfFallback', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stPov:'pov', stShotPrev:'shotPrev'};
 SEGS.stVoiceReal = 'voiceReal';   // 12.9
 SEGS.stVid = 'vid'; SEGS.stVidQ = 'vidQ'; SEGS.stVidS = 'vidS';   // 13.5
 SEGS.stThink = 'think'; SEGS.stCallPre = 'callPre';   // 14.2
@@ -125,6 +125,7 @@ function openSetPanel(p, push = true){
   if(p === 'ai') drawModels();   // 17.32
   if(p === 'me') drawMe();
   if(p === 'data') drawBk();
+  if(p === 'chat') drawVoice();   // 17.35
   if(p === 'jurnal' && window.TaifasJurnal) TaifasJurnal.draw($('#stJurBox')).catch(e => jErr(e,'openSetPanel'));   // 17.25
   if(p === 'lock') drawLock();
   if(p === 'push') drawPush();
@@ -960,6 +961,8 @@ function bind(){
     saveSettings(); syncSegs(); toast('🧹 Cheile au fost scoase din telefon');
   });
   $('#stExport').onclick = () => exportAll(false);
+  $('#stVoiceTest').onclick = () => voiceTest().catch(e => { jErr(e,'voiceTest'); toast('Testul nu a pornit: ' + e.message, 5000); });   // 17.35
+  $('#inp').addEventListener('input', () => { if(cur && chat) voiceEnsure(cur); });
   $('#stModelBtn').onclick = () => modelSheet(false); $('#stAuxBtn').onclick = () => modelSheet(true);   // 17.32
   $('#stLost').onclick = () => lostPhotosSheet().catch(e => { jErr(e,'lostPhotos'); toast('Căutarea nu a reușit: ' + e.message, 4000); });   // 17.30
   $('#stExportShare').onclick = () => exportAll(true);

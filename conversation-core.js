@@ -148,7 +148,47 @@
     return {text:lines.join('\n'), length:L.k, guard:g};
   }
 
-  const api = {style, guard, length, relevance, pick, clean, calm, silent, post, turnBlock, endsQ, hasEmoji};
+  /* 17.35: conversația privată. O singură notă pe mesaj: lungimea potrivită acum și cel mult două tipare de evitat,
+     luate din ce a scris de fapt personajul. o.last = ultimul tău mesaj (null: fără indicație de lungime). */
+  const LENS = ['câteva cuvinte', 'una sau două propoziții', 'trei-patru propoziții', 'mai pe larg, cât ai de povestit'];
+  const bucket = n => n <= 45 ? 0 : n <= 170 ? 1 : n <= 420 ? 2 : 3;
+  const COMMON = new Set('care este sunt pentru doar foarte cand unde mult mult mai bine avea face asta acum aici dupa inca toate ceva cineva poate trebuie vreau spus spui zici stiu crezi daca cred parca cumva chiar'.split(' '));
+  function phrases(list){   // expresii de 3-4 cuvinte spuse în mai multe mesaje
+    const seen = new Map();
+    list.forEach((t, k) => { const w = norm(t.replace(/\*[^*]*\*/g, ' . ')).replace(/[^a-z0-9.,!?\s-]/g, ' ').split(/\s+/), raw = t.replace(/\*[^*]*\*/g, ' . ').split(/\s+/), here = new Set();
+      for(const n of [4, 3]) for(let i = 0; i + n <= w.length; i++){ const g = w.slice(i, i + n), c = g.map(x => x.replace(/[^a-z0-9-]/g, '')); if(g.slice(0, -1).some(x => /[.,!?]$/.test(x)) || c.some(x => !x) || c.filter(x => x.length > 3 && !COMMON.has(x)).length < 2) continue;
+        const key = c.join(' '); if(here.has(key)) continue; here.add(key); const e = seen.get(key) || {n:0, t:raw.slice(i, i + n).join(' ').replace(/[.,!?…]+$/, '')}; e.n++; seen.set(key, e); } });
+    const out = []; for(const [k, e] of [...seen].filter(x => x[1].n >= 2).sort((a, b) => b[1].n - a[1].n || b[0].length - a[0].length)) if(!out.some(o => o.k.includes(k) || k.includes(o.k))) out.push({k, t:e.t});
+    return out.slice(0, 2).map(x => x.t);
+  }
+  function privateNote(c, msgs, o){
+    o = o || {}; const st = style(c), r = typeof o.rnd === 'number' ? o.rnd : Math.random(), mine = (msgs || []).filter(m => m && m.role === 'ai' && m.text && !m.err).map(m => String(m.text)).slice(-10), last3 = mine.slice(-3), notes = [];
+    const bare = t => t.replace(/\*[^*]*\*/g, ' ').replace(/\s+/g, ' ').trim(), add = t => notes.push(t);
+    let L = null, same = false;
+    if(o.last != null){
+      const t = String(o.last).trim(), ask = /\?/.test(t), tell = /\b(povest\w*|explic\w*|spune mi|zi mi|cum a fost|ce s a intamplat)\b/.test(norm(t).replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' '));
+      L = tell ? 2 : t.length <= 30 && !ask ? 0 : t.length <= 140 ? 1 : 2;
+      L += (st.verbosity === 'short' ? -1 : st.verbosity === 'long' ? 1 : 0) + (o.len === 'scurt' ? -1 : o.len === 'lung' ? 1 : 0);
+      if(r < .15) L--; else if(r > .85) L++;
+      const n = last3.map(x => bare(x).length); if(n.length === 3){ const avg = (n[0] + n[1] + n[2]) / 3; same = avg > 45 && n.every(x => Math.abs(x - avg) <= avg * .25); if(same && bucket(avg) === Math.max(0, Math.min(3, L))) L += r < .6 ? -1 : 1; }
+      L = Math.max(tell || (t.match(/\?/g) || []).length > 1 ? 1 : 0, Math.min(o.len === 'scurt' ? 1 : 3, L));
+    }
+    if(last3.filter(t => endsQ(bare(t))).length >= 2) add('ai tot încheiat cu întrebări; acum fără, dacă nu chiar ai nevoie să afli ceva');
+    const ph = phrases(mine); if(ph.length) add(`te-ai repetat: ${ph.map(x => '„' + x + '”').join(', ')}; spune altfel`);
+    const isms = o.isms ? [...new Set(mine.slice(-6).flatMap(t => o.isms(t)))].slice(0, 3) : []; if(isms.length) add(`sună a clișeu: ${isms.map(x => /^„/.test(x) ? x : '„' + x + '”').join(', ')}`);
+    if(!o.chat && last3.length === 3 && last3.every(t => /^\s*\*/.test(t))) add('ai început de fiecare dată cu un gest; acum începe cu vorba');
+    const g = new Map(); for(const t of mine.slice(-8)) for(const a of t.match(/\*[^*]+\*/g) || []){ const k = a.slice(1, -1).trim().toLowerCase().split(/[,.;!?]| și | iar | apoi | în timp ce /)[0].trim().split(/\s+/).slice(0, 4).join(' '); if(k.length > 3) g.set(k, (g.get(k) || 0) + 1); }
+    const gs = [...g].filter(x => x[1] >= 2).slice(0, 3).map(x => '„' + x[0] + '”'); if(gs.length) add('gesturi deja folosite: ' + gs.join(', '));
+    const first = new Map(); for(const t of mine.slice(-6)){ const w = norm(bare(t)).match(/[a-z']+/); if(w && w[0].length > 1) first.set(w[0], (first.get(w[0]) || 0) + 1); }
+    const op = [...first].find(x => x[1] >= 3); if(op) add(`ai început des cu „${op[0]}”`);
+    const nm = norm(String(o.user || '').trim().split(/\s+/)[0]); if(nm.length > 1 && last3.filter(t => new RegExp('(^|[^a-z])' + nm.replace(/[^a-z]/g, '') + '([^a-z]|$)').test(norm(t))).length >= 2) add('l-ai strigat pe nume de curând');
+    if(st.emoji === 'none' && last3.some(hasEmoji)) add('tu nu folosești emoji');
+    if(same) add('ultimele mesaje au fost toate cam la fel de lungi');
+    const keep = notes.slice(0, 2), out = [...(L != null ? ['lungime: ' + LENS[L]] : []), ...keep];
+    return {text:out.length ? `(Ritm: ${out.join('. ')}.)` : '', len:L, notes:keep, all:notes};
+  }
+
+  const api = {privateNote, phrases, style, guard, length, relevance, pick, clean, calm, silent, post, turnBlock, endsQ, hasEmoji};
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TaifasNatural = api;
 })(typeof window !== 'undefined' ? window : globalThis);

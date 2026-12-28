@@ -1267,6 +1267,7 @@ function chatMenu(){
     ['▦', 'Album foto și video', () => openCharacterAlbum(cur)],
     ['📱', `Telefonul lui ${cur.name}`, () => openPhone(cur)],
     ['📌', 'Regulile voastre' + ((cur.rules || []).length ? ' · ' + cur.rules.length : ''), () => setTimeout(() => cRulesSheet(cur), 60)],   // 9.74
+    ...(duoOn(cur) ? [] : [['🗣️', 'Cum vorbește', () => setTimeout(() => voiceSheet(cur), 60)]]),   // 17.35
     ['🌍', learnOn(cur) ? `Învață ${LANGS[cur.learn.lang][0].toLowerCase()} (pornit)` : 'Învață o limbă', () => learnSheet(cur)],
     ['👤', 'Profil, memorie și editare', () => charProfile(cur.id)],
     ['⋯', 'Mai mult', moreMenu],
