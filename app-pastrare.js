@@ -173,7 +173,7 @@ async function lostPhotos(){
   const mark = v => { for(const k of JSON.stringify(v ?? '').match(/img:[a-z0-9]+/g) || []) left.delete(k); };
   for(const v of [chars, groups, feedCache, S, chat]) mark(v);
   for(const k of keys){
-    if(/^(img:|th[a-z]:|aud:|crv:|rt:)/.test(k) || k === 'imeta') continue;
+    if(/^(img:|th[a-z]:|aud:|crv:|rt:|bk:)/.test(k) || k === 'imeta') continue;
     const v = await DB.get(k).catch(e => (jErr(e,'lostPhotos'),null)); if(v && !(v instanceof Blob)) mark(v);
   }
   const out = [];

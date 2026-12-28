@@ -65,7 +65,7 @@
       const start = e.off + 30 + h.getUint16(26, true) + h.getUint16(28, true);
       return file.slice(start, start + e.size, type || '');
     }
-    return {names:[...entries.keys()], has:n => entries.has(n), blob, async text(n){ const b = await blob(n); return b ? b.text() : null; },
+    return {names:[...entries.keys()], has:n => entries.has(n), size:n => entries.get(n)?.size || 0, blob, async text(n){ const b = await blob(n); return b ? b.text() : null; },
       async verify(n){ const e = entries.get(n), b = await blob(n); return !!b && crc32(new Uint8Array(await b.arrayBuffer())) === e.crc; }};
   }
   const api = {writer, reader, isZip, crc32};

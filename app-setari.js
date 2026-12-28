@@ -190,7 +190,7 @@ function healthIssues(){
     else if(rwCapLeft() < rwPer()) out.push({t:'⚡ Plafonul Runware de azi e atins: pozele merg pe Cloudflare', p:'img'});
   }
   if(S.imgProv === 'worker' && S.cfPlan === 'paid' && S.cfCap === 'none') out.push({t:'☁️ Cloudflare fără limită: pozele peste cotă se plătesc', p:'img'});
-  if(bkDue()) out.push({t:'💾 Ultimul backup e mai vechi de 7 zile', p:'data'});
+  if(bkTrouble()) out.push({t:'💾 Backup-ul automat s-a oprit', p:'data'}); else if(bkDue()) out.push({t:bkAutoOk() ? '💾 Copia din afara telefonului e mai veche de 30 de zile' : '💾 Ultimul backup e mai vechi de 7 zile', p:'data'});
   return out;
 }
 async function renderDash(){
@@ -252,6 +252,7 @@ function goFind(i){
 function syncSegs(){
   for(const [id, k] of Object.entries(SEGS)) $$('#' + id + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === String(S[k])));
   for(const [id, g] of Object.entries(GROUP_SET)) $$('#' + id + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === g.get()));   // 17.18
+  $$('#stBkAuto button').forEach(b => b.classList.toggle('on', b.dataset.v === String(S.bkAuto)));   // 17.34
   vidHintDraw();   // 13.8
   { const h = $('#stArcHint'); if(h) h.textContent = S.arc === 'off' ? 'Judecătorul vechi (face-api): mai blând, nu vede bine diferența dintre fețe care seamănă.' : fdModeNow() === 'a' ? `✅ ArcFace încărcat (${arcMs} ms). 100% = asemănare 0,65 sau peste; ținta retușului: ${ARC_TGT.toFixed(2).replace('.', ',')}.` : arcErr ? '⚠️ ArcFace n-a mers pe telefonul ăsta: ' + arcErr + '. Merge judecătorul vechi.' : 'Se încarcă la prima măsurătoare (~25 MB, o singură dată).'; }   // 14.0
   $('#stAnt').hidden = S.vault === 'on';
@@ -529,13 +530,12 @@ async function exportAll(share){
   try{
     prog('Pregătesc backup-ul…');
     if(scPend){ const pending = scPend.pr; scFlush(); await pending; }
-    const snapshot = await DB.snapshot(), referenceKeys = referenceBackupKeys(snapshot.find(([key])=>key === 'chars')?.[1]);
-    const w = TaifasZip.writer(), data = Object.create(null);
-    let nb = 0, done = 0, last = 0;
+    const snapshot = await DB.snapshot(), w = TaifasZip.writer();
+    let nb = 0, last = 0;
     /* 17.25: Chrome refuză uneori, câteva secunde, să citească o poză abia salvată. Înainte, prima astfel de poză oprea tot backup-ul.
        Acum se reîncearcă; dacă tot nu se citește, e sărită, iar la final spunem câte lipsesc. */
     let skipped = 0, waits = 0;
-    const addBlob = async (b, again) => {
+    const addBlob = async (_k, b, again) => {
       for(let t = 0; ; t++){
         try{ const n = 'b/' + nb; await w.add(n, b); nb++; return {__file:n, type:b.type || ''}; }
         catch(e){
@@ -547,23 +547,8 @@ async function exportAll(share){
         }
       }
     };
-    for(let [k, v] of snapshot){
-      done++;
-      if(Date.now() - last > 350){ last = Date.now(); prog(`Backup: ${done} / ${snapshot.length}…`); await tick(); }
-      if(k === 'studio-draft' || k === 'prep-lot' || /^(aud:|crv:|pj:|th[msxyzf]:)/.test(String(k))) continue;
-      if(String(k).startsWith(REFERENCE_JOB_PREFIX)){
-        if(!referenceKeys.has(k)) continue;
-        const task = referenceBackupTask(v), imgs = (Array.isArray(v?.images) ? v.images : []).filter(x => x instanceof Blob && x.size), files = [];
-        for(const img of imgs){ const f = await addBlob(img); if(f) files.push(f); }
-        if(files.length || task.taskUUID) data[k] = files.length ? {...task, images:files} : task;
-        continue;
-      }
-      if(k === 'settings'){ v = {...v}; for(const x of SECRET_SETTINGS) delete v[x]; }
-      if(k === 'chars') v = v.map(c => { if(!c.referenceSetup) return c; const copy = {...c, referenceAutoOff:true}; delete copy.referenceSetup; return copy; });
-      if(v instanceof Blob){ const f = await addBlob(v, () => DB.get(k)); if(f) data[k] = f; continue; }
-      data[k] = v;
-    }
-    const ls = {}; for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(BK_LS.test(k)) ls[k] = localStorage.getItem(k); }
+    const data = await bkRows(snapshot, addBlob, async (done, all) => { if(Date.now() - last > 350){ last = Date.now(); prog(`Backup: ${done} / ${all}…`); await tick(); } });
+    const ls = bkLocal();
     prog('Închid arhiva…'); await tick();
     await w.add('data.json', JSON.stringify(data));
     await w.add('localstorage.json', JSON.stringify(ls));
@@ -586,10 +571,7 @@ async function exportAll(share){
     toast('Backup-ul nu a reușit: ' + String(error?.message || error) + '. Datele tale sunt neatinse.', 8000);
   }finally{ bkBusy = false; }
 }
-// 8.5: amintirea de backup (pe Acasă) și starea din Setări
-const bkDue = () => S.bkEvery !== 'off' && chars.length && Date.now() - (S.bkLast || 0) > 7 * 864e5 && Date.now() > (S.bkSnooze || 0);
 function bkAgo(){ if(!S.bkLast) return 'niciodată'; const d = Math.floor((Date.now() - S.bkLast) / 864e5); return d < 1 ? 'azi' : d === 1 ? 'ieri' : `acum ${d} zile`; }
-function drawBk(){ const el = $('#stBkInfo'); if(el) el.textContent = 'Ultimul backup: ' + bkAgo() + '.'; drawSpace(); }
 const mbTxt = b => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(b / 1e6) + ' MB';
 async function drawSpace(){
   const el = $('#stSpace'); if(!el) return;
@@ -632,36 +614,21 @@ async function importZip(file){
   const r = await TaifasZip.reader(file);
   const man = JSON.parse(await r.text('manifest.json') || 'null');
   if(!man || man.app !== 'taifas2' || !r.has('data.json')) throw new Error('Arhiva nu e un backup Taifas.');
-  const data = JSON.parse(await r.text('data.json'));
-  if(!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Datele din backup sunt invalide.');
-  for(const key of ['chars', 'groups', 'feed']) if(Object.hasOwn(data, key) && !Array.isArray(data[key])) throw new Error('Structură invalidă în backup: ' + key);
-  const settings = data.settings ?? {};
-  if(typeof settings !== 'object' || Array.isArray(settings)) throw new Error('Setările din backup sunt invalide.');
-  const referenceKeys = referenceBackupKeys(data.chars), file_ = async f => { const b = await r.blob(f.__file, f.type); if(!b) throw new Error('Lipsește un fișier din arhivă: ' + f.__file); return b; };
-  const decoded = [];
-  for(const [key, value] of Object.entries(data)){
-    if(key === 'settings') continue;
-    if(key.startsWith(REFERENCE_JOB_PREFIX)){
-      if(!referenceKeys.has(key)) continue;
-      const task = referenceBackupTask(value), images = [];
-      for(const f of Array.isArray(value?.images) ? value.images : []) if(f && typeof f.__file === 'string') images.push(await file_(f));
-      if(images.length || task.taskUUID) decoded.push([key, images.length ? {...task, images} : task]);
-      continue;
-    }
-    if(value && typeof value === 'object' && typeof value.__file === 'string'){ decoded.push([key, await file_(value)]); continue; }
-    decoded.push([key, value]);
-  }
+  const {decoded, settings} = await bkDecode(JSON.parse(await r.text('data.json')), async f => { const b = await r.blob(f.__file, f.type); if(!b) throw new Error('Lipsește un fișier din arhivă: ' + f.__file); return b; });
   const ls = JSON.parse(await r.text('localstorage.json') || '{}');
   toast('', 1);
   restoreConfirm(man.date, decoded, settings, ls && typeof ls === 'object' ? ls : {});
 }
-function restoreConfirm(date, decoded, settings, ls){
+function restoreConfirm(date, decoded, settings, ls, note = ''){
   const restored = {...settings};
   for(const key of SECRET_SETTINGS) delete restored[key];
   const extra = Object.keys(ls).filter(k => BK_LS.test(k));
-  confirmSheet('Restaurezi backup-ul din ' + String(date || '').slice(0, 10) + '? Datele actuale se înlocuiesc (cheile tale rămân).' + (extra.length ? ' Include Viața la Bloc și Fabrica.' : ''), 'Restaurează', async () => {
+  confirmSheet('Restaurezi backup-ul din ' + String(date || '').slice(0, 10) + '? Datele actuale se înlocuiesc (cheile tale rămân).' + (extra.length ? ' Include Viața la Bloc și Fabrica.' : '') + note, 'Restaurează', async () => {
     const keep = Object.fromEntries(SECRET_SETTINGS.map(key => [key, S[key]]));
-    try { await DB.replaceAll([...decoded, ['settings', {...restored, ...keep}]]); }
+    try {
+      const mine = []; for(const k of ['bk:dir', 'bk:state']){ const v = await DB.get(k); if(v) mine.push([k, v]); }   // 17.34: folderul ales și evidența lui rămân
+      await DB.replaceAll([...decoded, ...mine, ['settings', {...restored, ...keep}]]);
+    }
     catch(e){jErr(e,'restoreConfirm'); toast('Restaurarea a eșuat. Datele actuale au fost păstrate.', 4500); return; }
     try{ for(const k of extra) localStorage.setItem(k, String(ls[k])); }catch(e){ toast('Viața la Bloc / Fabrica nu au putut fi restaurate: ' + e.message, 5000); }
     location.reload();
@@ -676,7 +643,7 @@ function bind(){
   $('#btnSettings').onclick = openSettings;
   $$('#nav [data-tab]').forEach(b => b.onclick = () => { if(homeTab === b.dataset.tab){ $('#homeScroll').scrollTo({top:0, behavior:'smooth'}); return; } homeTab = b.dataset.tab; renderHome(); $('#homeScroll').scrollTop = 0; const sc = $('#homeScroll'); sc.classList.remove('tabin'); void sc.offsetWidth; sc.classList.add('tabin'); });
   $('#obStart').onclick = () => openSettings();
-  $('#obImport').onclick = () => $('#stImpFile').click();   // 17.23
+  $('#obImport').onclick = bkImportAsk;   // 17.34
   if(APK) $('#obImpHint').textContent = 'Vii din Taifas din Chrome? Acolo: Setări → Backup → descarcă, apoi alege fișierul aici. Cheile API nu intră în backup, deci le scrii din nou.';
   $$('#stMode button').forEach(b => b.onclick = () => applyMode(b.dataset.v));
   $('#stFind').addEventListener('input', e => runFind(e.target.value));
@@ -996,6 +963,9 @@ function bind(){
   $('#stModelBtn').onclick = () => modelSheet(false); $('#stAuxBtn').onclick = () => modelSheet(true);   // 17.32
   $('#stLost').onclick = () => lostPhotosSheet().catch(e => { jErr(e,'lostPhotos'); toast('Căutarea nu a reușit: ' + e.message, 4000); });   // 17.30
   $('#stExportShare').onclick = () => exportAll(true);
+  $$('#stBkAuto button').forEach(b => b.onclick = () => bkSetAuto(b.dataset.v).catch(e => { jErr(e,'bkSetAuto'); toast('Nu am putut porni backup-ul automat: ' + e.message, 5000); }));   // 17.34
+  $('#stAutoNow').onclick = () => bkFix().catch(e => jErr(e,'bkFix')); $('#stAutoDir').onclick = async () => { if(await bkPickFolder()) bkRun('folder', true); };
+  $('#stAutoAgain').onclick = () => bkAgain('dl'); $('#stOutAgain').onclick = () => bkAgain('out'); $('#stSend').onclick = () => bkSend().catch(e => jErr(e,'bkSend'));
   $('#btnHomeMore').onclick = () => sheet([
     ['🧬', 'Pregătește personajele', () => TaifasLot.open()],   // 17.26
     ['📣', 'Întreabă-le pe toate', () => bcastSheet()],
@@ -1011,8 +981,8 @@ function bind(){
   $('#stImgTest').onclick = testImages;
   { const rt = $('#stRefTest'); if(rt) rt.onclick = refTest; }   // 9.84: comparația eco / 9B a ieșit din Setări
   $('#stRwTest').onclick = rwTest;
-  $('#stImport').onclick = () => $('#stImpFile').click();
-  $('#stImpFile').onchange = e => { if(e.target.files[0]) importAll(e.target.files[0]); e.target.value = ''; };
+  $('#stImport').onclick = bkImportAsk;
+  $('#stImpFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importFiles(f); };
   $('#stWipe').onclick = () => confirmSheet('Ștergi TOATE personajele, conversațiile și setările?', 'Șterge tot', async () => { await DB.clear(); location.reload(); });
 }
 
@@ -1111,6 +1081,7 @@ async function init(){
   renderHome();
   if(window.TaifasLot) TaifasLot.boot();   // 17.26: pregătirea întreruptă apare pe Acasă, în pauză
   setTimeout(photoJobsResume, 3000);   // 17.30: pozele întrerupte de închiderea aplicației
+  bkBoot();   // 17.34
   setTimeout(dmqKick, 2500);   // 17.11: mesajele private promise înainte să închizi aplicația ajung acum
   if(S.lock && S.lock !== 'off') showLock();   // întâi blocarea: scurtătura se deschide abia după deblocare
   if(!aiReady() && !chars.length) show('vWelcome', false);

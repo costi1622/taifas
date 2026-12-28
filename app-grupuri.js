@@ -142,7 +142,7 @@ function renderHome(){
   const q = $('#search').value.trim().toLowerCase();
   const shown = q ? sorted.filter(c => (c.name + ' ' + (c.tag || '')).toLowerCase().includes(q)) : sorted;
   const top = q || !chars.length ? '' : `<h2 class="homeSectionTitle">Personajele tale <span>${chars.length}</span></h2>`;
-  const bk = !q && bkDue() ? `<div class="bkslim"><span>💾</span><span class="bkt"><b>Backup: ${esc(bkAgo())}</b><small>Totul stă doar în telefonul ăsta</small></span><button class="btn sm pri" data-bk="share">📤 Drive</button><button class="btn sm" data-bk="dl" aria-label="Salvează">⬇</button><button class="bkx" data-bk="later" aria-label="Mai târziu">✕</button></div>` : '';
+  const bk = q ? '' : bkBar();   // 17.34
   // 9.15: doar cardurile schimbate se refac (înainte, la fiecare întoarcere pe Acasă se refăcea tot, cu pozele decodate din nou)
   patchKeyed($('#homeChars'), [['lot', !q && window.TaifasLot ? TaifasLot.bar('chars') : ''], ['top', top], ['empty', !chars.length ? `<button class="card empty" data-new><b>Niciun personaj încă</b>Apasă ＋ jos ca să creezi primul personaj, din poză sau din imaginație.</button>` : ''],
     ...shown.map(c => ['card:' + c.id, `<button class="card galleryCharacter" data-profile="${esc(c.id)}">
@@ -174,7 +174,7 @@ function renderHome(){
     ? [...(pinned.length ? [['lp', '<div class="clabel">Fixate</div>'], ...pinned.map(c => ['row:' + c.id, crow(c)]), ...(recent.length ? [['lr', '<div class="clabel">Recente</div>']] : [])] : [['lr', '<h2 class="homeSectionTitle">Conversații recente</h2>']]), ...recent,
       ['hint', '<div class="hint" style="text-align:center;margin:14px 0">Glisează spre stânga pe o conversație ca s-o fixezi sau s-o golești.</div>']]
     : [['none', '<div class="homeEmpty"><h2>Începe o conversație</h2><p>Alege din catalog sau creează un personaj.</p><button class="btn pri" data-home-tab="chars">Vezi personajele</button></div>']]), ['stories', storyRowHTML()]].filter(b => b[1]), homeStore.chats);
-  $$('[data-bk]').forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.bk; if(k === 'later'){ S.bkSnooze = Date.now() + 2 * 864e5; saveSettings(); renderHome(); } else exportAll(k === 'share'); });
+  $$('[data-bk]').forEach(b => b.onclick = e => { e.stopPropagation(); bkBarTap(b.dataset.bk); });
   hydrate($('#vHome')); bindStoryRow($('#vHome'));
 }
 function when(ts){
