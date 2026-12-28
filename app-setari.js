@@ -549,7 +549,7 @@ async function exportAll(share){
     for(let [k, v] of snapshot){
       done++;
       if(Date.now() - last > 350){ last = Date.now(); prog(`Backup: ${done} / ${snapshot.length}…`); await tick(); }
-      if(k === 'studio-draft' || k === 'prep-lot' || /^(aud:|th[msxyzf]:)/.test(String(k))) continue;
+      if(k === 'studio-draft' || k === 'prep-lot' || /^(aud:|crv:|pj:|th[msxyzf]:)/.test(String(k))) continue;
       if(String(k).startsWith(REFERENCE_JOB_PREFIX)){
         if(!referenceKeys.has(k)) continue;
         const task = referenceBackupTask(v), imgs = (Array.isArray(v?.images) ? v.images : []).filter(x => x instanceof Blob && x.size), files = [];
@@ -992,6 +992,7 @@ function bind(){
     saveSettings(); syncSegs(); toast('🧹 Cheile au fost scoase din telefon');
   });
   $('#stExport').onclick = () => exportAll(false);
+  $('#stLost').onclick = () => lostPhotosSheet().catch(e => { jErr(e,'lostPhotos'); toast('Căutarea nu a reușit: ' + e.message, 4000); });   // 17.30
   $('#stExportShare').onclick = () => exportAll(true);
   $('#btnHomeMore').onclick = () => sheet([
     ['🧬', 'Pregătește personajele', () => TaifasLot.open()],   // 17.26
@@ -1105,6 +1106,7 @@ async function init(){
   history.replaceState({root:1}, '', location.pathname); history.pushState(null, '');
   renderHome();
   if(window.TaifasLot) TaifasLot.boot();   // 17.26: pregătirea întreruptă apare pe Acasă, în pauză
+  setTimeout(photoJobsResume, 3000);   // 17.30: pozele întrerupte de închiderea aplicației
   setTimeout(dmqKick, 2500);   // 17.11: mesajele private promise înainte să închizi aplicația ajung acum
   if(S.lock && S.lock !== 'off') showLock();   // întâi blocarea: scurtătura se deschide abia după deblocare
   if(!aiReady() && !chars.length) show('vWelcome', false);

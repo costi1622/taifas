@@ -1437,8 +1437,8 @@ async function saveEditorNow(){
   // dacă salutul s-a schimbat și conversația are doar salutul, îl înlocuim
   if(!isNew && baseline.greet !== c.greet){
     try{
-      const key = chatKey(c.id, c.thread), ch = await DB.get(key);
-      if(ch && ch.msgs.length <= 1){ ch.msgs = c.greet ? [greetMsg(c)] : []; await DB.set(key, ch); }
+      const ch = await loadChat(c, c.thread || 'main');
+      if(ch.msgs.length <= 1 && !ch.msgs.some(m => m.role === 'user' || m.img)){ ch.msgs = c.greet ? [greetMsg(c)] : []; await chatWrite(chatKey(c.id, c.thread), ch); }
     }catch(e){jErr(e,'saveEditorNow'); toast('Personajul a fost salvat. Salutul din conversație nu a putut fi actualizat.'); }
   }
   if(ed !== E) return;
@@ -1458,9 +1458,9 @@ async function deleteChar(cc){
     for(const t of threadsOf(c)){
       const ch = await DB.get(chatKey(c.id, t.id));
       if(ch) for(const m of ch.msgs) await purgeMsg(m, null);
-      await DB.del(chatKey(c.id, t.id));
+      await chatDrop(chatKey(c.id, t.id));
     }
-    await delImg(c.photo);
+    await delImg(c.photo); for(const p of c.keptPics || []) await delImg(p.k).catch(e => jErr(e,'deleteChar'));   // 17.30
     if(c.duo && c.duo.b && c.duo.b.photo && !c.duo.bRef) await delImg(c.duo.b.photo).catch(e => jErr(e,'deleteChar'));   // 9.64; 14.3: nu poza unui personaj de-al tău
     for(const k of Object.values(c.avs || {})) await delImg(k).catch(e => jErr(e,'deleteChar'));
     for(const x of Object.values(c.avClips || {})) if(x && x.k) await delImg(x.k).catch(e => jErr(e,'deleteChar'));   // 12.3

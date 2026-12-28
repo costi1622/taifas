@@ -706,7 +706,7 @@ function characterMedia(chats, posts, cid){
   }
   const chatPhotos = new Set(items.filter(it => it.kind === 'photo').map(it => it.key));
   for(const p of posts){
-    if(p.cid === cid && p.img && !chatPhotos.has(p.img)) items.push({poster:p.img, key:p.img, kind:'photo', ts:p.ts || 0});
+    if(p.cid === cid && p.img && !chatPhotos.has(p.img)) items.push({poster:p.img, key:p.img, kind:'photo', ts:p.ts || 0, ...(p.kept ? {kept:true} : {})});
   }
   items.sort((a,b) => b.ts - a.ts || Number(!!b.mid) - Number(!!a.mid) || Number(b.kind === 'video') - Number(a.kind === 'video'));
   const seen = new Set();
@@ -730,7 +730,7 @@ async function characterAlbumChats(c){
 }
 async function openCharacterAlbum(c){
   if(!c) return;
-  showCharacterAlbum(c, characterMedia(await characterAlbumChats(c), feedCache, c.id));
+  showCharacterAlbum(c, characterMedia(await characterAlbumChats(c), albumPosts(c), c.id));
 }
 function openMessageMedia(c, ch, m, kind){
   if(!c || !ch || !m?.img) return;
@@ -768,7 +768,7 @@ function showCharacterAlbum(c, items, initial){
     const heading = it.kind === 'video' ? 'Clip' : 'Fotografie';
     preview.innerHTML = `<header><button type="button" class="ib" data-prevback aria-label="Înapoi la album">‹</button><b>${heading}</b></header>
       <div class="mediaCanvas">${it.kind === 'video' ? '<video controls playsinline preload="metadata"></video>' : `<img data-k="${esc(it.key)}" alt="Fotografie">`}</div>
-      <footer>${it.mid ? '<button type="button" class="btn" data-origin>Vezi mesajul</button>' : ''} <button type="button" class="btn" data-media-save>Salvează</button>
+      <footer>${it.mid ? '<button type="button" class="btn" data-origin>Vezi mesajul</button>' : ''} <button type="button" class="btn" data-media-save>Salvează</button>${it.kept ? ' <button type="button" class="btn" data-kept-del>Șterge</button>' : ''}
       ${it.m ? `<details><summary>Detalii</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(it.kind === 'video' ? (vidInfo(it.m) || 'Fidelitate neverificată.') : [warnLine(it.m), photoDetails62(it.m), it.m.scene].filter(Boolean).join('\n') || 'Fără detalii de generare.')}</p>${photoReferenceThumbs(it.m)}</details>` : ''}</footer>`;
     preview.hidden = false;
     preview.querySelector('[data-prevback]').focus({preventScroll:true});
@@ -789,6 +789,9 @@ function showCharacterAlbum(c, items, initial){
     else if(button.hasAttribute('data-prevback')) closePreview();
     else if(button.hasAttribute('data-media-save') && selected){
       if(selected.kind === 'video') vidSave(selected.key); else saveImage(selected.key);
+    }else if(button.hasAttribute('data-kept-del') && selected?.kept){
+      const k = selected.key;
+      confirmSheet('Ștergi poza din album?', 'Șterge', async () => { c.keptPics = (c.keptPics || []).filter(p => p.k !== k); await saveChars(); await delPhotoIfUnused(c, k); openCharacterAlbum(c); });
     }else if(button.hasAttribute('data-origin') && selected?.mid){
       const {tid,mid} = selected; closeAlbum(); jumpTo(c.id, tid, mid);
     }

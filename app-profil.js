@@ -501,7 +501,7 @@ async function charProfile(id, push = true){
   profId = id; profAlt = new Set();
   const chats = await characterAlbumChats(c);
   if(profId !== id) return;
-  const media = characterMedia(chats, feedCache, id), featured = media[0];
+  const media = characterMedia(chats, albumPosts(c), id), featured = media[0];
   if(push) profTab = 'profil';
   const hasStory = storyLive().some(x => x.cid === id);
   const msgs = chats.reduce((n, ch) => n + ch.msgs.filter(m => !m.err && (m.text || m.img)).length, 0);
@@ -717,6 +717,8 @@ async function askPhoto0(spont, target, mode, opt = {}){
   $('#sugg').innerHTML = '';
   const rw0 = rwDay().usd, rwN0 = rwDay().n, rwC0 = rwCallN;   // 13.3: cererile Runware ale pozei   // 9.37: cât a costat poza asta pe Runware (toate generările ei)
   const pT = setInterval(pTick, 120);
+  const pj = photoJobOpen(c0, ch, m, busy.signal, !!(target && target.img)); let pjKeep = false;   // 17.30: poza e notată de la pornire
+  saveChat(c0, ch).catch(e => jErr(e,'askPhoto0'));
   let reviewScene = '', published = false;
   try{
     const promised = opt.communityVisit ? 'A fully clothed candid photograph of the character in her apartment during the current visit' + (window.TaifasCommunity?.apartmentEn?.(opt.visitHost) ? ' (' + window.TaifasCommunity.apartmentEn(opt.visitHost) + ')' : '') + ', natural light, original proportions.' : !target && (spont || opt.useShot) && ch.nextShot ? ch.nextShot.t : '';      // descrierea scrisă chiar de personaj când a trimis poza   // 13.8: sau scenariul video ales
@@ -724,6 +726,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     let shot, where = null, asked = [], together = !!(opt.together || (target && target.together)) && !!S.userPhoto; let sceneOpt = {};   // 10.1
     const tm = {t0:performance.now(), s:{}};   // 9.86 (g): cronometrul pașilor
     let edited = null, editLog = null, peopleIn = null;
+    const pjNote = exp => photoJobNote(pj, {scene:shot, where, asked, together, duoBoth, who, people:peopleIn}, (exp || 'clothed') === 'clothed' && exposureMode(shot) === 'clothed');
     if(target && mode === 'edit' && opt.edit){   // 9.40: ✏️ Modifică poza
       const E = opt.edit, base = await DB.get(target.img); if(!base) throw new Error('Nu găsesc poza.');
       pstage(busy.signal, '✏️ Înțelege ce schimbi', 20);
@@ -737,6 +740,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
         if(E.persist){ c.appZones = c.appZones || crEmptyZ(); c.appZones.body = {...E.body}; c.physEn = cx.physEn; c.physUser = physWithBody(c.physUser, ro2, 'corp'); await saveChars(); }
       }
       editLog = {t:E.ro || ('corp: ' + crBodyText({body:E.body || {}})), kind:E.kind, ts:Date.now()};
+      pjNote(target.requestedExposure);
       if(E.kind !== 'scene' && tr.en){
         edited = await editPhoto(c, base, tr.en, busy.signal, asked, shot);
         const df = await imgDiff(base, edited.blob), miss = edited.check && edited.check.asked != null && edited.check.asked < 7;
@@ -745,7 +749,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
       if(!edited){ const r = await makeScenePhoto(cx, shot, busy.signal, {together:false, asked}); edited = r; }
     }
     else if(target && mode === 'same' && target.scene){
-      where = target.where || null; asked = target.asked || []; shot = exposureMode(target.scene) === 'clothed' && !asked.some(x => DRINK_ANY.test(x)) ? stripDrinks(target.scene) || target.scene : target.scene; sceneOpt = await sceneOptSame(c, target, opt);
+      where = target.where || null; asked = target.asked || []; shot = exposureMode(target.scene) === 'clothed' && !asked.some(x => DRINK_ANY.test(x)) ? stripDrinks(target.scene) || target.scene : target.scene; sceneOpt = await sceneOptSame(c, target, opt); pjNote(target.requestedExposure);
       if(duoBoth){
         peopleIn = target.people || {duo:true,self:true,names:[duoNm(c0, 1 - who)]};
         edited = await duoBothPhoto(c0, who, shot, busy.signal, asked);
@@ -784,6 +788,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
         shot = `PRIORITY OUTFIT: clearly adult fictional character is naturally nude in a non-explicit artistic image, no clothing or underwear; no sexual act. Preserve body-reference proportions. Scene: ${shot}`;
         asked.push('natural non-explicit artistic nudity');
       }
+      pjNote(requestedExposure);
       // 14.3: amândouă în aceeași poză (doar scene obișnuite): cealaltă intră ca „partener”, cu poza și fața ei
       if(requestedExposure !== 'clothed' && (duoBoth || together || pl.people?.length)){
         throw Object.assign(new Error('Pentru acest tip de fotografie, cere un cadru solo cu personajul adult.'), {photoKind:'local'});
@@ -804,6 +809,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     // 9.92: motorul unic: generarea + garanția + finisarea (și pentru editări și pozele împreună)
     const chatIdentity = !!(c.photo && !together && !sceneOpt.partner && !duoBoth && !peopleIn && !edited);
     const plannedExposure = exposureMode(shot), exposure = sceneOpt.requestedExposure || plannedExposure;
+    pjNote(exposure);
     const adultSolo = chatIdentity && plannedExposure !== 'explicit' && (exposure === 'topless' || exposure === 'full');
     if(chatIdentity && exposure === 'clothed'){ const pr = await physRefOf(c, busy.signal).catch(e => (jErr(e,'askPhoto0'),null)); if(!(pr && pr.v.bust) && !framingOf(shot).faceOnly) await bustRefOf(c, busy.signal).catch(e => (jErr(e,'askPhoto0'),null)); }   // 17.16/17.17: fizicul din referințe (o dată pe personaj)
     if(adultSolo){
@@ -898,6 +904,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     if(target && m.img){ if(e.name !== 'AbortError') toast(failure, 4000); }   // poza veche rămâne
     else if(e.name === 'AbortError'){ m.err = 'Oprit.'; if(e.cancelFrame) m._drop = true; }   // 10.1: „Renunță” la cadrul propus: mesajul gol dispare
     else {
+      pjKeep = !!(e.deliveryPending && pj.rec.task);   // 17.30: rezultatul poate apărea mai târziu
       const d = e.photoDiagnostic, fmt = n => Number.isFinite(n) ? n.toFixed(3) : '—';
       const visual = n => Number.isFinite(n) ? n + '/10' : '—';
       const details = d ? '\nDiagnostic foto ' + APP_VER + ' · ' + (d.spontaneous ? 'spontană' : 'la cerere')
@@ -906,7 +913,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
         + (d.runware ? ' · Runware '+d.runware.model+' · '+d.runware.refs+' repere · '+d.runware.w+'×'+d.runware.h : '')
         + (d.visualStatus ? ' · verificare vizuală: '+d.visualStatus : '')
         + (Object.hasOwn(d,'visualFace') ? ' · vizual: față ' + visual(d.visualFace) + ', corp ' + visual(d.visualBody) + ', bust ' + visual(d.visualBust) : ' · fără comparație vizuală') : '';
-      m.err = failure + details;
+      m.err = failure + details + (pjKeep ? '\nO mai caut la Runware și o pun aici dacă a ieșit.' : '');
       if(d) m.photoDiagnostic={...d,version:APP_VER,status:d.status||'nepublicată'};
       if(!flag && e.reviewBlob && !m.img){ try{ const key=await saveImg(e.reviewBlob); if(m.reviewImg) await delImg(m.reviewImg).catch(e => jErr(e,'askPhoto0')); m.reviewImg=key; m.reviewScene=reviewScene; }catch(storageError){jErr(storageError,'askPhoto0'); m.err += '\nPrevizualizarea nu a putut fi salvată.'; } }
       if(flag) m.errKind = 'flag'; else if(e.photoKind) m.errKind = e.photoKind;
@@ -916,7 +923,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
   delete m.pendingImg; busy = null; live = null;
   if(m._drop){ delete m._drop; const di = ch.msgs.indexOf(m); if(di >= 0 && !m.img) ch.msgs.splice(di, 1); }
   if(!m.err && !(chat === ch && !$('#vChat').hidden)) c0.unread = (c0.unread || 0) + 1;
-  await saveChat(c0, ch);
+  try{ await saveChat(c0, ch); }finally{ await photoJobClose(pj, pjKeep); }
   if(!$('#vHome').hidden) renderHome();
   if(chat === ch){ setBusyUI(false); renderMsgs(true); if(!m.err && navigator.vibrate) try{ navigator.vibrate(12); }catch(e){jErr(e,'askPhoto0');} }
   else if(!busy && chat) setBusyUI(false);
@@ -936,7 +943,7 @@ async function compactAfterPause(c, ch, idx){
 `Rezumatul de până acum:\n${ch.summary || '(niciunul)'}\n\nMesaje noi:\n${part.slice(-24000)}\n\nScrie rezumatul actualizat, cel mult 260 de cuvinte: ce s-a întâmplat, fapte importante despre ${u}, promisiuni și planuri, scena sau subiectul la care ați rămas, cum a evoluat relația dintre ${c.name} și ${u}, felul în care vorbiți unul cu altul.`}], {max:800, cid:c.id, aux:true, tag:'fundal'});
   if(!s || !s.trim() || ch.dead) return false;
   ch.summary = s.trim(); ch.sumUpTo = upTo; delete ch.sumNext; delete ch.sumNextTo; ch.compactAt = Date.now();
-  await DB.set(chatKey(c.id, ch.tid), ch);
+  await chatWrite(chatKey(c.id, ch.tid), ch);
   return true;
 }
 async function summarizeIfNeeded(c, ch){
@@ -954,7 +961,7 @@ async function summarizeIfNeeded(c, ch){
     const s = await stream('Rezumi conversații. Scrii în română, concis, la persoana a III-a.', [{role:'user', text:
       `Rezumatul de până acum:\n${ch.summary || '(niciunul)'}\n\nMesaje noi:\n${part}\n\nScrie rezumatul actualizat, cel mult 220 de cuvinte: ce s-a întâmplat, fapte importante despre ${u}, promisiuni, cum a evoluat relația dintre ${c.name} și ${u}.`}], {max:700, cid:c.id, aux:true});
     delete ch._sumBusy;
-    if(s.trim() && !ch.dead && charById(c.id)){ ch.sumNext = s.trim(); ch.sumNextTo = to; await DB.set(chatKey(c.id, ch.tid), ch); }
+    if(s.trim() && !ch.dead && charById(c.id)){ ch.sumNext = s.trim(); ch.sumNextTo = to; await chatWrite(chatKey(c.id, ch.tid), ch); }
   }catch(e){jErr(e,'summarizeIfNeeded'); /* reîncearcă la mesajul următor */ }
   delete ch._sumBusy;
 }
@@ -1230,7 +1237,7 @@ function editMsg(i){
   $('#shOk').onclick = async () => {
     const t = $('#shTxt').value.trim(); if(!t) return;
     closeSheet();
-    if(m.role === 'user'){ m.text = t; const gone = chat.msgs.splice(i + 1); cutAt(chat, i); for(const x of gone) await purgeMsg(x, cur); await saveChat(); renderMsgs(true); reply(); }
+    if(m.role === 'user'){ m.text = t; const c = cur, ch = chat, gone = ch.msgs.splice(i + 1); cutAt(ch, i); const kept = keepPics(c, gone); await saveChat(c, ch); for(const x of gone) await purgeMsg(x, c); if(kept) toast(`${kept === 1 ? 'Poza de mai jos a rămas' : kept + ' poze de mai jos au rămas'} în album.`, 3500); renderMsgs(true); reply(); }
     else {
       if(t !== m.text){ DB.del(ttsKey(m)).catch(e => jErr(e,'editMsg')); if(m.vmeta) delete m.vmeta[m.alt || 0]; }   // vocea veche nu mai corespunde
       m.text = t; if(m.alts) m.alts[m.alt || 0] = t; await saveChat(); renderMsgs();

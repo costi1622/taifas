@@ -1369,7 +1369,7 @@ ${o.req ? `Ultimul lucru pe care ți l-a cerut ${u} în grup: „${o.req}”.\n`
   // 9.57: dacă chatul ei e în memorie (deschis sau încă scrie), mesajul intră acolo; altfel salvarea chatului deschis îl ștergea din DB
   const mem = live && live.c && live.c.id === c.id && live.ch && (live.ch.tid || 'main') === tid ? live.ch : (cur && cur.id === c.id && chat && (chat.tid || 'main') === tid ? chat : null);
   if(mem){ mem.msgs.push(msg); await saveChat(c, mem); if(mem === chat && !$('#vChat').hidden){ renderMsgs(true); return true; } }
-  else { const ch = (await DB.get(key)) || newChat(); ch.msgs.push(msg); await DB.set(key, ch); }
+  else { const ch = await loadChat(c, tid); ch.msgs.push(msg); await chatWrite(key, ch); }
   c.last = tx.replace(/\*/g, '').slice(0, 90); c.lastAt = Date.now(); c.unread = (c.unread || 0) + 1; await saveChars();
   toast(`💬 ${c.name} ți-a scris în privat · atinge ca să citești`, 6000, () => openChat(c.id)); if(!$('#vHome').hidden) renderHome();
   return true;

@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.29.0';
+const APP_VER = '17.30.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -184,10 +184,10 @@ const chatKey = (cid, tid) => (!tid || tid === 'main') ? 'chat:' + cid : 'chat:'
 function threadsOf(c){ if(!c.threads || !c.threads.length) c.threads = [{id:'main', title:'Conversația 1', lastAt:c.lastAt || 0, last:c.last || ''}]; return c.threads; }
 async function loadChat(c, tid){
   const active = videoChats.get(chatKey(c.id, tid)); if(active) return active;
-  const ch = await DB.get(chatKey(c.id, tid)) || newChat(); ch.tid = tid;
+  const ch = await chatRead(chatKey(c.id, tid)); ch.tid = tid;   // 17.30: un singur obiect pe conversație
   // dacă aplicația s-a închis în timpul unui răspuns, mesajul rămânea „scrie…” pentru totdeauna
   if(!(live && live.c === c && live.ch && (live.ch.tid || 'main') === tid))
-    for(const m of ch.msgs){ if(m.vidPending){ delete m.vidPending; delete m.vidStage; m.vidErr = m.vidJob ? 'Clipul poate fi recuperat din Runware.' : 'Generarea s-a oprit înainte de etapa recuperabilă.'; } if(m.pending || m.pendingImg){ delete m.pending; delete m.pendingImg; delete m.hold; delete m.rec; if(!m.text && !m.img) m.err = 'Oprit.'; } }
+    for(const m of ch.msgs){ if(m.vidPending){ delete m.vidPending; delete m.vidStage; m.vidErr = m.vidJob ? 'Clipul poate fi recuperat din Runware.' : 'Generarea s-a oprit înainte de etapa recuperabilă.'; } if(m.pending || m.pendingImg){ const pic = m.pendingImg; delete m.pending; delete m.pendingImg; delete m.hold; delete m.rec; if(!m.text && !m.img) m.err = pic ? PJ_ASK : 'Oprit.'; } }
   delete ch._sumBusy;
   return ch;
 }
@@ -195,7 +195,7 @@ async function saveChat(c = cur, ch = chat){
   if(!c || !ch || ch.dead || !charById(c.id)) return;      // conversație golită/ștearsă sau personaj șters: nu o mai rescriem
   delete ch._sumBusy;
   const tid = ch.tid || 'main';
-  await DB.set(chatKey(c.id, tid), ch);
+  await chatWrite(chatKey(c.id, tid), ch);   // 17.30
   if(ch.dead || !charById(c.id)) return;
   const last = [...ch.msgs].reverse().find(m => (m.text || m.img) && !m.err);
   const preview = last ? (last.img && !last.text ? '📷 Poză' : (last.role === 'user' ? 'Tu: ' : '') + last.text.replace(/\*/g, '').slice(0, 90)) : '';
@@ -296,14 +296,14 @@ async function delImg(k){ if(!k) return; DB.del(thKey('g', k)).catch(e => jErr(e
   if(imeta[k]){ delete imeta[k]; imetaSave(); } await DB.del(k); DB.del(thKey('m', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('s', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('x', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('y', k)).catch(e => jErr(e,'delImg')); DB.del(thKey('z', k)).catch(e => jErr(e,'delImg')); }
 // șterge tot ce ține de un mesaj: poza, variantele ei și înregistrările vocale (fără poza de profil)
 async function purgeMsg(m, c){
-  const keep = c && c.photo;
-  for(const k of new Set([m.img, m.reviewImg, ...(m.imgAlts || [])])) if(k && k !== keep) await delImg(k).catch(e => jErr(e,'purgeMsg'));
+  const kept = new Set((c && c.keptPics || []).map(p => p.k)); if(c && c.photo) kept.add(c.photo);   // 17.30: și pozele rămase în album
+  for(const k of new Set([m.img, m.reviewImg, ...(m.imgAlts || [])])) if(k && !kept.has(k)) await delImg(k).catch(e => jErr(e,'purgeMsg'));
   for(let a = 0; a < Math.max(1, (m.alts || []).length); a++) DB.del('aud:' + m.id + ':' + a).catch(e => jErr(e,'purgeMsg'));
   if(m.vid && !/^u:/.test(m.vid)) await delImg(m.vid).catch(e => jErr(e,'purgeMsg'));   // 13.5
 }
 // o poză veche de profil se șterge doar dacă nu mai apare în nicio conversație
 async function delPhotoIfUnused(c, k){
-  if(!k) return;
+  if(!k || (c.keptPics || []).some(p => p.k === k)) return;
   for(const ch of await allChats(c)) if(ch.msgs.some(m => m.img === k || (m.imgAlts || []).includes(k))) return;
   await delImg(k);
 }

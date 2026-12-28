@@ -2362,7 +2362,7 @@ function deleteThread(tid){
     if(chat && (chat.tid || 'main') === tid && cur === c) chat.dead = true;
     const ch = await DB.get(chatKey(c.id, tid));
     if(ch) for(const m of ch.msgs) await purgeMsg(m, c);
-    await DB.del(chatKey(c.id, tid));
+    await chatDrop(chatKey(c.id, tid));
     c.threads = c.threads.filter(x => x.id !== tid);
     const next = [...c.threads].sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0))[0];
     c.thread = next.id; c.last = next.last; c.lastAt = next.lastAt;

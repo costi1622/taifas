@@ -4229,6 +4229,7 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedS
     if(claimReference) await DB._req('readwrite', store => store.add(record,referenceJob));
     else await DB.set(referenceJob,record);
   }
+  const pjob = photoJobFor(task, signal, referenceJob); await photoJobSent(pjob, task, direct);   // 17.30
   const t0 = performance.now();
   const tac = new AbortController(), tT = setTimeout(() => tac.abort(), RW_TO.ms), onAb = () => tac.abort();   // 10.8: limită de timp
   if(signal){ if(signal.aborted) tac.abort(); else signal.addEventListener('abort', onAb, {once:true}); }
@@ -4266,6 +4267,7 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedS
   try{ blobs = await rwReadImages(its,signal); }
   catch(e){ if(e.name === 'AbortError') throw e; throw rwPending(task,String(e.message || e)); }
   if(referenceJob) await DB.set(referenceJob,{taskUUID:task.taskUUID,numberResults:task.numberResults,direct,images:blobs});
+  await photoJobGot(pjob, blobs[0]);
   const cost = its.reduce((a, x) => a + (+x.cost || 0), 0) / its.length;   // pe imagine
   if(cost >= 0 && cost < 1){
     const day = rwDay(); day.usd = Math.round((day.usd + cost * its.length) * 1e6) / 1e6; day.n += its.length;
