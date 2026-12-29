@@ -153,7 +153,7 @@ const REQUEST_STYLE = 'Candid unedited smartphone photo, natural skin, true-to-l
 // 17.27.3: o haină deschisă iese uneori ca două (mâneci dintr-una, fața din alta): se spune o dată că e una singură
 function layerWords(scene){
   const m = String(scene || '').match(/\b(cardigan|jacket|coat|blazer|hoodie|sweater|jumper|robe|vest|waistcoat)\b/i); if(!m) return '';
-  const g = m[1].toLowerCase(); return /vest|waistcoat/.test(g) ? ` The ${g} is sleeveless, with the sleeves of the garment under it in view.` : ` The ${g} is a single garment, its sleeves and front made of the same fabric in the same color.`;
+  const g = m[1].toLowerCase(); return /vest|waistcoat/.test(g) ? ` The ${g} is sleeveless, with the sleeves of the garment under it in view.` : ` The ${g} is a single garment, its sleeves and front made of the same fabric in the same color, each sleeve with one cuff.`;
 }
 /* refs = {body:'full'|'upper'|'', angle:text, place:nr} — ce imagini pleacă împreună cu textul */
 function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
@@ -162,7 +162,8 @@ function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
   const looks = age ? ` ${S1} look${W.s} exactly ${age}, with the complexion ${age >= 45 ? 'and the natural lines ' : ''}seen in image 1.` : ` ${S1} ${W.is} exactly as old as in image 1.`;
   const hair = photoHairAllowsMoisture(scene) ? '' : ' The hair keeps the color, length, texture and volume from image 1.';
   const marks = visibleMarks(c, id, scene, fr).filter(x => !own.includes(x));
-  const wear = c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
+  const usual = !!(opt.usualOutfit && refs.body && physRefOk(c) && c.physRef.outfit && !c.outfitLock);   // 17.43
+  const wear = usual ? ` ${S1} wear${W.s} exactly the clothes from image 2: ${idCut(c.physRef.outfit, 320)}. The same garments, sleeve length, colors and patterns.` : c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
   const out = [
     `Photo of a ${[age ? age + '-year-old' : '', lead.adj].filter(Boolean).join(' ')} ${W.noun}${lead.with}, the same person as in image 1.`.replace(/ {2,}/g, ' '),
     refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build, head-to-shoulder ratio and proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes follow its outline.` : body ? `Body: ${body}.` : '',
@@ -393,6 +394,7 @@ async function frameOf(c, blob){ try{ const ref = await frameRef(c); return ref 
 const frameFix = q => q > FRAME_WIDE ? `The whole figure is ${Math.round((1 - 1 / q) * 100)}% narrower than in the previous attempt, with the head at the same size: narrower shoulders, slimmer upper arms, ribcage and waist, exactly as in image 2. Only the bust keeps its size from image 2.` : '';
 function cmpFix(cmp){
   const say = {bust:['smaller', 'larger'], build:['slimmer', 'heavier'], hips:['narrower', 'wider']};
+  if(cmp && cmp.bust < 0 && cmp.build > 0) return 'Only the bust is fuller, as in image 2; the shoulders, upper arms, ribcage and waist are clearly slimmer than in the previous attempt, as in image 2.';   // 17.43: „bust mai mare” și „mai suplă”, separat, se anulau
   return Object.keys(cmp || {}).filter(k => cmp[k]).map(k => `The ${k} must match image 2 exactly, clearly ${say[k][cmp[k] < 0 ? 1 : 0]} than in the previous attempt.`).join(' ');
 }
 /* Corpul greșit se îndreaptă chiar pe poza ieșită: fața, mâinile, hainele și camera erau bune și rămân. Se păstrează doar dacă fața nu
