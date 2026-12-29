@@ -227,7 +227,7 @@ const GROUP_MAX_MEMBERS = 10;
 const saveGroups = () => DB.set('groups', groups);
 const gMembers = g => (g && g.members || []).map(charById).filter(Boolean);
 const G_REACT = ['❤️', '😂', '👍', '😮', '😢', '🔥', '🙄', '👏'];
-const G_ALL = /(?<!\p{L})(toți|toti|toată lumea|toata lumea|voi toate|voi toți|voi toti|voi doi|voi două|voi doua|voi trei|amândoi|amandoi|amândouă|amandoua|fetelor|fetele mele|băieților|baietilor|băieți|baieti|tuturor|oameni buni|grupule|grupul meu)(?!\p{L})/iu;   // 9.57: fără „voi” / „toate” / „grup” / „împreună” singure (ex. „voi veni”, „toate bune” nu înseamnă toată lumea)
+const G_ALL = /(?<!\p{L})(toți|toti|toată lumea|toata lumea|voi toate|voi toți|voi toti|voi doi|voi două|voi doua|voi trei|amândoi|amandoi|amândouă|amandoua|fetelor|fetele mele|doamnelor|domnilor|cucoanelor|vecinelor|dragilor|dragele mele|băieților|baietilor|băieți|baieti|tuturor|oameni buni|grupule|grupul meu)(?!\p{L})/iu;   // 9.57: fără „voi” / „toate” / „grup” / „împreună” singure (ex. „voi veni”, „toate bune” nu înseamnă toată lumea)
 function groupPhotoHTML(g){ return g?.photo ? `<img class="av group-profile-photo" data-k="${esc(g.photo)}" data-t="s" alt="">` : ''; }
 function groupInitialChat(g){
   const text = String(g.firstMessage || '').trim(), c = gMembers(g).find(c=>c.id===g.firstSpeaker);
@@ -437,6 +437,7 @@ function groupMenu(){
     ['🧠', 'Memoria grupului', () => setTimeout(gMemMenu, 60)],
     gSpect && gSpect.g === grp ? ['⏹', 'Oprește modul spectator', () => gSpectStop()] : ['👀', 'Mod spectator (te uiți cum vorbesc între ele)', () => gSpectStart(grp)],
     ...(gchat && gchat.giCheckpoint && !gSpect ? [['▶', 'Reia sesiunea întreruptă', () => gSpectStart(grp, true)]] : []),   // 17.21: doar când există una
+    ...(liv(grp) && gchat && gchat.msgs.some(m => m.role === 'ai') ? [['📋', 'Discuția n-are sens? Copiază raportul', sceneReport]] : []),   // 17.44
     ['🔎', 'Diagnostic', () => setTimeout(gDiagMenu, 60)],
     ['🧹', 'Golește conversația grupului', () => confirmSheet('Golești conversația grupului?', 'Golește', async () => { gSpectStop(true); if(gbusy) gbusy.abort(); const old = gchat; old.dead = true; gchat = {msgs:[], lifeAt:Date.now(), rel:old.rel, dyn:old.dyn, lifeDay:old.lifeDay}; await gSave(); gPurgeImgs(old.msgs); renderGroup(true); }), 'dan'],
     ['🗑️', 'Șterge grupul', () => confirmSheet('Ștergi grupul „' + grp.name + '”? Personajele rămân.', 'Șterge', async () => { gSpectStop(true); if(gbusy) gbusy.abort(); if(gchat){ gchat.dead = true; gPurgeImgs(gchat.msgs); } await DB.del('grp:' + grp.id).catch(e => jErr(e,'groupMenu')); const groupPhoto=grp.photo; groups = groups.filter(x => x !== grp); await saveGroups(); if(groupPhoto) await delImg(groupPhoto).catch(e => jErr(e,'groupMenu')); grp = null; gchat = null; goHome(); }), 'dan'],
@@ -493,7 +494,8 @@ async function gRegen(i){
   if(first.task) x.task = first.task; if(first.spect) x.spect = true;
   let parts = [], re = null;
   try{
-    const meta = {}, out = await stream(gSharedSys(g, sub), gContext(c, sub, x, g), {max:800, signal:ac.signal, cid:c.id, tag:'grup', conv:true, cold:true, eco:false, meta});   // pe modelul principal, ca la ↻ din conversația 1:1
+    const sc = gSceneOn(g) ? await gScene(g, sub, ms, {only:c, regen:x.regen, x, signal:ac.signal}).catch(e => { if(e.name === 'AbortError') throw e; jErr(e, 'gRegen'); return null; }) : null;   // 17.44
+    const meta = {}, out = sc ? (sc.lines[0].re ? `[re: ${sc.lines[0].re}] ` : '') + sc.lines[0].text : await stream(gSharedSys(g, sub), gContext(c, sub, x, g), {max:800, signal:ac.signal, cid:c.id, tag:'grup', conv:true, cold:true, eco:false, meta});   // pe modelul principal, ca la ↻ din conversația 1:1
     ({parts, re} = gParse(out, c, ms, sub, meta, k.a));
   }catch(e){ if(e.name !== 'AbortError') toast('N-a mers: ' + (e.message || e), 3500); }
   finally{ gbusy = null; }
@@ -745,7 +747,8 @@ function natTurn(c, g, gc, x = {}){
   const lastU = [...(gc.msgs || [])].reverse().find(m => m.role === 'user' && m.text);
   const lastAny = [...(gc.msgs || [])].reverse().find(m => m.role !== 'sys' && !m.err && m.text);
   const addressed = !!(x.task || x.followup || (lastU && lastAny === lastU && gMentioned(lastU.text, gMembers(g), true).includes(c)));
-  const b = N.turnBlock(c, gc.msgs, S.userName, {addressed, question:!!(lastAny && N.endsQ(lastAny.text)), followup:!!x.followup});
+  const toGroup = !addressed && !!lastU && lastAny === lastU && !x.spect;   // 17.44: ai scris în grup: ție ți se răspunde
+  const b = N.turnBlock(c, gc.msgs, S.userName, {addressed, toGroup, question:!!(lastAny && N.endsQ(lastAny.text)), followup:!!x.followup});
   const life = [window.TaifasCommunity?.residentContext?.(c.id), g.factoryKey && window.TaifasFabrica?.staffContext?.(c.id, g)].filter(Boolean).join('\n- ');   // 17.7: starea proprie și ce simte pentru utilizator, fără fapte private
   const tr = gc.giTrace ||= {}; (tr.turns ||= {})[c.id] = {name:c.name, length:b.length, guard:b.guard, addressed, ts:Date.now()};
   return b.text + (life ? '\n- ' + life : '');
@@ -797,8 +800,18 @@ async function gRespond(text, more, forcePhoto, x = {}){
     const pending=session?.pending && eligible.find(c=>c.id===session.pending);
     const localPlan = session && !pending && !photoAsk && session.left % 4 !== 0 ? {acts:[{c:giSpeaker(eligible,gc,(lwLocalDirector(g,gc,eligible)?.acts||[]).map(a=>a.c)),do:'reply'}],local:true} : null;
     const recovery=session?.recovery && !pending ? eligible.filter(c=>c.id!==session.failedCid).sort((a,b)=>gc.msgs.slice(-12).filter(m=>m.cid===a.id).length-gc.msgs.slice(-12).filter(m=>m.cid===b.id).length)[0]:null;
-    const plan = recovery ? {acts:[{c:recovery,do:"reply"}]} : pending ? {acts:[{c:pending,do:"reply"}]} : localPlan || await gDirector(g, eligible, more, mentioned, photoAsk, toAll, gc, x);
-    gc.giTrace={ts:Date.now(),selected:plan.acts.filter(a=>a.do==="reply").map(a=>a.c.name),source:pending?"checkpoint":localPlan?"local-diversity":"director",reasons:gc.giTrace?.reasons,turns:{},silent:[]};   // 17.5: motivele selecției rămân pentru inspector
+    // 17.44: runda întreagă, gândită o singură dată (app-scena.js); drumul de dinainte rămâne pentru poze și când scena nu iese
+    const scT0 = Date.now(); let scene = null;
+    if(gSceneOn(g) && !photoAsk){
+      const q = session && session.queue, li = gc.msgs[gc.msgs.length - 1];
+      if(q && q.length && session.qAt === (li && li.id) && life161Eligible(gc, [q[0].c]).length) scene = {acts:[{c:q[0].c, do:'reply', line:q[0]}], lines:[q[0]], left:q.slice(1), dm:null, photo:null};
+      else{ const top = natRank(g, gc, eligible); ac.typing = [mentioned[0] || (top && top[0].c) || eligible[0]]; if(grp === g) renderGroup();
+        scene = await gScene(g, gc, eligible, {user:text && !x.spect ? text : '', toAll, mentioned, x, session, signal:ac.signal, n:session ? Math.min(4, session.left) : 0}).catch(e => { if(e.name === 'AbortError' || geStopError(e) || e.http) throw e; jErr(e, 'gScene'); return null; });
+        if(scene && session){ scene.left = scene.lines.slice(1); scene.acts = scene.acts.filter(a => a.do !== 'reply' || a.line === scene.lines[0]); } }
+    }
+    const plan = scene || (recovery ? {acts:[{c:recovery,do:"reply"}]} : pending ? {acts:[{c:pending,do:"reply"}]} : localPlan || await gDirector(g, eligible, more, mentioned, photoAsk, toAll, gc, x));
+    gc.giTrace={ts:Date.now(),selected:plan.acts.filter(a=>a.do==="reply").map(a=>a.c.name),source:scene?"scena":pending?"checkpoint":localPlan?"local-diversity":"director",reasons:gc.giTrace?.reasons,turns:{},silent:[], ...(scene && scene.sens ? {sens:scene.sens, adds:scene.lines.map(l => l.c.name + ': ' + l.adds), echo:scene.echo, retry:scene.why || ''} : {})};
+    if(liv(g)) gc.scLog = [...(gc.scLog || []), {ts:Date.now(), via:gc.giTrace.source, sens:scene && scene.sens || '', adds:scene && scene.sens != null ? scene.lines.map(l => l.c.name.split(' ')[0] + ': ' + l.adds) : [], why:scene && scene.why || ''}].slice(-10);   // 17.5: motivele selecției rămân pentru inspector
     if(plan.task) x = {...x, task:plan.task};   // 9.67: ce a cerut liderul ajunge în rândul fiecăreia care o face
     if(gc.msgs.length && gc.msgs[gc.msgs.length - 1].role === 'sys' && /^📌/.test(gc.msgs[gc.msgs.length - 1].text)){ await gSave(g, gc); if(grp === g) renderGroup(); }   // regulă nouă / scoasă
     if(lastU && !more) lastU.seen = ms.map(c => c.id);   // (2) „văzut de …”
@@ -809,7 +822,7 @@ async function gRespond(text, more, forcePhoto, x = {}){
       if(tgt){ tgt.reacts = tgt.reacts || {}; tgt.reacts[a.c.id] = a.emoji; }
     }
     if(plan.acts.some(x => x.do === 'react')){ await gSave(g, gc); if(grp === g) renderGroup(); await gWait(500, ac, g); }
-    const repl = plan.acts.filter(x => x.do === 'reply' && eligible.some(c=>c.id===x.c.id)).map(x => x.c);
+    const replA = plan.acts.filter(x => x.do === 'reply' && eligible.some(c=>c.id===x.c.id)), repl = replA.map(x => x.c);
     let photo = photoAsk ? (plan.photo && (plan.photo.names.length || plan.photo.by) ? plan.photo : null) : null;
     if(photoAsk && !photo){ const who = G_ALL.test(text || '') || forcePhoto ? ms.slice(0, 4) : (mentioned.length ? mentioned.slice(0, 1) : repl.slice(0, 1)); photo = {names:who, by:who[0]}; }
     if(photo && !photo.by) photo.by = photo.names[0] || repl[0] || ms[0];
@@ -823,12 +836,13 @@ async function gRespond(text, more, forcePhoto, x = {}){
       if(session){ session.pending=c.id; }
       if(ac.signal.aborted || gc.dead) break;
       ac.typing = [c]; if(grp === g) renderGroup();
-      const t0 = Date.now(); let out = '';
-      const eco = gEco(k, c, text, more, x, mentioned, photo, gc) || (!!session && !photoAsk && !x.task && !x.bomb && mixLvl(c)!=="off" && S.aux!=="off" && !auxBroken);   // 9.60: amestecul și în grup
-      const meta = {};   // 9.65: aflăm dacă răspunsul s-a oprit la limită (înainte: mesajul tăiat intra în grup așa, chiar la jumătatea unui cuvânt)
-      const actualSys=gSharedSys(g,gc,session?c:null), actualMsgs=gContext(c,gc,{...x,followup:followups.get(k)},g);
-      if(!session && liv(g)){gc.economyLast ||= {};gc.economyLast.context={system:giBytes(actualSys),history:giBytes(actualMsgs),blocks:[giBytes(actualSys)],model:"model configurat",max:800,cache:true};}
-      try{ out = await stream(actualSys, actualMsgs, {max:session?giLength(session):800, signal:ac.signal, cid:c.id, tag:'grup', conv:true, cold:true, eco, meta, groupSession:session}); }   // 9.61: prompt și transcriere comune, cache comun   // 9.51: cache pe 5 min (fișa + istoricul grupului), citit la 5% din preț
+      const line = scene ? replA[k].line : null, t0 = line && k === 0 && !(session && scene.sens == null) ? scT0 : Date.now(); let out = '';
+      const eco = !line && (gEco(k, c, text, more, x, mentioned, photo, gc) || (!!session && !photoAsk && !x.task && !x.bomb && mixLvl(c)!=="off" && S.aux!=="off" && !auxBroken));   // 9.60: amestecul și în grup
+      const meta = line ? {stop:'end_turn', ...(scene.meta || {})} : {};   // 9.65: aflăm dacă răspunsul s-a oprit la limită (înainte: mesajul tăiat intra în grup așa, chiar la jumătatea unui cuvânt)
+      if(line) out = (line.re ? `[re: ${line.re}] ` : '') + line.text;
+      const actualSys=line ? '' : gSharedSys(g,gc,session?c:null), actualMsgs=line ? [] : gContext(c,gc,{...x,followup:followups.get(k)},g);
+      if(!line && !session && liv(g)){gc.economyLast ||= {};gc.economyLast.context={system:giBytes(actualSys),history:giBytes(actualMsgs),blocks:[giBytes(actualSys)],model:"model configurat",max:800,cache:true};}
+      if(!line) try{ out = await stream(actualSys, actualMsgs, {max:session?giLength(session):800, signal:ac.signal, cid:c.id, tag:'grup', conv:true, cold:true, eco, meta, groupSession:session}); }   // 9.61: prompt și transcriere comune, cache comun   // 9.51: cache pe 5 min (fișa + istoricul grupului), citit la 5% din preț
       catch(e){ if(geStopError(e)){throw e;} if(e.name === 'AbortError') break; if(session){session.failure=giProviderDiag(session,e,c,meta);session.fatal=true;break;} push({id:uid(), role:'ai', cid:c.id, name:c.name, text:'', err:e.message || 'Eroare', ts:Date.now()}); break; }   // 9.57: și eroarea apare la necitite
       let {parts, re} = gParse(out, c, ms, gc, meta, gc.msgs.length);
       if(liv(g) && window.TaifasNatural && !session){ if(window.TaifasNatural.silent(out) || !parts.length){ parts = []; ((gc.giTrace ||= {}).silent ||= []).push(c.name); } else parts = window.TaifasNatural.post(parts, c); }   // 17.5: tăcere voită; emoji scoase doar dacă profilul le interzice
@@ -848,7 +862,8 @@ async function gRespond(text, more, forcePhoto, x = {}){
         if(!x.spect && gDmPromise(g, c, parts[p], gUserLast(gc))) (ac.dmBy = ac.dmBy || new Set()).add(c.id);   // 17.11: orice formă („ți-am scris pe privat”, „îți dau mesaj”…) → mesajul chiar ajunge   // 9.58: „îți scriu în privat” → chiar îți scrie
         if(navigator.vibrate && !document.hidden) try{ navigator.vibrate(8); }catch(e){jErr(e,'gRespond');}
       }
-      if(!ac.signal.aborted && !gc.dead && !x.task && !photoAsk && giSettings(g).interaction >= 50){
+      if(session && line){ session.queue = scene.left || []; session.qAt = (gc.msgs[gc.msgs.length - 1] || {}).id; }
+      if(!line && !ac.signal.aborted && !gc.dead && !x.task && !photoAsk && giSettings(g).interaction >= 50){
         const targets=gAddressTargets(parts,c,ms,g).filter(o=>!session||photoAsk||life161Eligible(gc,[o]).length);
         if(session && targets.length>1){const next=giSpeaker(ms.filter(o=>o.id!==c.id),gc,targets);if(next&&targets.includes(next))targets.sort((a,b)=>Number(b.id===next.id)-Number(a.id===next.id));}
         const limit=Math.min(6,Math.ceil(giSettings(g).initiative*6/100));
@@ -1008,7 +1023,7 @@ Relațiile dintre ele până acum: ${relNow}
 Ultimele mesaje:
 ${recent}
 Față de ${u} acum: ${meNow}
-Scrie JSON, cu "rel" PRIMUL: {"rel":[{"a":"numele exact al primului personaj","b":"numele exact al celui de-al doilea personaj","t":"relația lor acum, 2-5 cuvinte","s":0}],"me":[{"name":"numele exact","care":0,"help":0,"why":"de ce, max 8 cuvinte"}],"dyn":"dinamica actualizată, max 80 de cuvinte: ce rol are fiecare în grup (cine bârfește, cine mediază, cine e tăcută…), cine cu cine se înțelege sau se ciondănește, glumele interne; păstrează ce era valabil","recap":"ce s-a vorbit recent în grup, max 50 de cuvinte, la persoana a III-a","facts":["lucruri noi și durabile despre ${u}, spuse de ${u} în grup (max 3, câte o propoziție scurtă), sau []"]}
+Scrie JSON, cu "rel" PRIMUL: {"rel":[{"a":"numele exact al primului personaj","b":"numele exact al celui de-al doilea personaj","t":"relația lor ca oameni, 2-5 cuvinte (niciodată subiectul discuției)","s":0}],"me":[{"name":"numele exact","care":0,"help":0,"why":"de ce, max 8 cuvinte"}],"dyn":"dinamica actualizată, max 80 de cuvinte: ce rol are fiecare în grup (cine bârfește, cine mediază, cine e tăcută…), cine cu cine se înțelege sau se ciondănește, glumele interne; păstrează ce era valabil","recap":"ce s-a vorbit recent în grup, max 50 de cuvinte, la persoana a III-a","facts":["lucruri noi și durabile despre ${u}, spuse de ${u} în grup (max 3, câte o propoziție scurtă), sau []"]}
 Exemple pentru "t": cele mai bune prietene, se tachinează, rivale, supărate una pe alta, se împacă.
 La "me": pentru fiecare personaj nefixat, cât ține la ${u} („care”) și cât e gata să-l ajute („help”), 0-100, pornind de la valorile de acum; schimbă cu cel mult 8 puncte și doar dacă mesajele arată asta (a fost ajutat sau rănit, l-a apărat, l-a ignorat).
 La "rel": returnează un ARRAY JSON, cu câte un obiect pentru fiecare pereche (${pairs.map(([a, b]) => a.name + ' + ' + b.name).join('; ')}); "s" de la -2 (ceartă) la 2 (foarte apropiate); schimb-o doar dacă mesajele chiar arată asta, altfel păstreaz-o.`, 1400 + pairs.length * 60);   // 9.58: 800 tăia JSON-ul exact la relații (erau ultimele)
@@ -1111,7 +1126,7 @@ function gRelUpdate(g, gc, ms, arr){
   // 9.58: AI-ul întoarce uneori relațiile ca obiect {"Ana + Maria": {...}} sau {"Ana + Maria": "text"}: numele vin din cheie
   if(arr && !Array.isArray(arr) && typeof arr === 'object') arr = Object.entries(arr).map(([k, v]) => { const nm = k.split(/\s*(?:\+|\||&|↔|<->|-|\bși\b|\bsi\b|\band\b|,)\s*/i).filter(Boolean); const o = v && typeof v === 'object' ? {...v} : {t:String(v || '')}; if(!o.a && nm[0]) o.a = nm[0]; if(!o.b && nm[1]) o.b = nm[1]; return o; });
   if(!Array.isArray(arr)) return 0;
-  let n = 0;
+  let n = 0; const said = [];
   const find = n => { const a = pnorm(n || ''), f = a.split(' ')[0]; return ms.find(c => pnorm(c.name) === a) || ms.find(c => pnorm(c.name.split(' ')[0]) === f); };
   gc.rel = gc.rel || {}; gc.relLog = gc.relLog || [];
   for(const r of arr){
@@ -1125,10 +1140,11 @@ function gRelUpdate(g, gc, ms, arr){
     gc.rel[k] = {t, s:sc, at:Date.now()}; n++;
     if(old && (Math.abs(old.s - sc) >= 1 || (pnorm(old.t) !== pnorm(t) && Math.abs(old.s - sc) >= 1))){
       const txt = `🕸️ ${a.name} și ${b.name}: acum „${t}”${sc > old.s ? ' 💞' : ' ⚡'}`;
-      gc.msgs.push({id:uid(), role:'sys', text:txt, ts:Date.now(), rel:true});
+      if(Math.abs(old.s - sc) >= 2 || old.s * sc < 0) said.push(txt);   // 17.44: în conversație apar doar schimbările mari; restul, în „Relațiile”
       gc.relLog.push({k, from:old.t, to:t, s:sc, ts:Date.now()}); gc.relLog = gc.relLog.slice(-30);
     }
   }
+  if(said.length) gc.msgs.push({id:uid(), role:'sys', text:said.slice(0, 2).join(' · '), ts:Date.now(), rel:true});
   return n;
 }
 function gMeUpdate(gc, ms, arr){
@@ -1411,7 +1427,7 @@ async function gLife(g, opts = {}){
 `Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}. Canon: ${g.masterPrompt || ''}\nPersonajele:
 ${ms.map(c => `- ${c.name}: ${briefOf(c, 220)}${c.speech ? ' Vorbește: ' + c.speech : ''}`).join('\n')}
 ${giPrompt(g)}\n${fx ? fx.note + '\n' : ''}${gc.dyn ? 'Dinamica grupului: ' + gc.dyn + '\n' : ''}${msgs.length ? 'Ultimele mesaje:\n' + gc.msgs.slice(-12).map(gLine).filter(Boolean).join('\n') : 'Grupul e nou, încă nu și-a scris nimeni.'}
-${u} a lipsit ${gapText(gap)} (acum e ${new Date().toLocaleString('ro-RO', {weekday:'long', hour:'2-digit', minute:'2-digit'})}). Între timp personajele și-au scris între ele, fără ${u}: ${gTone(g).life} mesaje scurte, ca într-un grup real.${(gc.rules || []).length ? ' Regulile grupului, stabilite de ' + u + ', le respectă: ' + gc.rules.map(r => r.t).join('; ') + '.' : ''}${gTone(g).sys ? ' ' + gTone(g).sys : ''}${gRelLines(gc, ms) ? ' Relațiile dintre ele: ' + gRelLines(gc, ms) + '.' : ''} Vorbesc UNA CU ALTA: își răspund, se tachinează, se contrazic, își povestesc ce au mai făcut, pun întrebări una alteia; fiecare în stilul ei; poate o pomenesc pe ${u} sau îl strigă la final. Să participe cel puțin două. Nu scrie mesaje de la ${u}.
+${u} a lipsit ${gapText(gap)} (acum e ${new Date().toLocaleString('ro-RO', {weekday:'long', hour:'2-digit', minute:'2-digit'})}). Între timp personajele și-au scris între ele, fără ${u}: ${gTone(g).life} mesaje scurte, ca într-un grup real.${(gc.rules || []).length ? ' Regulile grupului, stabilite de ' + u + ', le respectă: ' + gc.rules.map(r => r.t).join('; ') + '.' : ''}${gTone(g).sys ? ' ' + gTone(g).sys : ''}${gRelLines(gc, ms) ? ' Relațiile dintre ele: ' + gRelLines(gc, ms) + '.' : ''} Vorbesc UNA CU ALTA, fiecare în stilul ei. E o conversație cu un subiect concret, cu început și sfârșit, nu replici separate.\n${SCENE_CORE(u)}\nPoate o pomenesc pe ${u} sau îl strigă la final. Să participe cel puțin două. Nu scrie mesaje de la ${u}.
 JSON: {"summary":"pe scurt, un rând: ce au vorbit cât ai lipsit","messages":[{"name":"","text":"","min":30}]}  ("name" = exact unul dintre: ${ms.map(c => c.name).join(', ')}; "min" = câte minute după ultimul mesaj, crescător, între 1 și ${mins})`}], {max:1800, signal:ac.signal, cid:ms[0].id, tag:'grup', aux:true});   // 9.60: „cât ai lipsit” pe Haiku
     const j = parseJSON(out) || {};
     const who = nm => { const a = pnorm(nm || ''), f = a.split(' ')[0]; return ms.find(c => pnorm(c.name) === a) || ms.find(c => pnorm(c.name.split(' ')[0]) === f) || ms.find(c => f && pnorm(c.name).includes(f)); };

@@ -58,6 +58,7 @@
     if(st.verbosity === 'short') w = {micro:.32, short:.48, medium:.17, long:.03};
     if(st.verbosity === 'long') w = {micro:.06, short:.22, medium:.42, long:.30};
     if(ctx && ctx.addressed){ w.micro *= .4; w.medium *= 1.3; w.long *= 1.4; }
+    if(ctx && ctx.toGroup) w.micro *= .4;
     if(ctx && ctx.question){ w.micro *= .5; }
     if(ctx && ctx.followup){ w.long *= .5; w.micro *= 1.4; }
     const sum = Object.values(w).reduce((a, b) => a + b, 0); let acc = 0, pick = 'short';
@@ -141,7 +142,8 @@
   function turnBlock(c, msgs, userName, ctx, rnd){
     const L = length(c, ctx, rnd), g = guard(c, msgs, userName);
     const lines = [`## Cum scrii acum`, `- Lungime: ${L.text}.`];
-    if(!(ctx && ctx.addressed)) lines.push('- Nu ți s-a adresat direct: poți răspunde altcuiva din grup, poți continua ideea altei vecine, poți să nu fii de acord sau poți tăcea. Dacă n-ai nimic de spus, scrie doar [tace].');
+    if(ctx && ctx.toGroup) lines.push(`- ${String(userName || '').trim() || 'Omul'} tocmai a scris în grup: răspunde-i LUI, la ce a spus. Dacă i-au răspuns deja altele și n-ai nimic nou de adăugat, scrie doar [tace].`);
+    else if(!(ctx && ctx.addressed)) lines.push('- Nu ți s-a adresat direct: poți răspunde altcuiva din grup, poți continua ideea altei vecine, poți să nu fii de acord sau poți tăcea. Dacă n-ai nimic de spus, scrie doar [tace].');
     lines.push('- Întrebare la final doar dacă chiar vrei să afli ceva; de cele mai multe ori nu.');
     lines.push('- Activitatea ta de acum e doar fundal: o pomenești numai dacă e legată de subiect sau te întreabă cineva.');
     for(const x of g) lines.push('- ' + x);
