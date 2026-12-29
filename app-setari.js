@@ -829,6 +829,7 @@ function bind(){
     const ia = e.target.closest('[data-ia]');
     if(ia){ m.ia = Math.max(0, Math.min(m.imgAlts.length - 1, m.ia + +ia.dataset.ia)); m.img = m.imgAlts[m.ia]; saveChat(); renderMsgs(); return; }
     if(e.target.closest('[data-rephoto]')){ rephotoMenu(i); return; }
+    if(e.target.closest('[data-vretry]')){ if(m.vidJob) recoverChatVideo(cur, chat, m); else vidMake(cur, chat, m, m.vidIdea || ''); return; }   // 17.39
     if(e.target.closest('[data-vedit]')){ editVideoSheet(cur, chat, m); return; }
     if(e.target.closest('[data-pedit]')){ editPhotoSheet(i); return; }   // 9.40
     const a = e.target.closest('[data-alt]');
@@ -1081,6 +1082,7 @@ async function init(){
   history.replaceState({root:1}, '', location.pathname); history.pushState(null, '');
   renderHome();
   if(window.TaifasLot) TaifasLot.boot();   // 17.26: pregătirea întreruptă apare pe Acasă, în pauză
+  setTimeout(vidJobsResume, 6000);   // 17.39: clipurile întrerupte
   setTimeout(photoJobsResume, 3000);   // 17.30: pozele întrerupte de închiderea aplicației
   bkBoot();   // 17.34
   setTimeout(dmqKick, 2500);   // 17.11: mesajele private promise înainte să închizi aplicația ajung acum

@@ -22,7 +22,7 @@ async function bkRows(snapshot, put, step){
   let done = 0;
   for(let [k, v] of snapshot){
     if(step) await step(++done, snapshot.length);
-    if(k === 'studio-draft' || k === 'prep-lot' || /^(aud:|crv:|pj:|bk:|th[msxyzf]:)/.test(String(k))) continue;
+    if(k === 'studio-draft' || k === 'prep-lot' || /^(aud:|crv:|pj:|vj:|bk:|th[msxyzf]:)/.test(String(k))) continue;
     if(String(k).startsWith(REFERENCE_JOB_PREFIX)){
       if(!referenceKeys.has(k)) continue;
       const task = referenceBackupTask(v), imgs = (Array.isArray(v?.images) ? v.images : []).filter(x => x instanceof Blob && x.size), files = [];

@@ -923,10 +923,10 @@ function vidRule(c, u){
   return `- Poți trimite și un VIDEO scurt (${S.vidS === 'auto' ? `4–${vidMaxSec(vidFid())} secunde, în funcție de acțiune` : vidSec() + ' secunde'}, fără sunet, filmat cu telefonul) ${S.vid === 'on' ? `când ${u} îți cere unul sau când vrei tu să-i arăți ceva în mișcare (cum dansezi, cum îți bei cafeaua, cum te aranjezi, un salut)` : `doar când ${u} îți cere unul`}. Atunci încheie mesajul cu acțiunea *îți trimite un video* și, pe rândul următor, scrie în engleză: [video: cadrul de început descris ca o poză (framing, where you are, your position, what you wear, light) | ce faci, mișcări firești și continue, 1–3 acțiuni legate după complexitatea cererii]. Nu trimite în același mesaj și poză, și video.\n`;
 }
 const videoChats = new Map();
-async function runChatVideo(c, ch, m, fn){
+async function runChatVideo(c, ch, m, fn, quiet){
   if(m.vidPending) return;
   const key = chatKey(c.id, ch.tid);
-  if(videoChats.has(key)) return toast('Așteaptă clipul în lucru pentru această conversație.');
+  if(videoChats.has(key)) return quiet ? false : toast('Așteaptă clipul în lucru pentru această conversație.');
   videoChats.set(key, ch);
   m.vidPending = Date.now(); delete m.vidErr;
   try{
@@ -936,18 +936,13 @@ async function runChatVideo(c, ch, m, fn){
       catch(e){
         if(e.videoTerminal) delete m.vidJob;
         m.vidErr = String(e.message || e).slice(0, 160);
-        toast('🎬 ' + m.vidErr, 5000); return false;
+        if(!quiet && (m.vid || chat !== ch)) toast('🎬 ' + m.vidErr, 5000); return false;
       }
     });
   }finally{
-    delete m.vidPending; delete m.vidStage;
+    delete m.vidPending; delete m.vidStage; if(!m.vidJob) DB.del('vj:' + m.id).catch(e => jErr(e,'runChatVideo'));   // 17.39
     try{ await saveChat(c, ch); }finally{ videoChats.delete(key); if(chat === ch) renderMsgs(); }
   }
-}
-async function submitChatVideo(c, ch, m, task, details){
-  m.vidJob = {id:task.taskUUID, ...details};
-  await saveChat(c, ch);
-  return rwVideo(task, null);
 }
 function videoCost(c, x, estimate){
   const cost = Number.isFinite(+x.cost) && x.cost != null && +x.cost >= 0 ? +x.cost : estimate;
@@ -957,42 +952,6 @@ function videoCost(c, x, estimate){
   }
   return cost;
 }
-async function storeChatVideo(c, ch, m, result, check, motion, cost){
-  const old = m.vid;
-  if(old && (!result.v || check?.ok !== true || (m.vidChk?.ok === true && !vidImproved(check, m.vidChk)))){
-    delete m.vidJob;
-    m.vidErr = 'Clipul anterior a fost păstrat. Varianta nouă nu a putut fi confirmată ca îmbunătățire.';
-    toast(m.vidErr, 5000);
-    return false;
-  }
-  if(ch.dead || !ch.msgs.includes(m)) return false;
-  m.vid = result.v ? await saveImg(result.v) : 'u:' + result.u;
-  if(result.v) delete m.vidUrl; else m.vidUrl = result.u;
-  m.vidPoster = m.vidPoster || m.img;
-  if(m.vidJob?.request != null) m.vidRequest = m.vidJob.request;
-  m.vidMv = motion; m.vidSec = m.vidJob?.sec ?? m.vidSec; m.vidChk = check; m.vidCost = Math.round(cost * 1e5) / 1e5;
-  delete m.vidJob;
-  await saveChat(c, ch);
-  if(old && old !== m.vid && !old.startsWith('u:')) delImg(old).catch(e => jErr(e,'storeChatVideo'));
-  return true;
-}
-async function recoverChatVideo(c, ch, m){
-  if(!m.vidJob || !rwDirect()) return toast('Recuperarea necesită cheia Runware în Taifas.');
-  return runChatVideo(c, ch, m, async () => {
-    const j = m.vidJob;
-    m.vidStage = 'recuperare'; if(chat === ch) renderMsgs();
-    const x = j.result || await rwVideo({taskUUID:j.id}, null, true, true);
-    if(!x){ m.vidErr = 'Clipul nu este disponibil încă în Runware. Încearcă din nou mai târziu.'; toast(m.vidErr); return false; }
-    const u = x.videoURL || x.videoUrl || x.mediaURL || x.outputURL;
-    if(!u) throw new Error('Runware nu a întors fișierul video.');
-    const cost = await recordChatVideoCost(c, ch, m, x, j.estimate);
-    const v = await vidFetch(u);
-    if(!v) throw new Error('Clipul există în Runware, dar descărcarea nu a reușit. Poți încerca din nou.');
-    const start = j.start || await DB.get(m.vidPoster || m.img).catch(e => (jErr(e,'recoverChatVideo'),null));
-    const k = await vidCheck(c, v, start, true).catch(e => (jErr(e,'recoverChatVideo'),null));
-    return storeChatVideo(c, ch, m, {u,v}, {...k, fid:j.fid, end:j.end, none:k ? 0 : 1}, j.motion, (j.spent || 0) + cost);
-  });
-}
 async function recordChatVideoCost(c, ch, m, x, estimate){
   const j = m.vidJob;
   if(j.cost != null) return j.cost;
@@ -1001,145 +960,11 @@ async function recordChatVideoCost(c, ch, m, x, estimate){
   await saveChat(c, ch);
   return j.cost;
 }
-async function askVideo(spont, o = {}){
-  const c = cur, ch = chat; if(!c || !ch) return;
-  if(!vidReady()){ toast('🎬 Video-urile se fac pe Runware, cu cheia în telefon (Setări → Claude și chei).', 4500); return askPhoto(spont); }
-  const nv = ch.nextVid || {}; delete ch.nextVid;
-  const fid = vidFid(), q = vidQ(fid);
-  const requested = vidRequestedSec(o.request);
-  const sec = vidSec(fid, {requested, motion:nv.motion || o.request, spont});
-  if(rwCapLeft() < q.usd * sec) return toast('Plafonul Runware nu acoperă clipul ales.', 5000);
-  if(!spont) vidQuote(sec, q, requested);
-  const n0 = ch.msgs.length;
-  await askPhoto(spont, undefined, undefined, {useShot:!!o.useShot, mediaRequest:o.request || ''});   // 13.8: scenariul ales
-  const m = ch.msgs.slice(n0).reverse().find(x => x.role === 'ai' && x.img && !x.err && !x.pendingImg);
-  if(m) await vidMake(c, ch, m, nv.motion || '', {fid, q, sec, quoted:true, request:o.request || ''});
-}
 function vidQuote(sec, q, requested){
   const limit = requested != null && requested !== sec ? `Ai cerut ${requested} s. Modul ales permite ${sec} s pentru cererea asta. ` : '';
   toast(limit + `🎬 ${sec} s · estimare pentru randarea video ~${usd(q.usd * sec)}`, 5000);
 }
-function editVideoSheet(c, ch, m){
-  if(!m?.vid || !m.img || busy || m.vidPending) return;
-  if(m.vidJob) return recoverChatVideo(c, ch, m);
-  if(!vidReady()) return toast('Pentru modificarea video-ului, activează Runware în Setări.');
-  openSheet(`<h4>Modifică video-ul</h4><div class="pad">
-    <label for="veMotion">Ce mișcare vrei în clip?</label>
-    <textarea id="veMotion" rows="3" maxlength="400">${esc(m.vidMv || '')}</textarea>
-    <p class="hint">Taifas generează o variantă din fotografia de start. Clipul actual rămâne dacă varianta nu trece verificarea.</p>
-    <div class="btns"><button class="btn" data-close>Renunță</button><button class="btn pri" id="veGenerate">Generează varianta</button></div>
-  </div>`);
-  $('#veGenerate').onclick = () => {
-    const motion = $('#veMotion').value.trim();
-    if(!motion) return toast('Descrie mișcarea dorită.');
-    if(chat !== ch || busy || !ch.msgs.includes(m)) return closeSheet();
-    closeSheet();
-    vidMake(c, ch, m, motion, {request:motion});
-  };
-}
-async function vidMake(c, ch, m, motion, options = {}){
-  if(!vidReady()){ toast('🎬 Video-urile se fac pe Runware, cu cheia în telefon (Setări → Claude și chei).', 4500); return; }
-  if(m.vidPending) return;
-  if(m.vidJob) return recoverChatVideo(c, ch, m);
-  const fid = options.fid ?? vidFid(), q = options.q || vidQ(fid);
-  const sec = options.sec ?? vidSec(fid, {motion, previous:m.vidSec});
-  if(rwCapLeft() < q.usd * sec){ toast('Plafonul Runware de azi e atins: video-ul, mâine (sau mărește plafonul în Setări → Poze).', 5000); return; }
-  if(!options.quoted) vidQuote(sec, q);
-  const rules = chatMediaRules(m.scene || motion, options.request ?? m.vidRequest ?? (m.vid ? '' : motion)).text;
-  if(fid) return vidMake2(c, ch, m, motion, q, sec, rules, options.request);   // 13.8: Fidelitate 1:1
-  return runChatVideo(c, ch, m, async () => {
-    const b = await DB.get(m.vidPoster || m.img).catch(e => (jErr(e,'vidMake'),null)); if(!b) throw new Error('Poza de start nu mai există.');
-      const mv = String(motion || '').trim().replace(/[.\s]+$/, '') || VID_GENERIC[Math.floor(Math.random() * VID_GENERIC.length)];
-      const prompt = chatVideoPrompt(mv, sec, false, rules);
-      const task = {taskType:'videoInference', taskUUID:crypto.randomUUID(), model:AV_CLIP_MDL, positivePrompt:prompt, duration:sec, fps:24, numberResults:1, outputType:'URL', outputFormat:'MP4', outputQuality:85,
-        includeCost:true, deliveryMethod:'async', inputs:{frameImages:['data:image/jpeg;base64,' + await b64C(await toJpeg(b, 1024, .9))]}, settings:{audio:false, draft:q.draft, promptUpsampling:false}};
-      const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:0, sec, request:options.request});
-      const u = x.videoURL || x.videoUrl || x.mediaURL || x.outputURL; if(!u) throw new Error('Runware n-a întors video-ul.');
-      const cost = await recordChatVideoCost(c, ch, m, x, q.usd * sec);
-      const v = await vidFetch(u);
-      if(!v) throw new Error('Descărcarea clipului a eșuat. Folosește Recuperează video-ul.');
-      const k = await vidCheck(c, v, b, true).catch(e => (jErr(e,'vidMake'),null));
-      return storeChatVideo(c, ch, m, {u,v}, {...k, fid:0, none:k ? 0 : 1}, mv, cost);
-  });
-}
-// 13.8 (1)(2): Fidelitate 1:1 — cadrul de final, P-Video-2 cu primul și ultimul cadru, verificarea pe 8 cadre, o refacere
-async function vidMake2(c, ch, m, motion, q, sec, rules, request){
-  return runChatVideo(c, ch, m, async () => {
-    let b = await DB.get(m.vidPoster || m.img).catch(e => (jErr(e,'vidMake2'),null)); if(!b) throw new Error('Poza de start nu mai există.');
-    m.vidStage = 'cadrul de final'; if(chat === ch) renderMsgs();
-    const ac = new AbortController(); let spent = 0;
-      const mv = String(motion || '').trim().replace(/[.\s]+$/, '') || VID_GENERIC[Math.floor(Math.random() * VID_GENERIC.length)];
-      const d0 = rwDay().usd;
-      // Retușul de start e doar pentru clip și trebuie să păstreze silueta măsurabilă.
-      try{ const f0 = (await localFace(b, c)).d;
-        if(f0 != null && f0 > fRet() && fdModeNow() === 'a'){ m.vidStage = 'fața din poza de start'; if(chat === ch) renderMsgs();
-          if(fixBudget()){
-            const R = await retouchBest(c, b, ac.signal, 'ancorat', mv, 'video');
-            if(R) addUsage(c.id, imgPrice(), 'img', null, 'video');
-            if(R?.used){
-              const measure = async image => bodyMatch(c, await bodySig(image).catch(e => (jErr(e,'measure'),null))).catch(e => (jErr(e,'measure'),null));
-              const b0 = c.photoFull ? await measure(b) : null;
-              const bd = b0 == null ? null : await measure(R.blob);
-              if(b0 == null || (bd != null && bd <= b0 + .02 && (b0 > bodyGate(c) || bd <= bodyGate(c)))){
-                b = R.blob; m.vidStart = {from:arcSim(f0), to:arcSim(R.d)};
-              }
-            }
-          }
-        }
-      }catch(e){ if(e.name === 'AbortError') throw e; }
-      let end = null; try{ end = await vidEndFrame(c, b, mv, ac.signal, rules); }catch(e){ if(e.name === 'AbortError') throw e; end = {blob:null, why:String(e.message || e).slice(0, 120)}; }
-      spent += Math.max(0, rwDay().usd - d0);
-      const two = !!(end && end.blob);
-      const prompt = chatVideoPrompt(mv, sec, two, rules);
-      const one = async () => {
-        m.vidStage = 'clipul'; if(chat === ch) renderMsgs();
-        const task = await vidTask(VID_P2, prompt, sec, two ? [b, end.blob] : [b], q);
-        const x = await submitChatVideo(c, ch, m, task, {estimate:q.usd * sec, motion:mv, fid:1, end:two, spent, sec, request, start:m.vidStart ? b : undefined});
-        const u = x.videoURL || x.videoUrl || x.mediaURL || x.outputURL; if(!u) throw new Error('Runware n-a întors video-ul.');
-        spent += await recordChatVideoCost(c, ch, m, x, q.usd * sec);
-        const v = await vidFetch(u);
-        m.vidStage = 'verificarea'; if(chat === ch) renderMsgs();
-        const k = v ? await vidCheck(c, v, b, true).catch(e => (jErr(e,'one'),null)) : null;
-        return {u, v, k};
-      };
-      let r = await one(), redo = 0;
-      if(r.k?.ok === false && rwCapLeft() >= q.usd * sec){
-        m.vidStage = 'refacerea (fața a alunecat)'; if(chat === ch) renderMsgs();
-        const before = m.vidJob;
-        try{ const r2 = await one(); redo = 1; if(vidImproved(r2.k, r.k)) r = r2; }
-        catch(e){ if(!e.videoTerminal && m.vidJob !== before) throw e; m.vidJob = before; redo = 1; }
-      }
-      let rep = 0, repErr = '';
-      if(r.k?.ok === false && S.vidRep !== 'off' && rwCapLeft() >= VID_REP_USD * sec){   // 14.0 (5): corectura feței
-        m.vidStage = 'corectura feței'; if(chat === ch) renderMsgs();
-        const before = m.vidJob;
-        try{
-          const x = await vidReplace(c, r.u, b, sec, null, async task => {
-            const result = await submitChatVideo(c, ch, m, task, {estimate:VID_REP_USD * sec, motion:mv, fid:1, end:two, spent, start:m.vidStart ? b : undefined});
-            spent += await recordChatVideoCost(c, ch, m, result, VID_REP_USD * sec);
-            return result;
-          });
-          const v2 = await vidFetch(x.u), k2 = v2 ? await vidCheck(c, v2, b, true).catch(e => (jErr(e,'vidMake2'),null)) : null;
-          rep = 1; if(v2 && vidImproved(k2, r.k)){ r = {u:x.u, v:v2, k:k2}; rep = 2; }
-        }catch(e){
-          if(e.name === 'AbortError' || (!e.videoTerminal && m.vidJob !== before)) throw e;
-          m.vidJob = before;
-          repErr = String(e.message || e).slice(0, 140);
-        }
-      }
-      if(!r.v) throw new Error('Descărcarea clipului a eșuat. Folosește Recuperează video-ul.');
-      const check = {...r.k, fid:1, end:two, redo, rep, none:r.k ? 0 : 1};
-      if(repErr) check.repErr = repErr;
-      if(m.vidStart){ check.st = m.vidStart; delete m.vidStart; }
-      if(!two && end?.why) check.endWhy = end.why;
-      return storeChatVideo(c, ch, m, r, check, mv, spent);
-  });
-}
-// 13.8 (2): ce arată video-ul pe el: fața (și corpul), cu ⚠️ dacă n-a trecut nici după refacere
-function vidBadge(m){
-  const k = m.vidChk; if(!k || k.ok == null || k.face == null) return '🎬 Neverificat';
-  return `🎬 ${k.ok === false ? '⚠️ ' : ''}👤${k.face}%${k.body != null ? ' 🧍' + k.body + '%' : ''}`;
-}
+// 17.39: askVideo, vidMake, storeChatVideo, recoverChatVideo, editVideoSheet: în app-clipuri.js
 function vidInfo(m){
   const k = m.vidChk; if(!k) return '';
   const L = [k.fid ? `🎯 Fidelitate verificată: ${k.end ? 'cadrul de start și cel de final, din motorul de identitate' : 'doar cadrul de start' + (k.endWhy ? ' (' + k.endWhy + ')' : '')}` : '💰 Economic: doar cadrul de start'];
@@ -1150,10 +975,12 @@ function vidInfo(m){
     const {seen,change} = k.chestContour;
     L.push(change == null ? 'Bust: contur imposibil de comparat în suficiente cadre.' : `Bust: schimbare de contur 2D față de start ${change > 0 ? '+' : ''}${change}% (${seen} cadre comparabile). Volumul și proiecția nu se măsoară din acest scor.`);
   }
+  if(k.q){ const s = {yes:'mișcarea cerută se vede', partly:'mișcarea cerută se vede doar în parte', no:'mișcarea cerută nu se vede'}[k.q.done]; L.push(k.q.bad ? `⚠️ Mișcarea: ${k.q.issue}` : `🎞️ Mișcarea: ${s || 'fără tăieturi, nu stă pe loc'}`); }   // 17.39
+  if(m.vidRo) L.unshift('🎬 ' + m.vidRo[0].toUpperCase() + m.vidRo.slice(1));
   if(k.none) L.push('Verificarea nu a produs un rezultat pentru acest clip.');
   else if(k.why) L.push((k.ok === false ? '⚠️ ' : 'ℹ️ ') + k.why[0].toUpperCase() + k.why.slice(1));
   if(k.st) L.push(`✨ Poza de start retușată întâi: ArcFace ${k.st.from} → ${k.st.to}.`);
-  if(k.redo) L.push('🔁 Refăcut automat o dată; a rămas varianta mai apropiată.');
+  if(k.redo) L.push(`🔁 Refăcut automat o dată${k.redoWhy ? ' (' + k.redoWhy + ')' : ''}; a rămas varianta mai bună.`);
   if(k.rep === 2) L.push('🧬 Fața corectată pe tot clipul (P-Video-Replace).'); else if(k.rep === 1) L.push('🧬 Corectura feței (P-Video-Replace) n-a ieșit mai aproape: a rămas clipul de dinainte.');
   if(k.repErr) L.push('🧬 Corectura n-a mers: ' + k.repErr);
   if(k.j === 'a') L.push('🆔 Judecător: ArcFace (100% = asemănare 0,65 sau peste).');
@@ -1164,41 +991,41 @@ function vidInfo(m){
 /* 13.8 (3): 🎬 scenarii de zi cu zi. Cadrul (poza de start) + mișcarea; hainele și restul le pune motorul de identitate. */
 const VID_SCN = [
   ['💃', 'Dans', 'full-body shot in her living room, standing, casual clothes, warm daylight', 'dancing casually to music she hears, moving her shoulders and arms to the rhythm, turning around once and smiling at the camera'],
-  ['☕', 'Cafea', 'waist-up shot, sitting at a cafe table by the window, with a cup of coffee on the table', 'looking up, smiling and nodding to the camera with empty hands'],
-  ['🍳', 'Gătit', 'medium shot in her kitchen, standing at the counter while cooking', 'stirring a pot, tasting from a wooden spoon, nodding happily and looking at the camera'],
+  ['☕', 'Cafea', 'waist-up shot, sitting at a cafe table by the window, with a cup of coffee on the table', 'wrapping a hand around the cup, taking a slow sip, lowering it and smiling at the camera', 'a cup of coffee'],
+  ['🍳', 'Gătit', 'medium shot in her kitchen, standing at the counter while cooking', 'stirring a pot, tasting from a wooden spoon, nodding happily and looking at the camera', 'a wooden spoon and a cooking pot'],
   ['🪞', 'Oglindă', 'mirror selfie in her bedroom, full body, phone in hand, casual outfit', 'fixing her hair in the mirror, turning slightly to check her outfit, smiling at the phone'],
   ['🌳', 'Parc', 'medium shot walking on a path in a green park on a sunny day', 'walking along the path, looking around at the trees, turning to the camera and waving'],
   ['🏖️', 'Plajă', "standing at the water's edge on a beach, summer dress, sunny day", 'the breeze moving her hair, walking slowly along the shore, laughing and looking at the camera'],
-  ['🏋️', 'Sală', 'medium shot at the gym, athletic wear, holding a pair of dumbbells', 'finishing a set with the dumbbells, putting them down, catching her breath and smiling at the camera'],
+  ['🏋️', 'Sală', 'medium shot at the gym, athletic wear, holding a pair of dumbbells', 'finishing a set with the dumbbells, putting them down, catching her breath and smiling at the camera', 'a pair of dumbbells'],
   ['🌃', 'Ieșire în oraș', 'medium shot on a city street in the evening, dressed up, warm street lights', 'walking towards the camera under the city lights, turning around once and laughing'],
-  ['💼', 'Birou', 'waist-up at her desk in a bright office, laptop open', 'typing on the laptop, stretching her arms, looking at the camera and smiling tiredly'],
-  ['📖', 'Carte', 'curled up on the couch at home with a book, cozy sweater, soft lamp light', 'turning a page, looking up from the book at the camera and smiling'],
+  ['💼', 'Birou', 'waist-up at her desk in a bright office, laptop open', 'typing on the laptop, stretching her arms, looking at the camera and smiling tiredly', 'an open laptop on the desk'],
+  ['📖', 'Carte', 'curled up on the couch at home with a book, cozy sweater, soft lamp light', 'turning a page, looking up from the book at the camera and smiling', 'an open book'],
   ['🌧️', 'Fereastră, ploaie', 'by the window on a rainy day, hands relaxed and empty', 'watching the rain, drawing on the foggy glass with a finger, turning to the camera and smiling'],
-  ['🚗', 'Mașină', "sitting in the driver's seat of a parked car, daytime, seatbelt on", 'adjusting the mirror, putting on sunglasses, looking at the camera and laughing']];
+  ['🚗', 'Mașină', "sitting in the driver's seat of a parked car, daytime, seatbelt on", 'adjusting the mirror, putting on sunglasses, looking at the camera and laughing', 'sunglasses']];
 function vidSheet(){
   const c = cur; if(!c || !chat) return;
   const est = `${vidFid() ? '🎯 Fidelitate verificată' : '💰 Economic'} · ${vidDurationHint()}${S.vidS === 'auto' ? '' : ' · ~' + usd(vidCost())}${vidFid() ? ' + cadrul de final' : ''}`;
   openSheet(`<h4>🎬 Video de la ${esc(c.name)}<small style="display:block;font-weight:400;opacity:.75">${esc(est)}</small></h4>
     <div class="vscn">${VID_SCN.map((x, i) => `<button class="opt" data-i="${i}"><i>${x[0]}</i>${esc(x[1])}</button>`).join('')}</div>
     <button class="opt" id="vsOwn"><i>✍️</i>Scrie tu scenariul</button><button class="opt" id="vsFree"><i>✨</i>Las-o pe ea să aleagă</button>`);
-  $$('.sheet .vscn .opt').forEach(b => b.onclick = () => { closeSheet(); const x = VID_SCN[+b.dataset.i]; vidGo(x[2], x[3]); });
+  $$('.sheet .vscn .opt').forEach(b => b.onclick = () => { closeSheet(); const x = VID_SCN[+b.dataset.i]; vidGo(x[2], x[3], undefined, x[4]); });
   $('#vsFree').onclick = () => { closeSheet(); chat.nextVid = {mid:'', motion:''}; askVideo(false); };
   $('#vsOwn').onclick = () => { closeSheet(); vidOwn(); };
 }
-function vidGo(frame, motion, request){ if(!chat) return; chat.nextShot = {t:frame, mid:''}; chat.nextVid = {mid:'', motion}; askVideo(false, {useShot:true, request}); }
+function vidGo(frame, motion, request, props){ if(!chat) return; chat.nextShot = {t:frame, mid:''}; chat.nextVid = {mid:'', motion}; askVideo(false, {useShot:true, request, props}); }
 function vidOwn(){
   openSheet(`<h4>✍️ Scenariul tău</h4><div class="pad"><textarea id="vsTxt" rows="3" maxlength="400" placeholder="Unde e, ce face în cele câteva secunde: ex. în bucătărie, face o cafea, se întoarce spre tine și râde"></textarea>
     <div class="btns"><button class="btn" data-close>Renunță</button><button class="btn pri" id="vsOk">🎬 Filmează</button></div></div>`);
-  $('#vsOk').onclick = async () => { const ro = $('#vsTxt').value.trim(); if(ro.length < 4){ toast('Scrie pe scurt ce face.'); return; } closeSheet(); toast('🎬 Pregătesc scenariul…'); const active = chat; const p = await vidPlan(cur, ro); if(chat === active) vidGo(p.frame, p.motion, ro); };
+  $('#vsOk').onclick = async () => { const ro = $('#vsTxt').value.trim(); if(ro.length < 4){ toast('Scrie pe scurt ce face.'); return; } closeSheet(); toast('🎬 Pregătesc scenariul…'); const active = chat; const p = await vidPlan(cur, ro); if(chat === active) vidGo(p.frame, p.motion, ro, p.props); };
 }
 // scenariul scris de tine → cadrul de start și mișcarea, în engleză, mișcări de zi cu zi
 async function vidPlan(c, ro){
   if(aiReady()) try{
     const j = await crAskJSON('You turn short Romanian video ideas into English for a video generator. Everyday, natural, non-explicit motion only. Answer with JSON only.',
 `Idea (Romanian): "${ro}"
-Return JSON: {"frame":"the first frame described as a photo: framing (selfie / waist-up / full body), where she is, her position, what she wears, light; 25-50 words","motion":"what she does in the few seconds, 2-3 connected natural actions, 15-35 words"}`, 500);
+Return JSON: {"frame":"the first frame described as a photo: framing (selfie / waist-up / full body), where she is, her position, what she wears, light; 25-50 words","motion":"what she does in the few seconds, 1-2 connected natural actions, 15-35 words","props":"the objects she needs in or near her hands from the first frame, at most 8 words, or empty"}`, 500);
     const f = String(j.frame || '').trim(), mv = String(j.motion || '').trim();
-    if(f && mv) return {frame:f.slice(0, 600), motion:mv.slice(0, 400)};
+    if(f && mv) return {frame:f.slice(0, 600), motion:mv.slice(0, 400), props:clipOne(j.props, 80)};
   }catch(e){jErr(e,'vidPlan');}
   return {frame:ro, motion:ro};
 }

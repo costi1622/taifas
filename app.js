@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.38.0';
+const APP_VER = '17.39.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -325,7 +325,8 @@ async function purgeMsg(m, c){
   const kept = new Set((c && c.keptPics || []).map(p => p.k)); if(c && c.photo) kept.add(c.photo);   // 17.30: și pozele rămase în album
   for(const k of new Set([m.img, m.reviewImg, ...(m.imgAlts || [])])) if(k && !kept.has(k)) await delImg(k).catch(e => jErr(e,'purgeMsg'));
   for(let a = 0; a < Math.max(1, (m.alts || []).length); a++) DB.del('aud:' + m.id + ':' + a).catch(e => jErr(e,'purgeMsg'));
-  if(m.vid && !/^u:/.test(m.vid)) await delImg(m.vid).catch(e => jErr(e,'purgeMsg'));   // 13.5
+  for(const k of new Set([m.vid, ...(m.vidAlts || []).map(x => x.k)])) if(k && !/^u:/.test(k)) await delImg(k).catch(e => jErr(e,'purgeMsg'));   // 13.5, 17.39: și celelalte clipuri
+  if(m.vidJob) DB.del('vj:' + m.id).catch(e => jErr(e,'purgeMsg'));
   if(m.photoDiagnostic?.runware?.thumbs) DB.del('rt:' + m.id).catch(e => jErr(e,'purgeMsg'));   // 17.33
 }
 // o poză veche de profil se șterge doar dacă nu mai apare în nicio conversație
