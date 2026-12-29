@@ -780,6 +780,7 @@ function bind(){
   setInterval(() => { if(cur && chat && !$('#vChat').hidden && !(busy && live && live.ch === chat)) $('#chTag').innerHTML = statusLine(); }, 60e3);
   let tapT = null, tapI = -1;
   $('#msgs').addEventListener('click', async e => {
+    if(e.target.closest('[data-clip-pre]')){ const row = e.target.closest('.mw'); if(row) vidFull(clipPre.get(chat.msgs[Number(row.dataset.i)]?.id)); return; }   // 17.41
     const media = e.target.closest('[data-chat-media]');
     if(media){ const row = media.closest('.mw'); if(row) openMessageMedia(cur, chat, chat.msgs[Number(row.dataset.i)], media.dataset.chatMedia); return; }
     const v = e.target.closest('[data-view]');

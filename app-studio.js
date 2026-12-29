@@ -745,7 +745,7 @@ async function rwVideo(task, signal, resume = false, lookupOnly = false){
   if(initial?.videoURL) return initial;
   let act = 0, lastT = performance.now(), netE = 0;   // 13.5: timpul cât telefonul ține aplicația pe pauză nu se numără
   for(let i = 0; ; i++){
-    if(i || !resume) await naps(i ? 4000 : 8000, signal); if(signal && signal.aborted) throw new DOMException('oprit', 'AbortError');
+    if(i || !resume) await naps(i ? i < 20 ? 2000 : 4000 : 3000, signal);   // 17.41: clipul gata e aflat în ~2 s, nu în 4–8 if(signal && signal.aborted) throw new DOMException('oprit', 'AbortError');
     { const nt = performance.now(); act += Math.min(nt - lastT, 10e3); lastT = nt; }
     let d;
     try{ d = await post([{taskType:'getResponse', taskUUID:task.taskUUID}]); netE = 0; }
@@ -830,7 +830,8 @@ async function vidCheck(c, blob, start, chestReview = false){
   const rbs = c.photoFull ? await refBodySigs(c).catch(e => (jErr(e,'vidCheck'),[])) : [];
   const F = [], B = [], torso = [];
   let chestStart = null;
-  for(const f of fr){ const d = (await localFace(f.blob, c)).d; if(d != null) F.push(idPct(d));
+  const seenF = [];   // 17.40: fața se compară în momentele în care capul stă ca în poza de start
+  for(const f of fr){ const d = (await localFace(f.blob, c)).d; if(d != null){ F.push(idPct(d)); seenF.push({p:idPct(d), pose:await vidPose(f.blob)}); }
     const sig = rbs.length || chestReview ? await measuredBody(f.blob).catch(e => (jErr(e,'vidCheck'),null)) : null;
     if(chestReview) torso.push(sig);
     if(rbs.length){ const b = await bodyMatch(c, sig, rbs).catch(e => (jErr(e,'vidCheck'),null)); if(b != null) B.push(bodyPct(b)); } }
@@ -838,8 +839,9 @@ async function vidCheck(c, blob, start, chestReview = false){
   if(start){ const sj = await toJpeg(start, 1280, .92); const d0 = (await localFace(sj, c)).d; s0 = d0 != null ? idPct(d0) : null;
     if(chestReview || rbs.length) chestStart = await bodySig(sj).catch(e => (jErr(e,'vidCheck'),null));
     if(rbs.length){ const x = await bodyMatch(c, chestStart, rbs).catch(e => (jErr(e,'vidCheck'),null)); b0 = x != null ? bodyPct(x) : null; } }
+  let turned = 0; if(start && seenF.length >= 3){ const p0 = await vidPose(await toJpeg(start, 1280, .92)), like = seenF.filter(x => poseLike(x.pose, p0)); if(like.length >= 3 && like.length < seenF.length){ turned = seenF.length - like.length; F.splice(0, F.length, ...like.map(x => x.p)); } }
   const av = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null, so = [...F].sort((a, b) => a - b);
-  const r = {n:fr.length, seen:F.length, seenBody:B.length, face:av(F), min:so.length ? so[0] : null, min2:so.length > 1 ? so[1] : so[0] ?? null, body:av(B), s0, b0};
+  const r = {n:fr.length, seen:F.length, ...(turned ? {turned} : {}), seenBody:B.length, face:av(F), min:so.length ? so[0] : null, min2:so.length > 1 ? so[1] : so[0] ?? null, body:av(B), s0, b0};
 
   if(chestReview) r.chestContour = videoChestContour(chestStart, torso);
   const why = [];
@@ -853,6 +855,14 @@ async function vidCheck(c, blob, start, chestReview = false){
   else if(r.ok === null) r.why = F.length < 3 ? 'fața se vede în prea puține cadre' : 'corpul se vede în prea puține cadre';
   return r;
 }
+/* 17.40: măsurat pe un clip real — aceeași persoană iese 100% cu fața la cameră și coboară până la 42–85% cu bărbia în jos sau cu mâna
+   prin dreptul feței. Pragurile (VCHK) rămân; momentele cu capul altfel decât în poza de start nu mai intră în medie, dacă rămân cel puțin 3. */
+async function vidPose(blob){
+  try{ const f = (await faceDescs(blob)).sort((a, b) => b.a - a.a)[0], lm = f?.lm; if(!lm || lm.length < 68) return null;
+    const eye = (lm[36][1] + lm[45][1]) / 2; return {yaw:yawOfLm(lm), pit:(lm[30][1] - eye) / Math.max(1, lm[8][1] - eye)};
+  }catch(e){ jErr(e,'vidPose'); return null; }
+}
+const poseLike = (a, b) => !a || !b || !Number.isFinite(a.yaw) || !Number.isFinite(b.yaw) || (Math.abs(a.yaw - b.yaw) <= .4 && Math.abs(a.pit - b.pit) <= .1);
 function vidImproved(next, previous){
   if(!next || next.ok == null) return false;
   if(!previous || previous.ok == null) return next.ok === true;
@@ -871,7 +881,7 @@ async function vidReplace(c, u, start, sec, signal, submit = null){
   const img = async b => 'data:image/jpeg;base64,' + await b64C(await toJpeg(b, 1024, .9));
   const task = {taskType:'videoInference', taskUUID:crypto.randomUUID(), model:VID_REP, deliveryMethod:'async', includeCost:true,
     inputs:{video:u, referenceImages:await Promise.all(refs.filter(Boolean).slice(0, 3).map(img))}, resolution:'720p',
-    positivePrompt:'Replace the person in the video with the person from the reference images: exactly her face (reference images 2 and 3), her hair and her body; keep the clothes, the place, the light, the camera and all the motion of the video. One single person.'};
+    positivePrompt:'Replace the person in the video with the person from the reference images: exactly her face (reference images 2 and 3), her hair and her body; keep the clothes, the place, the light, the camera and all the motion of the video. Everything she touches, lifts or holds in the video comes from the video, frame by frame, and stays in her hand exactly as there; reference image 1 shows only her body and clothes. One single person.'};
   const x = await (submit ? submit(task) : rwVideo(task, signal));
   const u2 = x.videoURL || x.videoUrl || x.mediaURL || x.outputURL; if(!u2) throw new Error('Runware n-a întors clipul corectat.');
   const cost = +x.cost > 0 ? +x.cost : VID_REP_USD * sec;
@@ -968,7 +978,7 @@ function vidQuote(sec, q, requested){
 function vidInfo(m){
   const k = m.vidChk; if(!k) return '';
   const L = [k.fid ? `🎯 Fidelitate verificată: ${k.end ? 'cadrul de start și cel de final, din motorul de identitate' : 'doar cadrul de start' + (k.endWhy ? ' (' + k.endWhy + ')' : '')}` : '💰 Economic: doar cadrul de start'];
-  if(k.face != null) L.push(`👤 Fața: ${k.face}% în medie, cel mai slab moment ${k.min}%${k.s0 != null ? `; poza de start ${k.s0}%` : ''} (${k.seen} din ${k.n} cadre cu fața văzută)`);
+  if(k.face != null) L.push(`👤 Fața: ${k.face}% în medie, cel mai slab moment ${k.min}%${k.s0 != null ? `; poza de start ${k.s0}%` : ''} (${k.turned ? `${k.seen} momente cu capul ca în poza de start; ${k.turned} cu capul aplecat sau întors nu se pun la socoteală` : `${k.seen} din ${k.n} cadre cu fața văzută`})`);
   if(k.body != null && (k.seenBody == null || k.seenBody >= 3)) L.push(`🧍 Corpul: ${k.body}%${k.b0 != null ? `; poza de start ${k.b0}%` : ''}`);
   else L.push('🧍 Corpul: neverificat pe suficiente cadre.');
   if(k.chestContour){
@@ -976,12 +986,13 @@ function vidInfo(m){
     L.push(change == null ? 'Bust: contur imposibil de comparat în suficiente cadre.' : `Bust: schimbare de contur 2D față de start ${change > 0 ? '+' : ''}${change}% (${seen} cadre comparabile). Volumul și proiecția nu se măsoară din acest scor.`);
   }
   if(k.q){ const s = {yes:'mișcarea cerută se vede', partly:'mișcarea cerută se vede doar în parte', no:'mișcarea cerută nu se vede'}[k.q.done]; L.push(k.q.bad ? `⚠️ Mișcarea: ${k.q.issue}` : `🎞️ Mișcarea: ${s || 'fără tăieturi, nu stă pe loc'}`); }   // 17.39
+  if(k.q?.must?.length) L.unshift(...k.q.must.map(x => `${{yes:'✅', partly:'➖', no:'❌'}[x.s] || '•'} ${x.ro}`));   // 17.41: ce trebuia să se vadă
   if(m.vidRo) L.unshift('🎬 ' + m.vidRo[0].toUpperCase() + m.vidRo.slice(1));
   if(k.none) L.push('Verificarea nu a produs un rezultat pentru acest clip.');
   else if(k.why) L.push((k.ok === false ? '⚠️ ' : 'ℹ️ ') + k.why[0].toUpperCase() + k.why.slice(1));
   if(k.st) L.push(`✨ Poza de start retușată întâi: ArcFace ${k.st.from} → ${k.st.to}.`);
   if(k.redo) L.push(`🔁 Refăcut automat o dată${k.redoWhy ? ' (' + k.redoWhy + ')' : ''}; a rămas varianta mai bună.`);
-  if(k.rep === 2) L.push('🧬 Fața corectată pe tot clipul (P-Video-Replace).'); else if(k.rep === 1) L.push('🧬 Corectura feței (P-Video-Replace) n-a ieșit mai aproape: a rămas clipul de dinainte.');
+  if(k.rep === 2) L.push('🧬 Fața corectată pe tot clipul (P-Video-Replace).' + (m.vidAlts?.length ? ' Varianta de dinainte e la „Celălalt clip”.' : '')); else if(k.rep === 3) L.push(`🧬 Corectura feței a stricat mișcarea${k.repWhy ? ' (' + k.repWhy + ')' : ''}: a rămas clipul de dinainte.`); else if(k.rep === 1) L.push('🧬 Corectura feței (P-Video-Replace) n-a ieșit mai aproape: a rămas clipul de dinainte.');
   if(k.repErr) L.push('🧬 Corectura n-a mers: ' + k.repErr);
   if(k.j === 'a') L.push('🆔 Judecător: ArcFace (100% = asemănare 0,65 sau peste).');
   if(m.vidSec) L.push(`⏱️ ${m.vidSec} s cerute`);
@@ -1050,7 +1061,7 @@ function vidFull(k){
   document.body.appendChild(o);
 }
 async function vidSave(k){
-  let b = /^u:/.test(k) ? await fetch(k.slice(2)).then(r => r.ok ? r.blob() : null).catch(e => (jErr(e,'vidSave'),null)) : await DB.get(k).catch(e => (jErr(e,'vidSave'),null));
+  let b = /^pre:/.test(k) ? await fetch(vidUrls.get(k)).then(r => r.blob()) : /^u:/.test(k) ? await fetch(k.slice(2)).then(r => r.ok ? r.blob() : null).catch(e => (jErr(e,'vidSave'),null)) : await DB.get(k).catch(e => (jErr(e,'vidSave'),null));
   if(!b){ toast(/^u:/.test(k) ? 'Video-ul e doar la Runware și nu se poate descărca acum.' : 'Video-ul nu mai există.'); return; }
   download(b, `Taifas-${String((cur && cur.name) || 'video').replace(/[^\p{L}\p{N}]+/gu, '-')}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.mp4`);
   toast('Video-ul se salvează în Descărcări.');

@@ -516,7 +516,7 @@ function msgHTML(m, i, lastAi, anim, g = ''){
     cls += ' picm';
     const fresh = !devDone.has(m.img) && m.ts && Date.now() - m.ts < 3 * 60e3;   // poza abia sosită „se developează”
     const loc = whereIn(m.where);
-    inner = `<div class="picbox${fresh ? ' flash' : ''}"${picAR(m.img)}><img class="pic big${fresh ? ' dev' : ''}" data-k="${esc(m.img)}"${picAttr(m.img, false)} data-view="${esc(m.img)}" alt="">${m.vid ? '<button type="button" class="chatMediaPlay" data-chat-media="video" aria-label="Redă clipul">▶</button>' : ''}<button type="button" class="chatMediaInfo" data-chat-media="${m.vid ? 'video' : 'photo'}" aria-label="Detalii media">ⓘ</button>${!m.vid && m.lookWarn?.length ? `<span class="pwarn">⚠️ ${esc(m.lookWarn.slice(0, 2).join(' · '))}</span>` : ''}${m.vidPending ? `<span class="vload"><span class="spin"></span> 🎬 ${esc(cur.name)} filmează…${m.vidStage ? ' · ' + esc(m.vidStage) : ''}</span>` : ''}${loc ? `<span class="ploc">📍 ${esc(loc)}</span>` : ''}${tm}${reactHTML(m)}</div>${clipNote(m)}${m.text ? `<div class="bub">${fmtMsg(m.text)}</div>` : ''}`;   // 9.85 (6)
+    inner = `<div class="picbox${fresh ? ' flash' : ''}"${picAR(m.img)}><img class="pic big${fresh ? ' dev' : ''}" data-k="${esc(m.img)}"${picAttr(m.img, false)} data-view="${esc(m.img)}" alt="">${m.vid ? '<button type="button" class="chatMediaPlay" data-chat-media="video" aria-label="Redă clipul">▶</button>' : clipPre.has(m.id) ? '<button type="button" class="chatMediaPlay" data-clip-pre aria-label="Vezi clipul cât se verifică">▶</button>' : ''}<button type="button" class="chatMediaInfo" data-chat-media="${m.vid ? 'video' : 'photo'}" aria-label="Detalii media">ⓘ</button>${!m.vid && m.lookWarn?.length ? `<span class="pwarn">⚠️ ${esc(m.lookWarn.slice(0, 2).join(' · '))}</span>` : ''}${m.vidPending ? `<span class="vload"><span class="spin"></span> 🎬 ${clipPre.has(m.id) ? 'Îl poți vedea deja' : esc(cur.name) + ' filmează…'}${m.vidStage ? ' · ' + esc(m.vidStage) : ''}</span>` : ''}${loc ? `<span class="ploc">📍 ${esc(loc)}</span>` : ''}${tm}${reactHTML(m)}</div>${clipNote(m)}${m.text ? `<div class="bub">${fmtMsg(m.text)}</div>` : ''}`;   // 9.85 (6)
     if(fresh) devDone.add(m.img);
   }
   else if(m.img) inner = `<div class="bub picwrap">${quoteHTML(m)}<img class="pic" data-k="${esc(m.img)}"${picAttr(m.img, true)} data-view="${esc(m.img)}" alt="">${m.text ? `<div class="cap">${fmtMsg(m.text)}</div>` : ''}${tm}${reactHTML(m)}</div>`;
@@ -2208,8 +2208,9 @@ async function reply(target, opts = {}){
     if(rm && um && !target){ um.react = rm[1] === '❤' ? '❤️' : rm[1]; if(['❤️', '🥰'].includes(um.react) && chat === ch) setTimeout(() => fxBurst(um.react, 8), 400); }
     if(!m.text) throw new Error('Răspuns gol. Încearcă din nou.');
     if(!m.err && chat === ch){   // 17.13: dacă urmează o poză, planificarea ei pornește acum, cât încă „scrie…”
-      const vidQ = vidReady() && canRequestPhoto(c) && !duoOn(c) && um && vidAsked(um.text);
-      if(!vidQ && !(ch.nextVid && ch.nextVid.mid === m.id)){
+      const vidQ = vidReady() && canRequestPhoto(c) && !duoOn(c) && clipRequest(ch, m);
+      if(vidQ || (ch.nextVid && ch.nextVid.mid === m.id && S.vid === 'on')){ const pl = clipAsk(c, ch, m, vidQ); if(pl) planPrefetch(c, ch, !vidQ, pl); }   // 17.41: și filmarea se planifică din timp
+      else {
         if(canRequestPhoto(c) && photoAsk(ch, m)) planPrefetch(c, ch, false);
         else if(canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))) planPrefetch(c, ch, true);
       }
@@ -2265,11 +2266,10 @@ async function reply(target, opts = {}){
     // 9.39: cererile directe de fotografie din chat declanșează imaginea chiar dacă personajul a răspuns doar în text.
     // Nu depinde de faptul că personajul a promis explicit o poză în replică.
     const directPhotoRequest = canRequestPhoto(c) && !!photoAsk(ch, m);
-    const um = ch.msgs.slice(0, ch.msgs.indexOf(m)).reverse().find(x => x.role === 'user');
-    const vidReq = vidReady() && canRequestPhoto(c) && !duoOn(c) && !!um && vidAsked(um.text);   // 13.5: „trimite-mi un video”
+    const vidReq = vidReady() && canRequestPhoto(c) && !duoOn(c) ? clipRequest(ch, m) : '';   // 13.5: „trimite-mi un video”
     if(vidReq || (ch.nextVid && ch.nextVid.mid === m.id && (S.vid === 'on' || vidReq))){
       ch.sinceImg = 0; if(!(ch.nextVid && ch.nextVid.mid === m.id)) ch.nextVid = {mid:m.id, motion:''};
-      setTimeout(() => { if(chat === ch && !busy) askVideo(!vidReq, {useShot:ch.nextShot?.mid === m.id, request:vidReq ? um.text : ''}); }, 900);
+      setTimeout(() => { if(chat === ch && !busy) askVideo(!vidReq, {useShot:ch.nextShot?.mid === m.id, request:vidReq, clip:clipAsk(c, ch, m, vidReq)}); }, 250);
     }
     else if(directPhotoRequest){
       // Cererea explicită are prioritate și nu este clasificată ca fotografie spontană.

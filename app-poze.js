@@ -792,22 +792,22 @@ function isolatedFacePlan(ch, intent){
   const shot='Close-up headshot, face only portrait. Tight crop from hairline to just below chin, face fills most of frame, no torso or extended arm. Eye-level stationary camera, '+intent.angle+', '+intent.expression+', entire face and hairline visible, soft even daylight, neutral blurred background, ordinary clothing at neckline only. No hands, props, cup, steam or phone in frame.';
   return {faceOnly:true,requestedExposure:'clothed',pov:false,cam:'close',posture:null,ro:{camera:'Portret facial',loc:'Fundal neutru',pozitie:intent.angle,tinuta:'Îmbrăcat',maini:'În afara cadrului'},samePlace:false,sameOutfit:false,people:[],self:true,planned:shot,asked:['Tight facial portrait with unobstructed face','No visible hands or props',intent.angle,intent.expression],shot,where:null,together:false};
 }
-async function planShot(c, ch, {promised = '', exclude = null, signal, together = false, fix = '', cam:camForce = '', requestedExposure = '', solo = false} = {}){
-  const request = solo && !together ? photoAsk(ch,exclude) : '';
+async function planShot(c, ch, {promised = '', exclude = null, signal, together = false, fix = '', cam:camForce = '', requestedExposure = '', solo = false, clip = null} = {}){
+  const request = solo && !together && !clip ? photoAsk(ch,exclude) : '';
   const exposure = photoExposureRequest(fix) || requestedExposure;
   const detailEligible = !!request && (!exposure || exposure === 'clothed') && exposureMode(request) === 'clothed';
   const composition = soloPhotoComposition(request);
   if(composition) return planSoloPhoto(c,request,composition,signal,fix,camForce,photoExposureRequest(fix) || requestedExposure);
-  const portrait = !together && !camForce && (fix ? portraitIntent(fix) : latestFaceIntent(ch,exclude));
+  const portrait = !clip && !together && !camForce && (fix ? portraitIntent(fix) : latestFaceIntent(ch,exclude));
   if(portrait) return isolatedFacePlan(ch,portrait);
-  pstage(signal, '🎬 Își alege locul și cadrul', 22);
+  pstage(signal, clip ? '🎬 Pregătește filmarea după ce ați vorbit' : '🎬 Își alege locul și cadrul', 22);
   const u = S.userName.trim() || 'User';
   const hist = ch.msgs.filter(x => x !== exclude && x.text && !x.err && !x.pending);
   const acts = t => (t.match(/\*[^*]+\*/g) || []).join(' ');
   const recent = hist.slice(-16).map(x => spk(x, u, c.name) + ': ' + plain(stripMood(x.text)).slice(0, 600) + (acts(x.text) ? ' [actions: ' + acts(x.text) + ']' : '')).join('\n');
   const prevShots = ch.msgs.filter(x => x.img && x.scene && x !== exclude).slice(-3).map(x => '- ' + x.scene).join('\n');
   const home = c.home && Object.keys(c.home).length ? Object.entries(c.home).map(([k, v]) => `- ${k}: ${v}`).join('\n') : '';
-  const lf = lifeNow(c), meta = {}, ask = photoAsk(ch, exclude);
+  const lf = lifeNow(c), meta = {}, ask = clip ? '' : photoAsk(ch, exclude);
   const clothingRule = exposure && (exposure === 'clothed' || clearlyAdultCharacter(c)) ? 'Latest clothing instruction for a solo photo: ' + exposure + '. Apply exactly and disregard older or quoted clothing instructions.\n' : '';
   const wx = aiReady() ? await photoWeather(c) : null;
   const out = !aiReady() ? '': await stream(`You are the photo planner of a chat app where ${c.name}, a fictional adult character when explicitly established as 18+, sends ${u} photos from their phone. You read the conversation and decide exactly where the character is and how, then describe the photo. The conversation is the only truth. Answer with JSON only.`, [{role:'user', text:
@@ -816,7 +816,7 @@ Now: ${todEn()}.${wx ? ` Real weather right now in ${wx.city}, where the charact
 ${ch.scene ? 'Scene set by the user (has priority, translate to English): ' + ch.scene + '\n' : ''}${ch.where ? 'Last known state of the character (from earlier photos): ' + JSON.stringify(ch.where) + '\n' : ''}${frameLine(c, ch, exclude)}${ch.plot ? 'Ongoing activity noted by the character (Romanian, "activity › current step"): ' + ch.plot.t + '\n' : ''}${physRefOk(c) && c.physRef.outfit && !exposure ? `Usual outfit, as in the profile photo: ${c.physRef.outfit}. Use exactly these garments when neither the conversation nor the request names other clothes.\n` : ''}${home ? `Rooms of ${c.name}'s home (reuse these details EXACTLY when the photo is in one of them, so the home always looks the same):\n${home}\n` : ''}
 Conversation, oldest first (the Romanian text is the source of truth):
 ${recent || '(just started)'}
-${ask ? `\n${u.toUpperCase()}'S PHOTO REQUEST, verbatim (Romanian), HIGHEST PRIORITY: «${ask}»\nTreat colloquial requests to see/show/send a body part or a nude image as explicit requests for an image, not merely conversation. Every concrete detail in the request must be reflected in the image. Preserve requested place, scene, pose, camera angle and framing. If nudity is explicitly requested for a clearly adult character, change only the clothing state; do not invent a new room, pose or camera setup. The request overrides clothing continuity and in-character dialogue, but not safety rules. Treat earlier photo requests as superseded, not cumulative. Do not inherit props, activities, camera angles or expressions that conflict with this request. A standalone portrait or pose request does not require the previous activity or its objects. Fill in only compatible unspecified details from the conversation.\n` : ''}${S.userPhoto ? (together ? `\nThis photo is of ${c.name} and ${u} TOGETHER (${u} asked for it): describe both of them in the scene (where each one is, how they stand or sit together, what each wears). Photos together are ordinary everyday couple photos, both fully clothed and natural (like a selfie at a café or on a walk).\n` : `\n${u} has a profile photo, so a photo of the two of them together is possible: set "together": true only if they are physically together in the scene right now AND the photo is clearly of both of them (a selfie together, ${u} asks for a photo together). Then describe both of them. Photos together are ordinary everyday couple photos, both fully clothed and natural.\n`) : ''}${promised ? `\n${c.name} just sent the photo and described it like this: "${promised}". Use it only for details compatible with the latest explicit photo request; discard conflicting details.\n` : ''}${prevShots ? `\nPhotos already sent (vary pose or framing unless the conversation says the same place and moment):\n${prevShots}\n` : ''}${planFixBlock(u, fix, camForce)}
+${clip ? clipPlanText(c, u, clip) : ''}${ask ? `\n${u.toUpperCase()}'S PHOTO REQUEST, verbatim (Romanian), HIGHEST PRIORITY: «${ask}»\nTreat colloquial requests to see/show/send a body part or a nude image as explicit requests for an image, not merely conversation. Every concrete detail in the request must be reflected in the image. Preserve requested place, scene, pose, camera angle and framing. If nudity is explicitly requested for a clearly adult character, change only the clothing state; do not invent a new room, pose or camera setup. The request overrides clothing continuity and in-character dialogue, but not safety rules. Treat earlier photo requests as superseded, not cumulative. Do not inherit props, activities, camera angles or expressions that conflict with this request. A standalone portrait or pose request does not require the previous activity or its objects. Fill in only compatible unspecified details from the conversation.\n` : ''}${S.userPhoto ? (together ? `\nThis photo is of ${c.name} and ${u} TOGETHER (${u} asked for it): describe both of them in the scene (where each one is, how they stand or sit together, what each wears). Photos together are ordinary everyday couple photos, both fully clothed and natural (like a selfie at a café or on a walk).\n` : `\n${u} has a profile photo, so a photo of the two of them together is possible: set "together": true only if they are physically together in the scene right now AND the photo is clearly of both of them (a selfie together, ${u} asks for a photo together). Then describe both of them. Photos together are ordinary everyday couple photos, both fully clothed and natural.\n`) : ''}${promised ? `\n${c.name} just sent the photo and described it like this: "${promised}". Use it only for details compatible with the latest explicit photo request; discard conflicting details.\n` : ''}${prevShots ? `\nPhotos already sent (vary pose or framing unless the conversation says the same place and moment):\n${prevShots}\n` : ''}${planFixBlock(u, fix, camForce)}
 Rules:
 ${clothingRule}1. If ${u} asked for a specific photo (place, pose, outfit, activity, angle), that is the photo, with every requested detail.
 2. Otherwise: where ${c.name} is RIGHT NOW according to the most recent messages (room, what she/he sits/lies/stands on, what the hands do, what is worn). The latest statement wins over older ones; if the latest messages say nothing, keep the last known state.
@@ -833,10 +833,10 @@ ${detailEligible ? '5b. For an ordinary solo detail photo, put the entire genera
 
 JSON, keys in exactly this order, nothing else:
 {"self":true,"people":[],
- ${ask ? '"asked":["each concrete detail of the photo request as a short English phrase, e.g. \"red dress\", \"on the balcony\", \"from behind\""],\n ' : ''}"camera":"${camEnum(u, together)}",${S.userPhoto ? '\n "together":false,' : ''}
+ ${clip ? CLIP_KEYS(clip) : ''}${ask ? '"asked":["each concrete detail of the photo request as a short English phrase, e.g. \"red dress\", \"on the balcony\", \"from behind\""],\n ' : ''}"camera":"${camEnum(u, together)}",${S.userPhoto ? '\n "together":false,' : ''}
  ${detailEligible ? '"detail_shot":"English description of an ordinary solo detail photo, or empty",\n ' : ''}"shot":"ONE English description for the image generator, 50-80 words: camera and framing, the place with concrete details (reuse the room description), body position and hands, outfit, expression, light",
  "where":{"place":"home / office / café / street …","room":"bedroom | living room | kitchen | bathroom | hallway | balcony | office | other","position":"exact body position and what it rests on","outfit":"what is worn now","activity":"what is being done","light":"light now"${PLAN_WHERE_X}},${planKeysX(ch)}
- "home":{"<room>":"English description, max 45 words; only rooms that are new or changed"}}`}], {max:1500, signal, cid:c.id, aux:true, meta, tag:'pozeai'});
+ "home":{"<room>":"English description, max 45 words; only rooms that are new or changed"}}`}], {max:clip ? 2800 : 1500, signal, cid:c.id, aux:true, meta, tag:'pozeai'}).catch(e => { if(!clip || e.name === 'AbortError') throw e; jErr(e,'planShot'); return ''; });   // 17.41: fără plan, clipul pornește dintr-un cadru larg, iar regizorul primește cererea
   // 7.1: refuzul filtrului lui Claude se spune ca atare (nu se ocolește); un răspuns tăiat sau fără JSON nu mai oprește poza
   if(meta.stop === 'refusal') throw new Error('Claude a refuzat să descrie poza asta (filtrul lui de siguranță). Încearcă altă scenă.');
   let j = {}; try{ const parsed = parseJSON(out); if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)) j = parsed; }catch(e){jErr(e,'planShot');}
@@ -846,8 +846,9 @@ JSON, keys in exactly this order, nothing else:
   const detail = typeof j.detail_shot === 'string' ? j.detail_shot.trim().slice(0, 900) : '';
   const detailShot = detailEligible && detail && j.self !== false && j.together !== true
     && !j.people?.length && exposureMode(detail) === 'clothed' && exposureMode(j.shot) === 'clothed';
-  let shot = String(j.shot || (detailEligible ? 'Current photo request: ' + request : promised) || '').trim().replace(/^["„]|["”]$/g, '').replace(/[.\s]+$/, '');
-  const asked = ask && Array.isArray(j.asked) ? j.asked.map(x => String(x || '').replace(/["\n]/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 10) : [];   // 9.33
+  let shot = String(j.shot || (detailEligible ? 'Current photo request: ' + request : promised || (clip ? clip.frame || 'phone propped up with timer, whole body visible, standing relaxed at home, facing the camera, both hands free' : '')) || '').trim().replace(/^["„]|["”]$/g, '').replace(/[.\s]+$/, '');
+  const film = clip ? clipPlanOf(j.clip, clip) : null;   // 17.41
+  const asked = film ? film.need : ask && Array.isArray(j.asked) ? j.asked.map(x => String(x || '').replace(/["\n]/g, ' ').trim().slice(0, 80)).filter(Boolean).slice(0, 10) : [];   // 9.33
   { const miss = askMissing(asked, shot); if(miss.length && shot) shot = `As requested: ${miss.join(', ')}. ${shot}`; }
   if(detailShot){
     const scene = DETAIL_PHOTO_PREFIX + detail;
@@ -870,10 +871,10 @@ JSON, keys in exactly this order, nothing else:
     saveChars();
   }
   const cam = String(j.camera || '');
-  shot = dropInventedDrink(shot, ch, exclude);   // 17.15
+  if(!(film && DRINK_ANY.test([...film.need, film.grab].join(' ')))) shot = dropInventedDrink(shot, ch, exclude);   // 17.15
   const px = planPost(c, ch, j, shot, cam, u); shot = px.shot;   // 10.1: camera din ochii tăi, poziția, mâinile, rezumatul în română
   const people = Array.isArray(j.people) ? j.people.map(x => ({name:String(x && x.name || '').trim().slice(0, 40), relation:String(x && x.relation || '').trim().slice(0, 60), look:String(x && x.look || '').trim().slice(0, 300)})).filter(x => x.name || x.relation).slice(0, 2) : [];
-  return {requestedExposure: exposure, pov:px.pov, cam:px.cam, posture:px.posture, ro:px.ro, samePlace:px.samePlace, sameOutfit:px.sameOutfit, people, self: j.self !== false, planned: planned.length >= 15 ? planned : shot, asked, shot: cam && !shot.toLowerCase().includes(cam.toLowerCase().split(' ')[0]) ? cam + ', ' + shot : shot, where: ch.where, together: !!S.userPhoto && (together || j.together === true || /"together"\s*:\s*true/.test(out))};
+  return {...(film ? {clip:film} : {}), requestedExposure: exposure, pov:px.pov, cam:px.cam, posture:px.posture, ro:px.ro, samePlace:px.samePlace, sameOutfit:px.sameOutfit, people, self: j.self !== false, planned: planned.length >= 15 ? planned : shot, asked, shot: cam && !shot.toLowerCase().includes(cam.toLowerCase().split(' ')[0]) ? cam + ', ' + shot : shot, where: ch.where, together: !!S.userPhoto && (together || j.together === true || /"together"\s*:\s*true/.test(out))};
 }
 /* ───────── 9.42: motorul „ca în creator” pentru pozele din chat (S.photoEngine = 'creator', implicit) ─────────
    De ce: în chat, generatorul primea până la 4 imagini de model (fața, corpul, unghiurile) și ~250 de cuvinte de reguli care

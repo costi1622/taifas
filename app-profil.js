@@ -678,13 +678,13 @@ function planPreKey(c, ch, spont, promised){
   const ms = ch.msgs.filter(x => !x.pendingImg), last = ms[ms.length - 1];
   return [c.id, ch.tid || 'main', ms.length, last && last.id, last && String(last.text || '').length, spont ? 1 : 0, promised || ''].join('|');
 }
-function planPrefetch(c, ch, spont){
+function planPrefetch(c, ch, spont, clip = null){
   try{
     if(!aiReady() || S.imgProv === 'none' || duoOn(c) || (spont && !canAutoPhoto(c)) || (!spont && !canRequestPhoto(c))) return;
     if(planPre) planPre.ac.abort();
-    const promised = spont && ch.nextShot ? ch.nextShot.t : '', ac = new AbortController();
-    const p = planShot(c, ch, {promised, exclude:null, signal:ac.signal, together:false, requestedExposure:chatPhotoExposure(ch, null), solo:!spont}).catch(e => (jErr(e,'planPrefetch'),null));
-    planPre = {key:planPreKey(c, ch, spont, promised), p, ac, at:Date.now(), t0:performance.now()};
+    const promised = clip ? clip.frame : spont && ch.nextShot ? ch.nextShot.t : '', ac = new AbortController();
+    const p = planShot(c, ch, {promised, exclude:null, signal:ac.signal, together:false, requestedExposure:chatPhotoExposure(ch, null), solo:!spont, clip}).catch(e => (jErr(e,'planPrefetch'),null));
+    planPre = {key:planPreKey(c, ch, spont, clip ? JSON.stringify(clip) : promised), p, ac, at:Date.now(), t0:performance.now()};
   }catch(e){jErr(e,'planPrefetch'); planPre = null; }
 }
 function planTake(c, ch, spont, promised){
@@ -770,10 +770,14 @@ async function askPhoto0(spont, target, mode, opt = {}){
       }
     }
     else { const tS = performance.now();
-      const pre = !target && !together && !duoBoth && !opt.useShot && !opt.communityVisit && !opt.mediaRequest ? planTake(c, ch, !!spont, promised) : null;   // 17.13
+      const pre = !target && !together && !duoBoth && !opt.communityVisit && (opt.clip || (!opt.useShot && !opt.mediaRequest)) ? planTake(c, ch, !!spont, opt.clip ? JSON.stringify(opt.clip) : promised) : null;   // 17.13
       let pl = pre ? await Promise.race([pre.p, new Promise((_, rej) => busy.signal.addEventListener('abort', () => rej(new DOMException('Oprit', 'AbortError')), {once:true}))]) : null;
       if(pl) tm.s.inainte = Math.max(0, tS - pre.t0);   // cât s-a planificat dinainte, în timp ce „scria”
-      if(!pl) pl = await planShot(c, ch, {promised, exclude:m, signal:busy.signal, together, requestedExposure:chatPhotoExposure(ch, m),solo:!spont && !duoBoth});   // 17.15.2 tm.s.scena = performance.now() - tS;
+      if(!pl) pl = await planShot(c, ch, {promised, exclude:m, signal:busy.signal, together, requestedExposure:chatPhotoExposure(ch, m),solo:!spont && !duoBoth, clip:opt.clip || null});
+      if(opt.clip && pl.clip){   // 17.41: planul filmării vine odată cu cadrul de start
+        if(pl.clip.wait && opt.clip.canWait){ if(opt.clip.again) delete ch.vidWant; else ch.vidWant = {t:opt.clip.request, ts:Date.now()}; throw Object.assign(new Error('Așteaptă răspunsul tău'), {name:'AbortError', cancelFrame:true}); }
+        if(!pl.requestedExposure || pl.requestedExposure === 'clothed'){ m.vidPlan = pl.clip; opt = {...opt, mediaRequest:[opt.mediaRequest, ...(pl.clip.grab || pl.clip.need.length ? [`She is holding or using this object: ${[pl.clip.grab, ...pl.clip.need].filter(Boolean).join(', ')}`] : [])].filter(Boolean).join('. ')}; }
+      }   // 17.15.2 tm.s.scena = performance.now() - tS;
       const standard = standardChatPhoto(c,pl.shot,{chatIdentity:!!(c.photo && !pl.together && !duoBoth && !pl.people?.length),requestedExposure:pl.requestedExposure});
       if(!standard){ const tC = performance.now(); pl = await framePreview(c, ch, m, pl, {spont, target, mode, promised, together, signal:busy.signal}); const dC = performance.now() - tC; if(dC > 300) tm.s.cadru = dC; }
       sceneOpt = await sceneOptOf(c, ch, m, pl, pl.together, standard);
