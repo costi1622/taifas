@@ -803,7 +803,12 @@ async function vidFetch(u){
    Nu trece dacă: media feței scade cu peste 8 puncte față de start SAU al doilea cel mai slab cadru scade cu peste 18 puncte (un
    singur cadru prins în mișcare nu contează) SAU corpul scade în medie cu peste 10 puncte. Sub 3 cadre cu fața văzută: nu se judecă. */
 const VCHK = {mean:8, min2:18, body:10, frames:8, arcMin:64};   // 14.0: cu ArcFace și un prag absolut (64% ≈ asemănare 0,45)
-async function vidFrames(blob, n = VCHK.frames){
+const vidFramesOf = new WeakMap();   // 17.42: aceleași cadre pentru față, corp și lățime
+function vidFrames(blob, n = VCHK.frames){
+  if(n !== VCHK.frames) return vidFrames0(blob, n);
+  let p = vidFramesOf.get(blob); if(!p){ p = vidFrames0(blob, n); vidFramesOf.set(blob, p); p.catch(() => vidFramesOf.delete(blob)); } return p;
+}
+async function vidFrames0(blob, n){
   const u = URL.createObjectURL(blob), v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = u;
   try{
     await new Promise((res, rej) => { v.addEventListener('loadeddata', res, {once:true}); v.addEventListener('error', () => rej(new Error('video')), {once:true}); setTimeout(() => rej(new Error('timeout')), 15000); });
@@ -930,7 +935,7 @@ const VID_GENERIC = ['she looks into the camera, smiles warmly, tilts her head a
   'she sways gently as if to music she hears, smiling and moving her head to the rhythm'];
 function vidRule(c, u){
   if(!vidReady() || !canRequestPhoto(c) || duoOn(c)) return '';
-  return `- Poți trimite și un VIDEO scurt (${S.vidS === 'auto' ? `4–${vidMaxSec(vidFid())} secunde, în funcție de acțiune` : vidSec() + ' secunde'}, fără sunet, filmat cu telefonul) ${S.vid === 'on' ? `când ${u} îți cere unul sau când vrei tu să-i arăți ceva în mișcare (cum dansezi, cum îți bei cafeaua, cum te aranjezi, un salut)` : `doar când ${u} îți cere unul`}. Atunci încheie mesajul cu acțiunea *îți trimite un video* și, pe rândul următor, scrie în engleză: [video: cadrul de început descris ca o poză (framing, where you are, your position, what you wear, light) | ce faci, mișcări firești și continue, 1–3 acțiuni legate după complexitatea cererii]. Nu trimite în același mesaj și poză, și video.\n`;
+  return `- Poți trimite un VIDEO scurt (${S.vidS === 'auto' ? `4–${vidMaxSec(vidFid())} secunde, în funcție de acțiune` : vidSec() + ' secunde'}, fără sunet, filmat cu telefonul) DOAR când ultimul mesaj al lui ${u} cere un video, un clip sau să te filmezi${S.vid === 'on' ? ', ori foarte rar, din proprie inițiativă, când chiar ai ceva de arătat în mișcare' : ''}. Un clip trimis mai devreme nu înseamnă că urmează altul: după el, revii la mesaje obișnuite. Când îți cere o poză, trimiți o poză, nu un video. Pentru un video cerut, încheie mesajul cu acțiunea *îți trimite un video* și, pe rândul următor, scrie în engleză: [video: cadrul de început descris ca o poză (framing, where you are, your position, what you wear, light) | ce faci, mișcări firești și continue, 1–3 acțiuni legate după complexitatea cererii]. Nu trimite în același mesaj și poză, și video.\n`;
 }
 const videoChats = new Map();
 async function runChatVideo(c, ch, m, fn, quiet){
@@ -980,7 +985,8 @@ function vidInfo(m){
   const L = [k.fid ? `🎯 Fidelitate verificată: ${k.end ? 'cadrul de start și cel de final, din motorul de identitate' : 'doar cadrul de start' + (k.endWhy ? ' (' + k.endWhy + ')' : '')}` : '💰 Economic: doar cadrul de start'];
   if(k.face != null) L.push(`👤 Fața: ${k.face}% în medie, cel mai slab moment ${k.min}%${k.s0 != null ? `; poza de start ${k.s0}%` : ''} (${k.turned ? `${k.seen} momente cu capul ca în poza de start; ${k.turned} cu capul aplecat sau întors nu se pun la socoteală` : `${k.seen} din ${k.n} cadre cu fața văzută`})`);
   if(k.body != null && (k.seenBody == null || k.seenBody >= 3)) L.push(`🧍 Corpul: ${k.body}%${k.b0 != null ? `; poza de start ${k.b0}%` : ''}`);
-  else L.push('🧍 Corpul: neverificat pe suficiente cadre.');
+  else if(!k.wide) L.push('🧍 Corpul: neverificat pe suficiente cadre.');
+  if(k.wide){ const w = x => x == null ? '' : Math.abs(x - 1) < .06 ? 'la fel de lat' : `${x > 1 ? '+' : '−'}${Math.abs(Math.round((x - 1) * 100))}%`; L.push(`${(k.wide.prof || k.wide.start) > FRAME_WIDE ? '⚠️' : '📏'} Lățimea corpului față de cap: ${[k.wide.prof && w(k.wide.prof) + ' ca în profil'.replace('ca în', Math.abs(k.wide.prof - 1) < .06 ? 'ca în' : 'față de'), k.wide.start && w(k.wide.start) + (Math.abs(k.wide.start - 1) < .06 ? ' ca în poza de start' : ' față de poza de start')].filter(Boolean).join('; ')}`); }   // 17.42
   if(k.chestContour){
     const {seen,change} = k.chestContour;
     L.push(change == null ? 'Bust: contur imposibil de comparat în suficiente cadre.' : `Bust: schimbare de contur 2D față de start ${change > 0 ? '+' : ''}${change}% (${seen} cadre comparabile). Volumul și proiecția nu se măsoară din acest scor.`);

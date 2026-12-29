@@ -12,11 +12,28 @@ const clipOne = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n
    să se vadă (must), mișcarea și cadrul din care se poate face. Cu `wait`, dacă ea a întrebat ce vrei să vezi, așteaptă răspunsul. */
 function clipRequest(ch, m){
   const i = ch.msgs.indexOf(m), us = ch.msgs.slice(0, i < 0 ? undefined : i).reverse().filter(x => x.role === 'user' && x.text), um = us[0]; if(!um) return '';
+  if(ch.msgs.slice(ch.msgs.indexOf(um) + 1, i < 0 ? undefined : i).some(x => x !== m && x.role === 'ai' && !x.pending)) return '';   // 17.42: la cererea asta a răspuns deja; un mesaj scris de ea mai târziu nu e o cerere nouă
   if(vidAsked(um.text)) return um.text;
   const w = ch.vidWant; if(!w) return '';
   if(us.filter(x => x.ts > w.ts).length > 2 || Date.now() - w.ts > 36e5 || !(um.ts > w.ts)){ delete ch.vidWant; return ''; }
   return `${w.t}\n(then, after being asked:) ${um.text}`;
 }
+/* 17.42: un clip vine doar când l-ai cerut. Cu „Și când vrea ea”, cel mult unul la 25 de mesaje și niciodată în locul unei poze cerute.
+   Altfel eticheta [video:] a personajului (copiată din mesajele lui de dinainte) devine poză obișnuită. */
+const VID_SAID = /\s*\*[^*\n]*(?:video|clip|filmule[țt])[^*\n]*\*/giu;
+function clipAllowed(c, ch, m){
+  if(clipRequest(ch, m)) return true;
+  if(S.vid !== 'on' || photoAsk(ch, m)) return false;
+  const i = ch.msgs.indexOf(m); return !ch.msgs.slice(0, i < 0 ? undefined : i).slice(-25).some(x => x.vid || x.vidPlan || x.vidErr);
+}
+function clipTagOff(c, ch, m, frame){
+  const pic = !!photoAsk(ch, m) || canAutoPhoto(c); if(ch.nextVid && ch.nextVid.mid === m.id) delete ch.nextVid;
+  if(pic) ch.nextShot = {t:frame, mid:m.id}; else if(ch.nextShot && ch.nextShot.mid === m.id) delete ch.nextShot;
+  const bare = m.text.replace(VID_RE, '').replace(VID_SAID, '').trim();
+  m.text = pic ? (bare + '\n*îți trimite o poză*').trim() : bare || m.text.replace(VID_RE, '').trim();
+}
+// în istoricul trimis personajului, clipurile vechi sunt o notă, nu o acțiune de copiat
+const clipHist = m => (m.vid || m.vidPlan) && !m.text ? '(clipul pe care l-ai cerut a ajuns)' : String(m.text || '').replace(VID_SAID, '').trim();
 function clipAsk(c, ch, m, request, o = {}){
   if(!aiReady()) return null;
   const nv = ch.nextVid || {}, tag = !!nv.motion, frame = o.frame ?? (ch.nextShot && (!m || ch.nextShot.mid === m.id) ? ch.nextShot.t : ''), motion = nv.motion || '';
@@ -138,6 +155,7 @@ async function clipEnd(c, start, d, signal){
   for(let i = 0; i < 2; i++){
     e = await vidEndFrame(c, start, (d.end || d.action) + (i ? '. Her head is held as in image 1, her whole face visible and evenly lit' : ''), signal, rules + (d.still ? ` ${d.still}.` : ''));
     if(!e || !e.blob){ if(i || !/fața/.test(e?.why || '')) return e; continue; }
+    { const q = frameRatio(await frameSig(e.blob).catch(x => (jErr(x, 'clipEnd'), null)), await frameSig(start).catch(x => (jErr(x, 'clipEnd'), null))); if(q > 1.1){ e = {blob:null, why:'în cadrul de final corpul ieșea mai lat decât în poza de start'}; continue; } }   // 17.42
     if(!d.grab || !aiReady()) return e;
     const j = await evalJSON('You check one photo. Answer with JSON only.', [{role:'user', images:[await blobToB64(await toJpeg(e.blob, 800, .85))], text:`Is the ${d.grab} really held in her hand, fingers around it? How many of them are in the picture? Count her visible hands too.\nJSON: {"held":true|false,"count":number,"hands":number}`}], {max:200, signal, cid:c.id, aux:true, tag:'pozeai'}, x => x && typeof x.held === 'boolean').catch(x => { if(x.name === 'AbortError') throw x; jErr(x, 'clipEnd'); return null; });
     if(!j || (j.held && !(+j.count > 1) && !(+j.hands > 2))) return e;
@@ -150,6 +168,12 @@ const clipPre = new Map();
 function clipShow(ch, m, blob){
   if(m.vid || !blob) return; const k = 'pre:' + m.id + ':' + Date.now(), u = URL.createObjectURL(blob); vidUrls.set(k, u); clipPre.set(m.id, k);
   setTimeout(() => { URL.revokeObjectURL(u); vidUrls.delete(k); }, 15 * 60e3); if(chat === ch) renderMsgs();
+}
+async function clipWidth(c, v, start){
+  const s0 = await frameSig(start), ref = await frameRef(c), a = [], p = []; if(!s0 && !ref) return null;
+  for(const f of await vidFrames(v)){ const s = await frameSig(f.blob).catch(e => (jErr(e, 'clipWidth'), null)); if(!s) continue; const x = frameRatio(s, s0), y = frameRatio(s, ref); if(x) a.push(x); if(y) p.push(y); }
+  const mid = z => z.length >= 2 ? z.sort((x, y) => x - y)[z.length >> 1] : null, r = {start:mid(a), prof:mid(p)};
+  return r.start || r.prof ? r : null;
 }
 const clipStage = (ch, m, t) => { m.vidStage = t; if(chat === ch) renderMsgs(); };
 async function vidMake(c, ch, m, motion, options = {}){
@@ -208,6 +232,10 @@ async function vidMake(c, ch, m, motion, options = {}){
       spent += await recordChatVideoCost(c, ch, m, x, q.usd * sec);
       const v = await vidFetch(u); lap(fix ? 'refacerea' : 'clipul', tc); if(!fix){ T.pana = Math.round((performance.now() - t0) / 1000); clipShow(ch, m, v); } clipStage(ch, m, 'verificarea');
       const tk = performance.now(), [k, qk] = await Promise.all([v ? vidCheck(c, v, b, true).catch(e => (jErr(e, 'vidMake'), null)) : null, v && d ? clipQuality(c, v, d, ac.signal) : null]); lap('verificarea', tk);
+      if(v && d && k){   // 17.42: și lățimea corpului, față de poza de start și de profil
+        const w = await clipWidth(c, v, b).catch(e => (jErr(e, 'clipWidth'), null));
+        if(w){ k.wide = w; if(w.start > FRAME_WIDE && qk && !qk.bad){ qk.bad = true; qk.issue = `corpul se lățește cu ${Math.round((w.start - 1) * 100)}% față de poza de start`; qk.fix = 'the same slim outline as in the first frame: shoulders, arms and waist keep exactly their width next to the head'; } }
+      }
       return {u, v, k, q:qk};
     };
     const steps = [], note = (s, x) => steps.push([s, x.k?.face ?? null, x.q ? x.q.bad ? x.q.issue : x.q.done || 'ok' : null]);

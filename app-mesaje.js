@@ -1704,7 +1704,7 @@ function contextUpTo(idx, chx){
       if(m.to != null && cur && duoOn(cur)) pre = `(către ${duoNm(cur, m.to)}) ` + pre;   // 14.3
       out.push({role:'user', text: pre + (m.sticker ? (m.sticker.mine ? `[ți-am trimis un sticker de-al meu: ${m.sticker.l}]` : `[ți-am trimis un sticker cu tine: ${m.sticker.l}]`) : m.gift ? `[îți trimit un cadou: ${m.gift.n}]` + (m.text ? ' ' + m.text : '') : m.img ? '[ți-am trimis o poză]' + (m.text ? ' ' + m.text : '') : m.text), _img: m.img || null});
     } else {
-      out.push({role:'assistant', text: m.sticker ? `*îți trimite un sticker: ${m.sticker.l}*` : (m.reply && m.text ? '[re: ' + m.reply.text.split(/\s+/).slice(0, 6).join(' ') + '] ' : '') + (m.text || '*îți trimite o poză*')});   // 9.31: reply-ul ei rămâne în istoric
+      out.push({role:'assistant', text: m.sticker ? `*îți trimite un sticker: ${m.sticker.l}*` : (m.reply && m.text ? '[re: ' + m.reply.text.split(/\s+/).slice(0, 6).join(' ') + '] ' : '') + (clipHist(m) || (m.img ? '*îți trimite o poză*' : 'Uite.'))});   // 9.31: reply-ul ei rămâne în istoric
       if(m.react){ react = m.react; reactAt = m.reactAt || 0; }
     }
   }
@@ -2167,7 +2167,7 @@ async function reply(target, opts = {}){
     { const fx = full.match(/\[fa[țt][ăa]:\s*([^\]\n]{1,20})\]/i); if(fx) m.face = fx[1].trim(); }   // 8.16: expresia ei în apelul video
     { const cs = []; m.text = m.text.replace(CORR_RE, (a, x) => { cs.push(x.trim()); return ''; }); if(cs.length && learnOn(c)){ m.corr = cs; c.learn.log = (c.learn.log || []).concat(cs.map(t => ({t, ts:Date.now()}))).slice(-80); saveChars(); } }   // 8.15: corecturile din modul de învățare
     { const sh = [...full.matchAll(SHOT_RE)].pop(); if(sh){ ch.nextShot = {t:sh[1].trim(), mid:m.id}; if(duoOn(c)){ const sg = duoSplit(c, full).filter(x => /\[poz[ăa]:/i.test(x.t)).pop(); ch.nextShot.who = sg ? sg.k : duoWho(c, ch, m); if(/\[amând?ou[ăa]\]|\[amandoua\]/i.test(full)) ch.nextShot.both = true; } } else if(ch.nextShot && ch.nextShot.mid === m.id) delete ch.nextShot; }   // 14.3: de la cine
-    { const vv = [...full.matchAll(VID_RE)].pop(); if(vv && vidReady()){ const [f0, ...mv] = vv[1].split('|'); ch.nextVid = {mid:m.id, motion:mv.join(' ').trim()}; ch.nextShot = {t:f0.trim(), mid:m.id}; } else if(ch.nextVid && ch.nextVid.mid === m.id) delete ch.nextVid; }   // 13.5
+    { const vv = [...full.matchAll(VID_RE)].pop(); if(vv && (!vidReady() || !clipAllowed(c, ch, m))) clipTagOff(c, ch, m, vv[1].split('|')[0].trim()); else if(vv){ const [f0, ...mv] = vv[1].split('|'); ch.nextVid = {mid:m.id, motion:mv.join(' ').trim()}; ch.nextShot = {t:f0.trim(), mid:m.id}; } else if(ch.nextVid && ch.nextVid.mid === m.id) delete ch.nextVid; }   // 13.5
     if(!opts.sched && opts.tag !== 'apel' && !call){   // 8.18: a zis că te sună acum → te sună
       const sn = [...full.matchAll(SUN_RE)].pop(), said = stripMood(full);
       const promise = !sn && /\b(te\s+(sun|apelez|bag\s+pe\s+video)|ți\s+dau\s+(un\s+)?(telefon|apel|video)|te\s+caut\s+pe\s+(video|telefon))\b/i.test(said)

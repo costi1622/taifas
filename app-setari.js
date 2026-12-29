@@ -1058,6 +1058,7 @@ async function init(){
   // 14.9: setul Animas extins + redare hibridă: clipuri pentru reacții, gură sincronizată procedural pe text în timpul vorbirii.
   if((S.sv || 0) < 47){ S.callTalk = 'hybrid'; S.sv = 47; saveSettings(); }   // 9.51: cache-ul de 5 min a dus la rescrieri complete după pauze de 5-60 min (mai scump decât economia)
   if(fixSettings()) saveSettings();   // 17.18
+  if((S.sv || 0) < 49){ if(S.vid === 'on') S.vid = 'cerere'; S.sv = 49; saveSettings(); }   // 17.42: video-uri doar la cerere; „și când vrea ea” se poate reporni din Setări
   if(mdlMigrate()) saveSettings();   // 17.32
   onlyOurProviders();   // 9.19: la fiecare pornire (și după o restaurare dintr-un backup vechi)
   if(cspSync(true)) return;   // 8.20: adresă nouă → repornim o dată, ca politica de securitate să o permită
