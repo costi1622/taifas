@@ -33,7 +33,7 @@
     for(const x of all){ sum += x.img * per(); if(out.size && (sum > cap || out.size >= 10)) break; out.add(x.id); }
     return out;
   }
-  const rw = () => S.rw === 'on' && rwReady(), per = () => rw() ? rwPer() : 0, msPer = () => S.prepMs > 0 ? S.prepMs : 5000;
+  const rw = () => rwReady(), per = () => rw() ? rwPer() : 0, msPer = () => S.prepMs > 0 ? S.prepMs : 5000;
   const mins = ms => { const m = Math.max(1, Math.round(ms / 60e3)); return m < 60 ? 'cam ' + m + ' min' : 'cam ' + Math.floor(m / 60) + ' h' + (m % 60 >= 5 ? ' ' + m % 60 + ' min' : ''); };
   const money = v => v < .01 ? 'sub $0.01' : '$' + v.toFixed(2);
 

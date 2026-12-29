@@ -13,25 +13,20 @@ async function statOf(c){
   const vk = V.filter(m => m.vidChk && m.vidChk.face != null);
   const vd = {n:V.length, face:avg(vk.map(m => m.vidChk.face)), body:avg(vk.filter(m => m.vidChk.body != null).map(m => m.vidChk.body)), redo:V.filter(m => m.vidChk && m.vidChk.redo).length,
     warn:vk.filter(m => m.vidChk.ok === false).length, fid:V.filter(m => m.vidChk && m.vidChk.fid).length, cost:avg(V.filter(m => m.vidCost > 0).map(m => m.vidCost))};
-  const sets = Object.values(c.callClips || {}), cl = sets.flatMap(x => Object.values(x.v || {}).filter(r => r && !r.reuse));
-  const ck = cl.filter(r => r.chk && r.chk.face != null), full = sets.filter(x => Object.values(x.v || {}).filter(r => r && r.cost > 0).length >= 4);
-  const ca = {sets:sets.length, n:cl.length, chk:ck.length, face:avg(ck.map(r => r.chk.face)), bad:cl.filter(r => r.bad).length, redo:cl.filter(r => r.redo).length,
-    setCost:avg(full.map(x => Object.values(x.v || {}).reduce((a, r) => a + (r && r.cost > 0 && !r.reuse ? r.cost : 0), 0)))};
-  return {ph, vd, ca};
+  return {ph, vd};
 }
 async function statDraw(){
   const el = $('#stStat'); if(!el) return;
   const pc = v => v == null ? '—' : Math.round(v) + '%', P = S.rwPhoto;
   const rows = [];
-  for(const c of chars){ if(c.stil && c.stil !== 'photo') continue; const st = await statOf(c); if(!st.ph.n && !st.vd.n && !st.ca.n) continue; rows.push([c, st]); }
-  const all = rows.map(r => r[1]), vc = all.filter(x => x.vd.cost != null), sc = all.filter(x => x.ca.setCost != null);
-  const head = `💵 Cost real: poza din chat ${P && P.n ? usd4(P.avg) + ` (media pe ${P.n})` : '—'} · video ${vc.length ? usd4(vc.reduce((a, x) => a + x.vd.cost, 0) / vc.length) : '—'} · set de apel ${sc.length ? usd(sc.reduce((a, x) => a + x.ca.setCost, 0) / sc.length) : '— (doar seturile din 13.9)'}`;
+  for(const c of chars){ if(c.stil && c.stil !== 'photo') continue; const st = await statOf(c); if(!st.ph.n && !st.vd.n) continue; rows.push([c, st]); }
+  const all = rows.map(r => r[1]), vc = all.filter(x => x.vd.cost != null);
+  const head = `💵 Cost real: poza din chat ${P && P.n ? usd4(P.avg) + ` (media pe ${P.n})` : '—'} · video ${vc.length ? usd4(vc.reduce((a, x) => a + x.vd.cost, 0) / vc.length) : '—'}`;
   el.innerHTML = `<h3 class="sh" style="margin-top:14px">📊 Statistică: fidelitate și cost real</h3><p class="hint">${head}</p>` + (rows.length ? rows.map(([c, s]) => `<div class="statc">
     <b>${esc(c.name)}</b>
     ${s.ph.n ? `<small>📷 Poze (${s.ph.n}${s.ph.j ? ', ArcFace' : ''}): 👤 ${pc(s.ph.face)} medie · cea mai slabă ${pc(s.ph.min)}${s.ph.body != null ? ' · 🧍 ' + pc(s.ph.body) : ''}${s.ph.trend != null ? ` · ultimele 10: ${s.ph.trend >= 0 ? '+' : '−'}${Math.abs(Math.round(s.ph.trend))} puncte` : ''}</small>` : ''}
     ${s.vd.n ? `<small>🎬 Video (${s.vd.n}${s.vd.fid ? ', ' + s.vd.fid + ' pe 1:1' : ''}): 👤 ${pc(s.vd.face)}${s.vd.body != null ? ' · 🧍 ' + pc(s.vd.body) : ''} · ${s.vd.redo} ${s.vd.redo === 1 ? 'refăcut' : 'refăcute'} · ${s.vd.warn} cu ⚠️${s.vd.cost != null ? ' · ' + usd4(s.vd.cost) + ' / video' : ''}</small>` : ''}
-    ${s.ca.n ? `<small>📞 Apeluri (${s.ca.sets} ${s.ca.sets === 1 ? 'loc' : 'locuri'}, ${s.ca.n} clipuri): ${s.ca.chk ? `👤 ${pc(s.ca.face)} pe ${s.ca.chk} verificate · ${s.ca.redo} ${s.ca.redo === 1 ? 'refăcut' : 'refăcute'} · ${s.ca.bad} ${s.ca.bad === 1 ? 'nefolosit' : 'nefolosite'}` : 'clipuri de dinainte de 13.8, neverificate'}${s.ca.setCost != null ? ' · ' + usd(s.ca.setCost) + ' / loc' : ''}</small>` : ''}
-  </div>`).join('') : '<p class="hint">Încă nu sunt poze, video-uri sau clipuri de apel măsurate.</p>');
+  </div>`).join('') : '<p class="hint">Încă nu sunt poze sau video-uri măsurate.</p>');
 }
 async function costMini(){ const M = ((await DB.get('usage') || {}).months || {})[new Date().toISOString().slice(0, 7)] || {txt:0, img:0}; const el = $('#stCostMini'); if(el) el.textContent = 'Luna aceasta: ' + usd(M.txt + M.img + (M.voc || 0)); }
 async function renderCost(){
@@ -696,7 +691,7 @@ async function askPhoto(spont, target, mode, opt = {}){ const pc = opt.dest?.c |
 async function askPhoto0(spont, target, mode, opt = {}){
   if(target?.vid){ editVideoSheet(cur, chat, target); return false; }
   if(busy){ if(!spont) toast('Așteaptă să termine ' + (live ? live.c.name : '') + '.'); return; }
-  if(spont && !rwFor(S.wkChat || S.wkModel) && capLeft() < (neurPerPhoto(S.imgProv === 'worker' ? (S.wkChat || S.wkModel) : undefined) || 5000)) return;   // limita zilnică atinsă: fără poze spontane
+  if(spont && !rwFor()) return;   // limita zilnică atinsă: fără poze spontane
   if(S.imgProv === 'none'){ toast('Pornește pozele din Setări.'); return; }
   // 17.3: destinația se fixează aici, la pornire (opt.dest = {c, ch} pentru o conversație care nu e deschisă).
   // Rezultatul ajunge mereu în conversația de origine, indiferent ce e deschis când termină Runware.
@@ -915,7 +910,6 @@ async function askPhoto0(spont, target, mode, opt = {}){
     // 10.0 (F9): o poză reușită devine reper doar dacă o alegi tu („📌 Reper” în vizualizator), nu singură
     if(!publishDirect && !together && !c.referenceAutoOff && !c.kit?.gen) setTimeout(() => kitEnsure(c, {gen:true, toast:true, delay:0}), 1200);
     if(!publishDirect && !together && !duo) whenIdle(() => callFramePre(c.id), 20000, 240e3);   // 12.9: s-a mutat poate în alt loc   // 9.92: pachetul de identitate
-    if(S.imgProv === 'worker') setTimeout(() => loadNeurons(lastImgProv !== 'runware'), 1500);   // 9.20: poza a mers pe Runware → fără avertismente Cloudflare
   }catch(e){
     const msg = e.message || '';
     const flag = e.photoKind === 'provider' || isImagePolicyError(e);
@@ -1285,6 +1279,7 @@ function chatMenu(){
     ...(duoOn(cur) ? [] : [['🗣️', 'Cum vorbește', () => setTimeout(() => voiceSheet(cur), 60)]]),   // 17.35
     ['🌍', learnOn(cur) ? `Învață ${LANGS[cur.learn.lang][0].toLowerCase()} (pornit)` : 'Învață o limbă', () => learnSheet(cur)],
     ['👤', 'Profil, memorie și editare', () => charProfile(cur.id)],
+    ...(chat.msgs.some(m => m.role === 'ai') ? [['📋', 'Discuția n-are sens? Copiază raportul', firReport]] : []),   // 17.47
     ['⋯', 'Mai mult', moreMenu],
   ]);
 }
@@ -1488,82 +1483,6 @@ async function bioRegister(){
       authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'discouraged'}, timeout:60000}});
     S.bioId = b64u(cred.rawId); saveSettings(); return true;
   }catch(e){ toast('Amprenta n-a fost înregistrată: ' + (e.message || e.name), 3500); return false; }
-}
-/* ───────── 🔔 8.6: notificări adevărate (Web Push prin Worker-ul tău v7) ─────────
-   Worker-ul ține doar ora + titlul notificării; la ora respectivă (Cron, la fiecare minut) trimite o notificare goală, iar
-   service worker-ul își ia titlul de la /v1/push/pending și o afișează. Atingi notificarea → se deschide conversația, iar
-   mesajul se scrie atunci (cu cheia ta), datat la ora promisă. Nu se afișează nimic dacă aplicația e deschisă pe ecran. */
-const APK = window.TAIFAS_APK || null;   // 17.23: aplicația Android; notificările se programează direct în telefon, fără Worker
-const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-async function wkFetch(path, opt = {}){
-  const r = await fetch(wkUrl() + path, {...opt, headers:{...(opt.body ? {'content-type':'application/json'} : {}), ...(S.wkTok ? {authorization:'Bearer ' + S.wkTok.trim()} : {})}});
-  if(!r.ok) throw new Error(await errText(r));
-  return r.json();
-}
-async function pushCfgToSW(){
-  if(!('serviceWorker' in navigator)) return;
-  const reg = await navigator.serviceWorker.ready; const sw = reg.active || navigator.serviceWorker.controller;
-  if(sw) sw.postMessage({cfg:{wk:wkUrl(), tok:S.wkTok ? S.wkTok.trim() : ''}});
-}
-async function pushEnable(){
-  if(APK){ if(!await APK.notifCere()) throw new Error('Notificările nu sunt permise. Permite-le din setările telefonului pentru Taifas.'); S.pushOn = true; saveSettings(); pushResched(); return; }
-  if(!pushOk()) throw new Error('Telefonul nu permite notificări pentru Taifas. Deschide Taifas din aplicația instalată și permite notificările din setările telefonului.');
-  if(!S.wkBase) throw new Error('Pune întâi adresa Worker-ului în Setări → Poze.');
-  const perm = await Notification.requestPermission(); if(perm !== 'granted') throw new Error('Notificările nu sunt permise. Permite-le din setările telefonului pentru Taifas.');
-  const {key} = await wkFetch('/push/key');
-  const reg = await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if(sub){ const k = sub.options && sub.options.applicationServerKey ? b64u(sub.options.applicationServerKey) : key; if(k !== key){ await sub.unsubscribe(); sub = null; } }
-  if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:unb64u(key)});
-  await wkFetch('/push/sub', {method:'POST', body:JSON.stringify({sub:sub.toJSON()})});
-  await pushCfgToSW();
-  S.pushOn = true; saveSettings(); pushResched();
-}
-function pushResched(){ for(const c of chars) for(const x of c.sched || []) if(x.at > Date.now()) pushAt('s:' + x.id, x.at, c.name, '💬 Ți-a scris un mesaj', 'c:' + c.id); }
-function pushAt(id, at, title, body, go){
-  if(APK){ if(S.pushOn) APK.notifPune(id, at, title, body, go); return; }
-  if(!S.pushOn || !S.wkBase) return;
-  wkFetch('/push/at', {method:'POST', body:safeJSON({id, at, title, body, url:'./?go=' + encodeURIComponent(go || 'last')})}).catch(e => console.warn('push', e.message));
-}
-function pushCancel(id){ if(APK){ APK.notifScoate(id); return; } if(S.pushOn && S.wkBase) wkFetch('/push/at?id=' + encodeURIComponent(id), {method:'DELETE'}).catch(e => jErr(e,'pushCancel')); }
-// „îți scrie primul” după PRO_H ore de liniște: notificarea se reprogramează după fiecare mesaj din conversație
-function pushPro(c, ch){   // 8.17.1: urmează treptele (8h/24h/72h); după ultima treaptă nu mai sună degeaba
-  if(S.pro !== 'on' || !c) return;
-  const st = ch ? proState(ch) : {due:Date.now() + PRO_H * 36e5};
-  if(st) pushAt('p:' + c.id, Math.max(st.due, Date.now()) + 60e3, c.name, '💬 Ți-a scris', 'c:' + c.id); else pushCancel('p:' + c.id);
-}
-function drawPush(){
-  const box = $('#stPushBox'); if(!box) return;
-  if(APK){
-    const ok = S.pushOn && APK.notifPermis();
-    box.innerHTML = `<p class="hint" style="margin-top:0">Telefonul sună ca la WhatsApp când îți scrie un personaj: mesajele promise (⏰) și „îți scrie primul” după ${PRO_H} ore de liniște, chiar cu aplicația închisă. Orele stau doar în telefon, fără Worker. Textul se scrie când deschizi notificarea.</p>
-      <div class="btns">${ok ? '<button class="btn sm" id="stPushTest">🔔 Trimite o notificare de test</button><button class="btn sm dan" id="stPushOff">Oprește</button>' : '<button class="btn pri" id="stPushOn">🔔 Pornește notificările</button>'}</div><div class="status" id="stPushRes"></div>`;
-    const say = (c, t) => { const r = $('#stPushRes'); r.className = 'status ' + c; r.textContent = t; };
-    const on = $('#stPushOn'); if(on) on.onclick = async () => { try{ await pushEnable(); drawPush(); say('ok', '✓ Pornite. Trimite o notificare de test.'); }catch(e){ say('err', '✗ ' + e.message); } };
-    const te = $('#stPushTest'); if(te) te.onclick = () => { APK.notifAcum('Taifas', '🔔 Notificările merg'); say('ok', '✓ Trimisă. Ar trebui să apară sus, în bara telefonului.'); };
-    const off = $('#stPushOff'); if(off) off.onclick = () => { S.pushOn = false; saveSettings(); APK.notifScoateTot(); drawPush(); };
-    return;
-  }
-  box.innerHTML = `<p class="hint" style="margin-top:0">Telefonul sună ca la WhatsApp când îți scrie un personaj: mesajele promise (⏰) și „îți scrie primul” după ${PRO_H} ore de liniște, chiar cu aplicația închisă. Merg prin Worker-ul tău Cloudflare (v7), fără cost în plus; el ține minte doar ora și numele personajului, iar textul se scrie când deschizi notificarea.</p>
-    <div class="btns">${S.pushOn ? '<button class="btn sm" id="stPushTest">🔔 Trimite o notificare de test</button><button class="btn sm dan" id="stPushOff">Oprește</button>' : '<button class="btn pri" id="stPushOn">🔔 Pornește notificările</button>'}</div>
-    <div class="status" id="stPushRes"></div>
-    <details style="margin-top:12px"><summary>Ce trebuie făcut o dată în Cloudflare</summary><ol class="hint" style="padding-left:18px;line-height:1.55">
-      <li>Urcă <b>cloudflare-worker-simplu.js</b> (v7) din arhivă.</li>
-      <li>Storage &amp; Databases → <b>KV</b> → Create, nume <b>taifas</b>.</li>
-      <li>Worker-ul tău → Settings → <b>Bindings</b> → Add → KV namespace: variabila <b>KV</b>, alegi <b>taifas</b>.</li>
-      <li>Worker-ul tău → Settings → <b>Triggers</b> → Cron Triggers → Add: <b>* * * * *</b> (la fiecare minut).</li>
-      <li>Aici: „Pornește notificările”, apoi „Trimite o notificare de test”.</li></ol></details>`;
-  const res = $('#stPushRes');
-  const on = $('#stPushOn'); if(on) on.onclick = async () => { res.className = 'status'; res.innerHTML = '<span class="spin"></span> Pornesc…'; try{ await pushEnable(); drawPush(); $('#stPushRes').className = 'status ok'; $('#stPushRes').textContent = '✓ Pornite. Trimite o notificare de test.'; }catch(e){ res.className = 'status err'; res.textContent = '✗ ' + e.message; } };
-  const te = $('#stPushTest'); if(te) te.onclick = async () => { res.className = 'status'; res.innerHTML = '<span class="spin"></span> Trimit…'; try{
-      const reg = await navigator.serviceWorker.getRegistration(); if(reg) await reg.update().catch(e => jErr(e,'drawPush'));
-      await pushCfgToSW(); const r = await wkFetch('/push/test', {method:'POST', body:'{}'});
-      const sub = reg && await reg.pushManager.getSubscription();
-      const diag = ` · permisiune: ${Notification.permission} · abonament: ${sub ? 'da' : 'NU'}`;
-      if(r.push !== 201 && r.push !== 200){ res.className = 'status err'; res.textContent = '✗ Serviciul de notificări a răspuns: ' + r.push + diag + '. Apasă Oprește, apoi Pornește din nou.'; return; }
-      res.className = 'status ok'; res.textContent = '✓ Trimisă (' + r.push + ')' + diag + '. Notificarea de test ar trebui să apară în câteva secunde, chiar cu aplicația deschisă. Dacă nu apare, problema e la permisiunile telefonului.';
-    }catch(e){ res.className = 'status err'; res.textContent = '✗ ' + e.message; } };
-  const off = $('#stPushOff'); if(off) off.onclick = async () => { try{ const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if(sub) await sub.unsubscribe(); }catch(e){jErr(e,'drawPush');} S.pushOn = false; saveSettings(); drawPush(); };
 }
 /* ───────── 🌦️ 8.6: vremea reală din orașul personajului (Open-Meteo, gratuit, fără cheie) ───────── */
 const WX = {0:['senin','clear sky'],1:['mai mult senin','mostly clear'],2:['parțial înnorat','partly cloudy'],3:['înnorat','overcast'],45:['ceață','fog'],48:['ceață cu chiciură','freezing fog'],51:['burniță ușoară','light drizzle'],53:['burniță','drizzle'],55:['burniță deasă','heavy drizzle'],56:['burniță înghețată','freezing drizzle'],57:['burniță înghețată','freezing drizzle'],61:['ploaie ușoară','light rain'],63:['ploaie','rain'],65:['ploaie torențială','heavy rain'],66:['ploaie înghețată','freezing rain'],67:['ploaie înghețată','freezing rain'],71:['ninsoare ușoară','light snow'],73:['ninsoare','snow'],75:['ninsoare abundentă','heavy snow'],77:['fulgi mărunți','snow grains'],80:['averse ușoare','light showers'],81:['averse','showers'],82:['averse puternice','heavy showers'],85:['averse de zăpadă','snow showers'],86:['averse de zăpadă','heavy snow showers'],95:['furtună','thunderstorm'],96:['furtună cu grindină','thunderstorm with hail'],99:['furtună cu grindină','thunderstorm with hail']};

@@ -8,20 +8,17 @@ const FIDEL_FIX = {wkChat:'ancorat', idBoost:'on', idSheet:'on', drafts:'on', lo
 /* 17.18: reglajele de fidelitate și de realism nu mai au buton (nici nu pot rămâne oprite dintr-o versiune veche sau un backup):
    se pun la fiecare pornire pe varianta cea mai bună. Codul le citește ca înainte. */
 const FIXED_SET = {...FIDEL_FIX, anatomyGuard:'on', faceFix:'on', bodyFix:'on', bestOf:'3', autoModel:'chat', poseCheck:'on', photoFlow:'bounded', arc:'on', faceMarks:'off',
-  bodyWeak:'on', sceneRef:'on', vidRep:'on', callTalk:'hybrid', callLib:'on', callGest:'on', callHand:'on', callLife:'on', callLight:'on', callCam:'on', callDepth:'on', callBg:'on',
-  callSprites:'on', callFace:'on', callFill:'on', cacheTtl:'1h', ctxCompact:'on', aux:'on'};
-const DEAD_SET = ['handCheck', 'callGlitch', 'crAngles', 'imgCost', 'kvBad', 'kvBadWhy'];
+  bodyWeak:'on', sceneRef:'on', vidRep:'on',
+  callFill:'on', cacheTtl:'1h', ctxCompact:'on', aux:'on'};
+const DEAD_SET = ['callTalk', 'callLib', 'callGest', 'callHand', 'callLife', 'callLight', 'callCam', 'callDepth', 'callBg', 'callSprites', 'callFace', 'callPre', 'callMoves', 'callOutfit', 'callClips', 'callMirror', 'callAmb', 'callBack', 'callPres', 'sprDay', 'handCheck', 'callGlitch', 'crAngles', 'imgCost', 'kvBad', 'kvBadWhy'];
 // setările unite: un buton = mai multe chei vechi
 const SOC_KEYS = ['social', 'cross', 'socLife', 'news', 'plans'];
 const GROUP_SET = {
-  stSocMode:{get:() => S.social === 'off' ? 'off' : S.socPics === 'off' ? 'on' : 'pics', set:v => { for(const k of SOC_KEYS) S[k] = v === 'off' ? 'off' : 'on'; S.socPics = v === 'pics' ? 'on' : 'off'; }},
-  stCallWatch:{get:() => S.callMirror === 'off' || S.callPres === 'off' ? 'off' : 'on', set:v => { S.callMirror = S.callPres = v; }},
-  stCallVary:{get:() => String(S.callMoves) === '0' || String(S.callOutfit) === '0' ? '0' : String(S.callMoves) === '2' ? '2' : '1', set:v => { S.callMoves = v; S.callOutfit = v === '0' ? '0' : '1'; }}
+  stSocMode:{get:() => S.social === 'off' ? 'off' : S.socPics === 'off' ? 'on' : 'pics', set:v => { for(const k of SOC_KEYS) S[k] = v === 'off' ? 'off' : 'on'; S.socPics = v === 'pics' ? 'on' : 'off'; }}
 };
 function fixSettings(){
   let ch = false; const put = (k, v) => { if(S[k] !== v){ S[k] = v; ch = true; } };
   for(const [k, v] of Object.entries(FIXED_SET)) put(k, v);
-  put('callBack', IS_ANDROID ? 'off' : 'on');   // pe Android ar opri microfonul
   if(S.photoModel === 'kleinkv') put('photoModel', 'klein');
   for(const k of DEAD_SET) if(k in S){ delete S[k]; ch = true; }
   if((S.sv || 0) < 48){ for(const g of Object.values(GROUP_SET)) g.set(g.get()); S.vidFid = 'max'; S.sv = 48; ch = true; }
@@ -66,13 +63,9 @@ function redoReferenceBatch(spent){
   return Math.min(spent === 0 ? 1 : 2, REFERENCE_REDO_MAX - spent);
 }
 function referenceCapacity(model){
-  return Math.floor(rwFor(model) ? rwCapLeft() / rwPer() : capLeft() / (neurPerPhoto(model) || 5000));
+  return rwFor(model) ? Math.floor(rwCapLeft() / rwPer()) : 0;
 }
-async function referenceSheetCapacity(model,size){
-  if(rwFor(model)) return referenceCapacity(model);
-  if(!S.wkBase || (S.rw === 'on' && rwDirect()) || (allRw() && !(await cfFreeOk(model,size)))) return 0;
-  return referenceCapacity(model);
-}
+async function referenceSheetCapacity(model){ return referenceCapacity(model); }
 let redoInfo = null;   // 11.5: ce a ieșit la ultimul ✕ (pentru mesaj)
 // 12.2: unghiurile scoase din fișa unui personaj (pentru aceeași poză și același corp) + curățenia unghiurilor vechi
 const sheetDropOf = c => new Set(c && c.sheetDrop && c.sheetDrop.k === c.photo && (c.sheetDrop.bv || 0) === bodyVer(c) ? c.sheetDrop.a || [] : []);
@@ -83,9 +76,9 @@ async function sheetTidy(c){   // unghiurile care nu mai sunt în fișă (profil
 const SHEET_MAX = .42, SHEET_GOOD = .32, SHEET_TRIES = 4;
 const sheetMaxOf = (c, ang) => (ang === 'side' || ang === 'side2' ? .52 : ang === 'down' || ang === 'low' || ang === 'laugh' ? .46 : 0) ||   // 11.4: și râsul (gura deschisă, ochii mijiți)
   Math.max(.3, SHEET_MAX - .04 * Math.min(3, ((c && c.sheetRej) || {})[ang] || 0));   // 10.9: din profil, fața e departe de cea din față prin natura ei (lipsea mereu)   // (5) unghiul respins de tine: mai strict
-const sheetOn = c => S.idSheet !== 'off' && S.imgProv === 'worker' && (!!S.wkBase || S.rw === 'on' && rwDirect()) && !!c && !!c.photo && (c.stil || 'photo') === 'photo';
+const sheetOn = c => S.idSheet !== 'off' && S.imgProv === 'runware' && rwReady() && !!c && !!c.photo && (c.stil || 'photo') === 'photo';
 const referenceImportOn = c => S.idSheet !== 'off' && !!c?.photo && (c.stil || 'photo') === 'photo';
-const manualFaceSheetOn = c => sheetOn(c) || !!(c?.photo && (c.stil || 'photo') === 'photo' && S.idSheet !== 'off' && S.imgProv === 'worker' && S.rw === 'on' && rwDirect());
+const manualFaceSheetOn = c => sheetOn(c);
 const sheetOf = c => c && c.sheet && c.sheet.k === c.photo ? (c.sheet.v || []).filter(x => SHEET_VIEWS[x.ang]) : [];   // 12.2: doar unghiurile de acum
 const FACE_SHEET_MIN_SCORE = 83;
 function faceSheetScorePass(distance){
@@ -135,8 +128,7 @@ async function sheetGen(c, force, onStep, o = {}){
   const explicit = manualRedo || (force && report);
   if(!(localImport || o.recoverOnly ? referenceImportOn(c) : explicit ? manualFaceSheetOn(c) : sheetOn(c))) return stopped('Fișa nu poate porni. Verifică portretul și setările pentru fișa de identitate.');
   if(sheetBusy) return stopped('O altă fișă se pregătește deja. Încearcă din nou după ce se termină.');
-  const directOnly = explicit && !sheetOn(c) || !S.wkBase && S.rw === 'on' && rwDirect();
-  if(directOnly && !o.coverage && !rwFor('ancorat')) return stopped('Runware direct este indisponibil sau nu mai are plafon pentru o imagine.');
+  if(!o.coverage && !rwFor('ancorat')) return stopped('Runware nu e gata sau nu mai are plafon pentru o imagine.');
   status('Verific reperele existente…');
   if(!o.redo && !o.prepared){ await sheetTidy(c).catch(e => jErr(e,'sheetGen')); await sheetRemeasure(c).catch(e => jErr(e,'sheetGen')); }
   if(sheetBusy) return stopped('O altă fișă a pornit între timp. Încearcă din nou după ce se termină.');
@@ -161,14 +153,14 @@ async function sheetGen(c, force, onStep, o = {}){
     if(!want.length){ await saveChars(); return false; } }
   const mdl = rwFor('ancorat') ? 'ancorat' : (S.wkChat || 'ancorat');
   const hasRunware = rwFor(mdl);
-  if(!o.coverage && explicit && allRw() && !hasRunware && S.cfFallback !== 'free'){
+  if(!o.coverage && explicit && !hasRunware){
     const reason = rwReady() ? 'Plafonul Runware nu mai acoperă o imagine.' : 'Runware nu este configurat. Verifică Setări → Poze.';
     if(report) for(const angle of want) report[angle] = {status:reason};
     return stopped(reason);
   }
   const capacity = () => o.coverage ? referenceSheetCapacity(mdl,'768x1024') : hasRunware ? Math.floor(rwCapLeft() / rwPer()) : referenceCapacity(mdl);
-  const provider = !o.coverage && (directOnly || (fill && hasRunware)) ? {rw:true} : {};
-  let sl = false; if(!o.coverage){ const afford = Math.floor((rwFor(mdl) ? rwCapLeft() / rwPer() : capLeft() / (neurPerPhoto(mdl) || 5000)));   // 11.0: cât permite plafonul de azi
+  const provider = !o.coverage ? {rw:true} : {};
+  let sl = false; if(!o.coverage){ const afford = referenceCapacity(mdl);   // 11.0: cât permite plafonul de azi
     while(want.length && (fill ? want.length : o.redo ? 1 : Math.max(4, want.length * 2)) > afford){
       const angle = want.pop(); sl = true;
       if(report) report[angle] = {status:'plafon'};
@@ -332,7 +324,7 @@ async function sheetGen(c, force, onStep, o = {}){
 }
 // 9.99 (5): un unghi care nu-ți place: îl scoți, se reface doar el (mai strict), și ține minte că l-ai respins
 async function sheetReject(c, ang, onStep){
-  if(!manualFaceSheetOn(c) || (!sheetOn(c) && !rwFor('ancorat'))) return false;
+  if(!manualFaceSheetOn(c)) return false;
   const v = sheetOf(c), x = v.find(y => y.ang === ang); if(!x && !sheetDropOf(c).has(ang)) return false;   // 12.2: și un unghi scos
   const ok = await sheetGen(c, false, onStep, {only:[ang],redo:true,replace:true,strictFaceRedo:true,coverage:true,retry:true,signal:new AbortController().signal}).catch(e => (jErr(e,'sheetReject'),false));
   if(ok && c.sheetDrop?.a?.includes(ang)){
@@ -513,7 +505,7 @@ function rejectSheet(m){
 }
 /* (3) SCHIȚE: în loc de 3 poze mari, 4 schițe mai mici (576×768, ~55% din preț fiecare), telefonul o alege pe cea mai apropiată
        (fața, silueta, cât respectă cererea), apoi doar ea e refăcută la mărimea întreagă, fără să schimbe nimic. */
-const draftsOn = (c, opt = {}) => S.drafts !== 'off' && idBoostOn(c, opt) && S.imgProv === 'worker' && rwFor(sceneModel(opt)) && !useF3() && !opt.together && !opt.partner && (c.stil || 'photo') === 'photo';
+const draftsOn = (c, opt = {}) => S.drafts !== 'off' && idBoostOn(c, opt) && S.imgProv === 'runware' && rwFor(sceneModel(opt)) && !useF3() && !opt.together && !opt.partner && (c.stil || 'photo') === 'photo';
 function draftSize(){ const [w, h] = String(S.wkSize || '768x1024').split('x').map(Number); const k = Math.sqrt(.44e6 / ((w || 768) * (h || 1024))); return k >= 1 ? S.wkSize || '768x1024' : Math.round(w * k / 16) * 16 + 'x' + Math.round(h * k / 16) * 16; }
 async function draftFinal(c, x, shot, signal, opt = {}){
   pstage(signal, '🖼️ Face poza aleasă la mărime întreagă', 94);
@@ -537,8 +529,8 @@ async function draftFinal(c, x, shot, signal, opt = {}){
 }
 /* (5) REPARARE ȚINTITĂ: dacă scena e bună și doar fața sau părul nu se potrivesc, se refac numai acolo (decupat, refăcut după
        portret, lipit la loc cu margini estompate), nu toată poza. Rămâne doar dacă verificarea iese mai bună. */
-const localFixOn = (c, opt = {}) => S.localFix !== 'off' && S.imgProv === 'worker' && !!S.wkBase && !!c.photo && !opt.together && !opt.partner && (c.stil || 'photo') === 'photo';
-const fixBudget = () => rwFor('ancorat') ? rwCapLeft() >= rwPer() : capLeft() >= (neurPerPhoto('eco') || 500) * 2;
+const localFixOn = (c, opt = {}) => S.localFix !== 'off' && S.imgProv === 'runware' && rwReady() && !!c.photo && !opt.together && !opt.partner && (c.stil || 'photo') === 'photo';
+const fixBudget = () => rwFor('ancorat');
 /* ═════════ 🧍 9.85 corpul la fel în toate pozele ═════════
    (1) la orice poză în care se vede corpul, generatorul primește și o poză cu tot corpul (întreagă sau din fișa de corp)
    (2) FIȘA DE CORP: o dată, din poza întreagă: ¾, profil, așezată; verificate prin măsurare; alese după scenă
@@ -568,7 +560,7 @@ async function closeGen(c, force){
   if(!force && !stale && (closeOf(c) || (c.closeRef && c.closeRef.k === c.photo && (c.closeRef.off || c.closeRef.skip)))) return false;
   if(!force && c.closeTry && c.closeTry.k === c.photo && (c.closeTry.bv || 0) === bodyVer(c) && Date.now() - c.closeTry.at < 7 * 864e5) return false;
   const mdl = rwFor('ancorat') ? 'ancorat' : (S.wkChat || 'ancorat');
-  const affordable = rwFor(mdl) ? Math.floor(rwCapLeft() / rwPer()) : Math.floor(capLeft() / (neurPerPhoto(mdl) || 5000));
+  const affordable = referenceCapacity(mdl);
   const tries = Math.max(0, Math.min(CLOSE_TRIES, affordable));
   const k0 = c.photo, bv = bodyVer(c);
   sheetBusy = c.id; keepAwake(true);
@@ -771,7 +763,7 @@ async function bsheetGen(c, force, onStep, o = {}){
   if(!want.length) return false;
   prioSort(want, BSHEET_PRIO);   // 11.1 (V6)
   const mdl = rwFor('ancorat') ? 'ancorat' : (S.wkChat || 'ancorat');
-  let sl = false; if(!o.coverage){ const afford = Math.floor((rwFor(mdl) ? rwCapLeft() / rwPer() : capLeft() / (neurPerPhoto(mdl) || 5000)));   // 11.0: cât permite plafonul de azi
+  let sl = false; if(!o.coverage){ const afford = referenceCapacity(mdl);   // 11.0: cât permite plafonul de azi
     while(want.length && (o.redo ? 1 : want.length * 2 + 1) > afford){ want.pop(); sl = true; } }
   if(!want.length) return false;   // nu consumă ultima parte din plafon
   const k0 = c.photoFull, portrait = c.photo, bv = bodyVer(c);
@@ -1158,7 +1150,7 @@ async function personCrop(blob, key){
 // (f) la deschiderea conversației: modelele din telefon și măsurătorile personajului, din timp (o dată)
 const warmDone = new Set();   // 9.89: și calibrarea corpului (bodyNoise)
 function photoWarm(c){
-  if(!c || !c.photo || S.imgProv !== 'worker' || warmDone.has(c.id + '|' + c.photo)) return;
+  if(!c || !c.photo || S.imgProv !== 'runware' || warmDone.has(c.id + '|' + c.photo)) return;
   warmDone.add(c.id + '|' + c.photo);
   const go = async () => { if(typeof call !== 'undefined' && call){ warmDone.delete(c.id + '|' + c.photo); return; }   // nu în timpul unui apel (încarcă telefonul)
     try{ await tfWarm(['pose', 'seg']); await refDescs(c); if(!(c.bodySig && c.bodySig.v3 && !c.bodySig.v)) await refBodySigs(c); await bodyNoise(c); }catch(e){jErr(e,'go');} };   // 10.3: o măsurare ratată se reîncearcă la poză, nu la deschiderea conversației
@@ -1583,7 +1575,7 @@ document.addEventListener('visibilitychange', () => {
   const away = hidAt ? Date.now() - hidAt : 0; hidAt = 0;
   const run = []; for(const j of JOBS.values()) if(j.hid){ j.hid = false; if(away >= 15e3){ j.away = true; run.push(j.label); } }
   const done = JOBS_DONE.splice(0);
-  if(done.length || run.length) toast([done.length ? '✅ Gata cât ai lipsit: ' + done.join(', ') : '', run.length ? '▶️ Continui: ' + run.join(', ') + (rwDirect() ? ' (Runware a lucrat mai departe)' : '') : ''].filter(Boolean).join(' · '), 5500);
+  if(done.length || run.length) toast([done.length ? '✅ Gata cât ai lipsit: ' + done.join(', ') : '', run.length ? '▶️ Continui: ' + run.join(', ') + (rwReady() ? ' (Runware a lucrat mai departe)' : '') : ''].filter(Boolean).join(' · '), 5500);
 });
 async function kitBuild(c, o = {}){ return o.gen && c && c.photo && !kitBusy.has(c.id) ? jobRun(`pachetul de identitate al lui ${c.name}`, () => kitBuild0(c, o)) : kitBuild0(c, o); }
 const KIT_FACE_FIRST = ['l34','r34','smile','high'];
@@ -1855,7 +1847,7 @@ const kitRan = new Map();
 // 14.4: la duo, fiecare își are pachetul ei; partea cu fișele generate se cere o singură dată (ca la crearea unui personaj)
 function duoKits(c){
   [0, 1].forEach(k => { const pc = duoChar(c, k); if(!pc || !pc.photo) return;
-    const gen = !(pc.kit && pc.kit.gen) && !pc.kitGenAsk && S.imgProv === 'worker';
+    const gen = !(pc.kit && pc.kit.gen) && !pc.kitGenAsk && S.imgProv === 'runware';
     if(gen){ pc.kitGenAsk = Date.now(); saveChars(); }
     kitEnsure(pc, {delay:k * 9000, ...(gen ? {gen:true} : {})}); });
 }
@@ -1880,7 +1872,7 @@ async function finishPerson(c, r, shot, signal, opt = {}){
   r.runwareMeta = rwImageMeta.get(r.blob) || r.runwareMeta || null;
   if(opt.publishDirect) return r;
   const photo = (c.stil || 'photo') === 'photo', tm = opt.tm, t0 = performance.now(), m0 = tm && tm.s ? tm.s.masurare || 0 : 0, f0 = tm && tm.s ? tm.s.finisare || 0 : 0;
-  if(photo && !opt.noChar && S.imgProv === 'worker'){
+  if(photo && !opt.noChar && S.imgProv === 'runware'){
     if(r.fd === undefined || opt.together){ try{ r.fd = (await localFace(r.blob, c)).d; }catch(e){jErr(e,'finishPerson');} }   // împreună: fața ei, dintre cele două
     // fața prea departe → retuș cu același model, păstrat doar dacă telefonul măsoară că s-a apropiat
     if(r.fd != null && r.fd > faceRepairThreshold(c, opt) && !r.retouched && !r.retTried && !r.bounded && fixBudget()){   // 13.7 (3)   // o singură dată: nu repetă un retuș deja încercat
@@ -1907,8 +1899,8 @@ async function finishPerson(c, r, shot, signal, opt = {}){
     r.bodyWarn = r.bd != null && r.bd > bodyGate(c) && !opt.together ? bodyPct(r.bd) : null;
   }
   try{ if(r.blob.type === 'image/png') r.blob = inheritPhotoMeta(r.blob, await toJpeg(r.blob, 2048, .92)); }catch(e){jErr(e,'finishPerson');}
-  if(photo && !opt.noChar && !opt.together && S.imgProv === 'worker'){ const sk = await skinLock(c, r.blob).catch(e => (jErr(e,'finishPerson'),null)); if(sk){ r.blob = inheritPhotoMeta(r.blob, sk); r.skin = true; if(r.gen) r.gen.skin = true; } }   // 9.94 (C): tenul din portret
-  if(photo && S.imgProv === 'worker' && lookOn(c, opt)){ const tL = performance.now();   // 10.0: culorile, proporțiile feței, vârsta aparentă și părul, pe poza finală
+  if(photo && !opt.noChar && !opt.together && S.imgProv === 'runware'){ const sk = await skinLock(c, r.blob).catch(e => (jErr(e,'finishPerson'),null)); if(sk){ r.blob = inheritPhotoMeta(r.blob, sk); r.skin = true; if(r.gen) r.gen.skin = true; } }   // 9.94 (C): tenul din portret
+  if(photo && S.imgProv === 'runware' && lookOn(c, opt)){ const tL = performance.now();   // 10.0: culorile, proporțiile feței, vârsta aparentă și părul, pe poza finală
     try{ r.lk = await lookOf(c, r.blob, shot, opt); }catch(e){jErr(e,'finishPerson');} if(tm && tm.s) tm.s.masurare = (tm.s.masurare || 0) + performance.now() - tL;
     // 13.6 (5): vârsta aparentă la ±8 ani de portret → un retuș pe vârsta din portret; păstrat doar dacă e mai aproape și fața nu pierde
     if(!r.bounded && r.lk && r.lk.age != null && Math.abs(r.lk.age) >= 8 && !r.ageTried && rwReady() && fixBudget()){ r.ageTried = true;
@@ -1919,13 +1911,13 @@ async function finishPerson(c, r, shot, signal, opt = {}){
     const lb = lookBadOf(r.lk); r.lookWarn = lb ? lb.map(k => LOOK_RO[k]) : null; }
   r.runwareMeta = rwImageMeta.get(r.blob) || r.runwareMeta || null;
   if(photo && S.photoFinish !== 'off' && !opt.noFinish){ const tF = performance.now(); const f2 = await photoFinish(r.blob); if(f2 && f2 !== r.blob){ r.blob = inheritPhotoMeta(r.blob, f2); r.fin = true; } if(tm && tm.s) tm.s.finisare = (tm.s.finisare || 0) + performance.now() - tF; }
-  if(photo && !opt.noChar && S.imgProv === 'worker' && opt.kind !== 'edit'){   // 10.1 (S8): poziția, și când n-au fost schițe
+  if(photo && !opt.noChar && S.imgProv === 'runware' && opt.kind !== 'edit'){   // 10.1 (S8): poziția, și când n-au fost schițe
     try{ if(r.ps === undefined) r.ps = await poseOfDraft(c, r, shot, opt); }catch(e){jErr(e,'finishPerson');}
     if(r.ps && r.ps.bad) r.lookWarn = (r.lookWarn || []).concat('poziția');
     if(crowdOn(shot, opt) && !opt.noChar){ r.np = await extraPeople(r.blob); if(r.np > 0){ r.lookWarn = (r.lookWarn || []).concat('încă o persoană în poză'); if(r.gen) r.gen.np = r.np; } } }   // 10.4
   if(r.gen){ if(r.ps && (r.ps.k || r.ps.hw)) r.gen.pose = {k:r.ps.k, want:r.ps.want, bad:r.ps.bad, hw:r.ps.hw, hbad:r.ps.hbad}; if(opt.pov) r.gen.pov = true; if(r.sref) r.gen.sref = true;
     r.gen.fin = !!r.fin; r.gen.fwarn = r.faceWarn ?? null; r.gen.bwarn = r.bodyWarn ?? null; r.gen.garRet = !!r.garRet; r.gen.kind = opt.kind || 'chat'; if(r.fd != null) r.gen.fd = Math.round(r.fd * 1000) / 1000; r.gen.lk = lookLite(r.lk); if(r.check && r.check.must) r.gen.must = {n:r.check.must.filter(x => x != null).length, miss:(r.check.mustMiss || []).map(x => x.en)}; }
-  if(photo && S.imgProv === 'worker' && !opt.noLog) r.fidE = fidLog(c, r, opt);   // 10.0 (F11)
+  if(photo && S.imgProv === 'runware' && !opt.noLog) r.fidE = fidLog(c, r, opt);   // 10.0 (F11)
   if(tm && tm.s) tm.s.garantie = (tm.s.garantie || 0) + performance.now() - t0 - ((tm.s.masurare || 0) - m0) - ((tm.s.finisare || 0) - f0);   // 13.3: fără măsurare și finisare (au rândul lor)
   return r;
 }
@@ -2467,7 +2459,7 @@ function etalonScore(row){
 }
 async function etalonGo(c, onStep = () => {}){
   if(etalonJob) throw new Error('Setul rulează deja.');
-  if(!c || !c.photo || S.imgProv !== 'worker') throw new Error('Setul-etalon are nevoie de poze pornite și de o poză de profil.');
+  if(!c || !c.photo || S.imgProv !== 'runware') throw new Error('Setul-etalon are nevoie de poze pornite și de o poză de profil.');
   if(busy) throw new Error('Așteaptă să se termine poza din conversație.');
   if(typeof call !== 'undefined' && call) throw new Error('Nu în timpul unui apel.');
   const ac = new AbortController(), run = {id:uid(), at:Date.now(), ver:APP_VER, mdl:'', rows:[]}, rw0 = rwDay().usd;
@@ -2595,7 +2587,7 @@ function refsAllWire(){   // 11.0 (C1)
   clearTimeout(refsAllT); if(refsAll) refsAllT = setTimeout(refsAllWire, 1500);   // progresul se actualizează singur
 }
 function drawEtalon(c, box){
-  if(S.imgProv !== 'worker') return;
+  if(S.imgProv !== 'runware') return;
   const runs = etalonOf(c).slice(-3), last = runs[runs.length - 1], me = etalonJob && etalonJob.cid === c.id, P = S.rwPhoto, est = P && P.n >= 3 && P.avg > 0 ? ` La media ta de acum (${usd(P.avg)} pe poză), cam ${usd(P.avg * ETALON.length)}.` : '';
   const cell = x => !x ? '—' : x.err ? '✕' : `<b>${x.s ?? '—'}${x.np > 0 ? ' 👥' : ''}</b><small>${x.fd != null ? '👤' + idPct(x.fd) : ''}${x.bd != null ? ' 🧍' + bodyPct(x.bd) : ''}${x.lk ? ' 🎨' + lookPct(x.lk) : ''}</small>`;
   const day = t => fmtD({day:'numeric', month:'short'}, new Date(t));
@@ -2652,7 +2644,7 @@ function idtStats(run){
 }
 async function idtGo(c, ab, onStep = () => {}){
   if(idtJob) throw new Error('Testul rulează deja.');
-  if(!c || !c.photo || S.imgProv !== 'worker') throw new Error('Testul are nevoie de poze pornite și de o poză de profil.');
+  if(!c || !c.photo || S.imgProv !== 'runware') throw new Error('Testul are nevoie de poze pornite și de o poză de profil.');
   if(busy) throw new Error('Așteaptă să se termine poza din conversație.');
   if(typeof call !== 'undefined' && call) throw new Error('Nu în timpul unui apel.');
   if(kitBusy.has(c.id) || sheetBusy) throw new Error('Pachetul de identitate se face acum: pornește testul după ce e gata.');
@@ -2697,7 +2689,7 @@ function idtPairs(c){
 const idtS = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
 const idtD = d => d == null ? '—' : d.toFixed(3).replace('.', ',');
 function drawIdTest(c, box){
-  if(S.imgProv !== 'worker') return;
+  if(S.imgProv !== 'runware') return;
   const runs = idtOf(c), last = runs[runs.length - 1], me = idtJob && idtJob.cid === c.id, P = S.rwPhoto, pr = idtPairs(c);
   const est = n => P && P.n >= 3 && P.avg > 0 ? ` · cam ${usd(P.avg * n)} la media ta de acum` : '';
   const cell = x => !x ? '<td>—</td>' : x.err ? `<td>✕</td>` : `<td><b>👤${x.fd != null ? idPct(x.fd) + '%' : '—'}${x.bd != null ? ' 🧍' + bodyPct(x.bd) + '%' : ''}${x.np > 0 ? ' 👥' : ''}</b><small>dist. ${idtD(x.fd)}</small><small>${idtS(x.ms)} · ${usd4(x.usd)}</small><small>✏️${x.dr || 1}${x.rt ? ' ✨' + x.rt : ''}</small></td>`;
@@ -2996,10 +2988,10 @@ const ID_MAX = .5;
 const idPct = d => Math.round(100 * Math.max(0, Math.min(1, (.9 - d) / .55)));
 const idLabel = d => d == null ? 'fața nu se vede' : d <= .4 ? 'aceeași persoană, sigur' : d <= ID_MAX ? 'aceeași persoană' : d <= .6 ? 'seamănă, dar nu sigur' : 'altă față';
 
-/* 8.22: retușul feței, doar pe Cloudflare (fără alte servicii).
+/* 8.22: retușul feței (fără alte servicii).
    Telefonul găsește fața în poza nouă, o decupează (512×512), iar FLUX.2 klein primește decupajul + fața din poza de profil
    și redesenează DOAR fața: aceeași poziție a capului, expresie, privire și lumină. Telefonul o lipește la loc pe o elipsă
-   cu margini estompate și culori potrivite cu restul pozei; părul, hainele și fundalul rămân cele generate. Eco: ~37 de neuroni. */
+   cu margini estompate și culori potrivite cu restul pozei; părul, hainele și fundalul rămân cele generate. */
 const toBlob = (cv, q = .93) => new Promise(r => cv.toBlob(r, 'image/jpeg', q));
 // 10.9: reperele de față întoarse cel mai aproape de cum e întoarsă fața din poză (doar cele mai apropiate decât portretul din față)
 async function yawRefs(c, face, n = 2){
@@ -3153,7 +3145,7 @@ async function profFaceBox(c, prof){
 }
 /* 8.24: potrivirea corpului. Generatorul tinde spre un corp „standard” (mai slab, bust mai mic) oricât de bun e reperul.
    După scenă, FLUX.2 klein editează poza întreagă: schimbă DOAR forma corpului după poza de profil (greutate, bust, umeri, brațe,
-   talie, șolduri), păstrând fața, hainele (aceleași, așezate pe corpul acesta), poziția, camera și lumina. Eco: ~115 neuroni. */
+   talie, șolduri), păstrând fața, hainele (aceleași, așezate pe corpul acesta), poziția, camera și lumina. */
 const bodyText = (c, id) => {
   if(c) return bodyOnly(c, id);   // 9.50: o singură sursă pentru corp
   const m = String(id && id.phys || '').match(/(?:^|; )body: ([^;]+)/);
@@ -3161,7 +3153,7 @@ const bodyText = (c, id) => {
   return [m ? m[1] : '', full, c && c.physEn || ''].filter(Boolean).join('; ');
 };
 // Potrivirea corpului e un pas separat, declanșat doar când verificarea găsește o diferență reală.
-const bodyFixOn = (c, shot, opt = {}, id) => S.photoEngine === 'id' && S.bodyFix !== 'off' && S.imgProv === 'worker' && !!S.wkBase && !!c.photo && !opt.together && (c.stil || 'photo') === 'photo' && (!!bodyText(c, id) || !!c.photoFull) && framingOf(shot).k !== 'close';
+const bodyFixOn = (c, shot, opt = {}, id) => S.photoEngine === 'id' && S.bodyFix !== 'off' && S.imgProv === 'runware' && rwReady() && !!c.photo && !opt.together && (c.stil || 'photo') === 'photo' && (!!bodyText(c, id) || !!c.photoFull) && framingOf(shot).k !== 'close';
 async function bodyPass(c, blob, signal, shot, size, opt = {}){   // 9.88: size = mărimea pozei (nu scade rezoluția)
   const prof = c.photo ? await DB.get(c.photo) : null; if(!prof) return null;
   let bodyRef, bt = '';
@@ -3447,7 +3439,7 @@ async function autoFull(c){
       }
     }
     if(c.photo !== portrait || c.photoFull || !charById(c.id) || c.autoFullTried) return false;
-    if(!rwFor(S.wkChat || S.wkModel) && capLeft() < (neurPerPhoto(S.wkChat || S.wkModel) || 5000) * 3) return false;
+    if(!rwFor() || rwCapLeft() < rwPer() * 3) return false;
     const previous = c.autoFullTried, attempt = Date.now();
     c.autoFullTried = attempt;
     try{ await saveChars(); }
@@ -3597,14 +3589,13 @@ JSON: {"face":0,"scene":0,"framing":0,"body":0,${fb ? '"bust":null,' : ''}"hair"
 }
 // 9.7: o refacere costă cât o poză nouă; pe 9B se reface doar ce e clar greșit (pe Eco, ieftin, rămân pragurile de dinainte)
 /* 8.25: cea mai bună din N. Asemănarea variază mult de la o generare la alta (74–87% pe același model), deci se fac
-   N variante în paralel (Worker), telefonul le măsoară gratuit fața și o păstrează pe cea mai apropiată de poza de profil.
-   Doar ea trece mai departe (retuș, verificare Haiku). N scade singur dacă limita zilnică de neuroni nu ajunge. */
+   N variante în paralel, telefonul le măsoară gratuit fața și o păstrează pe cea mai apropiată de poza de profil.
+   Doar ea trece mai departe (retuș, verificare Haiku). N scade singur dacă plafonul zilnic nu ajunge. */
 function bestN(c, opt = {}){
-  if(S.imgProv !== 'worker' || !c.photo || opt.together || useF3()) return 1;   // 9.43: FLUX 3 ține identitatea din prima (și costă cât ~10 klein)
-  const mdl = sceneModel(opt), per = neurPerPhoto(mdl) || 5000;
+  if(S.imgProv !== 'runware' || !c.photo || opt.together || useF3()) return 1;   // 9.43: FLUX 3 ține identitatea din prima (și costă cât ~10 klein)
+  const mdl = sceneModel(opt);
   let n = Math.max(1, Math.min(3, +(mdl === 'eco' ? S.bestOf : S.bestOf9 || '1') || 1));
-  if(rwFor(mdl)) while(n > 1 && rwCapLeft() < rwPer() * n) n--;   // 9.18: pe Runware limita e plafonul zilnic în $, nu neuronii
-  else while(n > 1 && capLeft() < per * n) n--;
+  while(n > 1 && rwCapLeft() < rwPer() * n) n--;   // limita e plafonul zilnic în $
   return n;
 }
 // 13.7 (2): pe Klein 9B KV schițele sunt ieftine și rapide: 6 în loc de 4 (dacă plafonul zilei ajunge pentru ~4 poze)
@@ -3669,7 +3660,7 @@ async function bestScene(c, shot, signal, corr, opt = {}){
    măsoară fața fiecăreia (face-api, gratuit) și o păstrează pe cea mai apropiată de poza de profil; (2) dacă și aceea e „altă față”
    (distanță > 0,5), încă o tură de 3; (3) retușul feței cu ACELAȘI model (9B pe Runware): doar fața e redesenată după poza de profil
    și lipită la loc; rămâne numai dacă telefonul măsoară că e mai aproape. Doar pentru pozele din chat (nu stories/statusuri). */
-const idBoostOn = (c, opt = {}) => S.idBoost !== 'off' && S.imgProv === 'worker' && !!c.photo && !opt.together && !isAuto(opt)
+const idBoostOn = (c, opt = {}) => S.idBoost !== 'off' && S.imgProv === 'runware' && !!c.photo && !opt.together && !isAuto(opt)
   && (c.stil || 'photo') === 'photo' && rwFor(sceneModel(opt));
 async function idBoost(c, shot, signal, corr, opt = {}){
   const n = Math.max(1, Math.min(3, Math.floor(rwCapLeft() / rwPer())));
@@ -3695,7 +3686,7 @@ async function idBoost(c, shot, signal, corr, opt = {}){
 async function makeScenePhoto(c, shot, signal, opt = {}){
   if(opt.publishDirect) return makeScenePhoto0(c,shot,signal,opt);
   photoWarm(c);   // 10.6 (C): modelele din telefon se încarcă în timp ce se generează poza (nu la deschiderea chatului)
-  if(lookOn(c, opt) && S.imgProv === 'worker') lookRefOf(c).catch(e => jErr(e,'makeScenePhoto'));   // 10.0
+  if(lookOn(c, opt) && S.imgProv === 'runware') lookRefOf(c).catch(e => jErr(e,'makeScenePhoto'));   // 10.0
   const portrait = c.photo, bodyKey = c.photoFull;
   const refDistance = async () => {
     if(!portrait || !bodyKey || opt.usePortraitBody) return null;
@@ -3716,7 +3707,7 @@ async function makeScenePhoto(c, shot, signal, opt = {}){
     let id = null; try{ id = await identityOf(c); }catch(e){jErr(e,'makeScenePhoto');}
     const T = idText(c, id, shot);
     if(r.fd === undefined && !opt.together && !opt.partner) r.fd = (await localFace(r.blob, c)).d;
-    r.gen = {eng:r.engine || (S.photoEngine === 'id' ? 'id' : 'creator'), mdl:useF3() ? 'FLUX 3' : (S.wkChat || S.wkModel) === 'eco' ? 'Klein 4B' : 'Klein 9B', refs:r.refs || (S.photoEngine === 'id' ? 'față + corp + unghiuri' : 'față'),
+    r.gen = {eng:r.engine || (S.photoEngine === 'id' ? 'id' : 'creator'), mdl:useF3() ? 'FLUX 3' : 'Klein 9B', refs:r.refs || (S.photoEngine === 'id' ? 'față + corp + unghiuri' : 'față'),
       src:T.src, look:T.t.slice(0, 600), fd:r.fd != null ? Math.round(r.fd * 1000) / 1000 : null, ret:!!r.retouched, bfix:!!r.bodyRetry,
       sheet:sheetPick(c, shot).map(s => SHEET_RO[s.ang]), bwarn:r.bodyWarn ?? null, flow:r.bounded ? 'direct' : 'legacy', fast:!!r.fast, tm:tmOn(opt) ? {...opt.tm.s} : null, dr:r.drafts || 0, dfd:r.draftFd != null ? Math.round(r.draftFd * 1000) / 1000 : null, fix:r.fixed || [], miss:opt.miss || '', corr:r.corr0 ? r.corr0.slice(0, 300) : ''};   // 9.83
     // portretul și poza întreagă: aceeași persoană? (chatul ia fața din portret)
@@ -3878,7 +3869,7 @@ async function makeScenePhoto0(c, shot, signal, opt = {}){
     if(x.bd !== undefined || o.together || o.partner || framingOf(shot).k === 'close' || (c.stil || 'photo') !== 'photo') return x;
     const refs = await photoBodySigs(c,o).catch(e => (jErr(e,'gen'),[])); if(!refs.length) return x;
     x.bd = await bodyMatch(c, await measuredBody(x.blob).catch(e => (jErr(e,'gen'),null)), refs, o.chatIdentity);
-    if(x.bd == null || x.bd <= bodyMax(c) || corr === 'body' || localFixOn(c, o) || o.usePortraitBody || (!rwFor(S.wkChat || S.wkModel) && !useF3())) return x;   // 9.85: cu repararea țintită, corpul se repară întâi local
+    if(x.bd == null || x.bd <= bodyMax(c) || corr === 'body' || localFixOn(c, o) || o.usePortraitBody || (!rwFor() && !useF3())) return x;   // 9.85: cu repararea țintită, corpul se repară întâi local
     try{
       pstage(signal, '🧍 Corpul nu seamănă cu poza întreagă, mai încearcă', 94);
       let id = null; try{ id = await identityOf(c); }catch(e){jErr(e,'gen');}
@@ -3952,7 +3943,7 @@ async function makeScenePhoto0(c, shot, signal, opt = {}){
   }
   const bodyBad = y => y && y.bd != null && y.bd > bodyGate(c);   // 9.85 (6): garanția de corp, măsurată în telefon
   const bad = x => x && ((opt.chatIdentity && x.hairLooksWet === true) || (!opt.together && !opt.partner && exposureMode(shot)==='clothed' && !!anatomyIssue(x,shot)) || x.face < 8 || x.scene < 6 || x.framing < 5 || (x.asked != null && x.asked < 8) || (x.body != null && x.body < 7 && !(a.fixed && a.fixed.includes('corp') && a.bd != null && a.bd <= bodyMax(c))) || (x.hair != null && x.hair < 6) || (x.marks != null && x.marks < 6) || (x.hands != null && x.hands < 5) || (x.mustMiss && x.mustMiss.length > 0) || bodyBad(a));   // 9.85: corpul reparat și confirmat prin măsurare nu mai cere poză nouă   // 9.39: corectare corp înainte de refacerea scenei
-  if(!bad(a.check) || (!rwFor(S.wkChat || S.wkModel) && capLeft() < (neurPerPhoto(S.wkChat || S.wkModel) || 5000))) return a;
+  if(!bad(a.check) || !rwFor()) return a;
   let b;
   try{ b = await gen([opt.chatIdentity && a.check.hairLooksWet === true ? 'Restore naturally dry hair as in the portrait, with the same hairstyle and color.' : '',(!opt.together && !opt.partner && exposureMode(shot)==='clothed' && anatomyIssue(a.check,shot) ? 'Correct the camera geometry and visible limbs; '+(a.check.anatomy?.evidence||'') : a.check.fix) || (bodyBad(a) ? '' : 'follow the scene and keep the face of the reference'), bodyBad(a) ? 'the body must be exactly the body of the full-body reference: the same build, weight and proportions' : '', corr0].filter(Boolean).join('; '), opt); addUsage(c.id, imgPrice(), 'img', null, opt.tag || 'poze'); }
   catch(e){ if(stopPhotoRetry(e)) throw e; return a; }
@@ -3967,9 +3958,6 @@ async function makeScenePhoto0(c, shot, signal, opt = {}){
   if(corr0) best.corr0 = corr0;
   return best;
 }
-let wkSimple = false;   // 7.2: Worker-ul a refuzat 2 repere în sesiunea asta
-let lastImgModel = '';  // 7.3: modelul folosit la ultima poză (pentru cost)
-let lastImgProv = '';   // 8.3: furnizorul folosit la ultima poză (fal pentru chat)
 function isImagePolicyError(e){
   const m = String(e && e.message || e || '').toLowerCase();
   return /(?:\b3030\b|image_other|nsfw|not safe for work|content.?policy|safety filter|safety.?check|moderation|sexual content|explicit content|prohibited content|content blocked|prompt blocked|unsafe prompt|nudity is not allowed|violat(?:es|ion) (?:the )?(?:policy|guidelines)|flagged as)/i.test(m);
@@ -3982,74 +3970,22 @@ async function genImage(prompt, ref, signal, ref2, opt = {}){
     if(live && live.stage && live.stage.p >= 95 && busy && busy.signal === signal){ live.stage.pv = 50; }   // a doua încercare: bara coboară la jumătate
     pstage(signal, live && live.stage && live.stage.p >= 95 ? '🔁 Nu-i place, mai face una' : '📸 Face poza', 92);
   }
-  const prov = opt.prov || S.imgProv; lastImgProv = prov;
-  if(prov === 'worker'){
-    const model = opt.model || S.wkModel || 'eco';
-    // 9.18: „Fidel · 9B” prin Runware (același model, aceleași repere, același prompt); la eroare sau plafon, cade pe Cloudflare
-    const allR = allRw() && !opt.cf;
-    if(!opt.cf && (opt.rw ? rwReady() : rwFor(model))){
-      try{ return await rwImage(prompt, ref, ref2, opt, signal, model); }
-      catch(e){ if(e.name === 'AbortError' || opt.rw || opt.referenceJob || e.deliveryPending) throw e; if(isImagePolicyError(e)) throw Object.assign(new Error('Furnizorul Runware a blocat cererea din cauza regulilor de conținut. Nu încerc aceeași cerere pe alt furnizor; modifică solicitarea sau verifică politica modelului.'), {photoKind:'provider'}); rwFailed(e); if(allR && !(await cfFreeOk(model, opt.size))) throw e; }
-    } else if(allR && !(await cfFreeOk(model, opt.size))){
-      // 9.37: fără Runware (plafon atins / cheie lipsă) și fără rezervă gratuită: poza se oprește, nu merge pe Cloudflare
-      const capHit = rwReady() && rwCapLeft() < rwPer();
-      const e = new Error(capHit ? `Ai atins plafonul zilnic Runware (${usd(rwDay().usd)} azi). Pozele revin mâine, sau mărește plafonul din Setări → Poze.` : 'Runware nu e gata: verifică cheia RUNWARE_KEY din Worker (Setări → Poze).');
-      e.cap = true; throw e;
-    }
-    if(!S.wkBase) throw new Error('Lipsește adresa Worker-ului în Setări → Poze.');
-    await checkCap(model, opt.size);
-    // 7.2: la o eroare de server Cloudflare (5xx, de ex. 3043) reîncearcă singur, tot mai simplu:
-    //   1) poza de profil 768 px + fața (2 repere)  2) doar poza de profil 512 px  3) + prompt scurtat
-    // dacă merge doar varianta simplă, o folosim până la următoarea pornire (wkSimple)
-    // 7.3: reperul unic merge la 1024 px (fața are de 4 ori mai mulți pixeli decât la 512); testul din Setări fixează S.wkRef
-    let steps = [];
-    if(opt.force) steps = [opt.force];
-    else {
-      if(ref && ref2 && !wkSimple && S.wkRef !== 'one') steps.push({two:true});
-      steps.push({two:false, px:512}, {two:false, px:512, short:true});
-    }
-    let lastErr;
-    for(let i = 0; i < steps.length; i++){
-      const st = steps[i];
-      let p = prompt;
-      if(!st.two) p = opt.p1 || p.replace(/,? ?image 2 is a close-up of the same face\. ?/i, ' ').replace(/the reference images: image 1 is the profile photo \(whole appearance\),/i, 'the reference image (the profile photo).');
-      if(st.short && p.length > 1100) p = p.slice(0, 1100).replace(/[^.]*$/, '');
-      const fd = new FormData();
-      fd.append('prompt', p); fd.append('model', model); fd.append('size', opt.size || S.wkSize || '768x1024');
-      fd.append('seed', String(Math.floor(Math.random() * 1e9)));
-      // 8.3: 2 repere = fața (image) + poza pătrată (image_1); reper unic = poza pătrată (ref2), sau ref dacă nu există
-      const one = opt.one || (!st.two && ref2 ? ref2 : ref);
-      if(st.two && ref){ fd.append('image', await toJpeg(ref, opt.px1 || 768, .94), 'ref.jpg'); if(ref2) fd.append('image_1', await toJpeg(ref2, opt.px2 || 768, .94), 'face.jpg');
-        for(const [i, x] of (opt.extra || []).slice(0, 2).entries()) fd.append('image_' + (i + 2), await toJpeg(x, 512, .92), 'ref' + (i + 2) + '.jpg'); }
-      else if(one) fd.append('image', await toJpeg(one, st.px || 512, .92), 'ref.jpg');
-      const r = await fetch(wkUrl() + '/images/generations?bin=1', {method:'POST', signal, body:fd,
-        headers: S.wkTok ? {authorization:'Bearer ' + S.wkTok.trim()} : {}});
-      if(r.ok){
-        // 9.18: Worker-ul v9 poate întoarce poza direct (fără base64), dacă modelul o dă așa; v8 întoarce JSON
-        const bin = /^image\//.test(r.headers.get('content-type') || '') ? await r.blob() : null;
-        const d = bin ? null : await r.json();
-        const b = bin ? 'bin' : d.data?.[0]?.b64_json; if(!b) throw new Error('Worker-ul n-a întors imagine.');
-        if(!opt.force && i > 0 && steps[0].two && !wkSimple){ wkSimple = true; console.warn('Worker: 2 repere au dat eroare, folosesc doar poza de profil'); }
-        lastImgModel = model;
-        neurAdd(neurPerPhoto(model, opt.size) || 5000, opt.why);
-        return bin || b64ToBlob(b, 'image/png');
-      }
-      lastErr = await errText(r);
-      if(isImagePolicyError(lastErr)) throw Object.assign(new Error(lastErr), {photoKind:'provider'});
-      if(opt.force || r.status < 500 || i === steps.length - 1) break;   // 4xx (cheie, limită, filtru): nu are rost să reîncercăm
-      await new Promise(res => setTimeout(res, 1200 + i * 800));
-    }
-    if(/\b30(43|40)\b|internal server error|out of capacity/i.test(lastErr || '')) throw new Error('Cloudflare a avut o eroare internă (' + ((lastErr.match(/\b30\d\d\b/) || ['5xx'])[0]) + '), chiar după 3 încercări. De obicei trece în câteva minute; apasă Reîncearcă.');
-    throw new Error(lastErr);
+  if(S.imgProv !== 'runware') throw new Error('Pozele sunt oprite. Pornește-le din Setări.');
+  if(!rwReady()) throw Object.assign(new Error('Lipsește cheia Runware. Pune-o în Setări → Claude și chei.'), {cap:true});
+  if(rwCapLeft() < rwPer()) throw Object.assign(new Error(`Ai atins plafonul zilnic Runware (${usd(rwDay().usd)} azi). Pozele revin mâine, sau mărește plafonul din Setări → Poze.`), {cap:true});
+  const model = opt.model || S.wkChat || 'ancorat';
+  try{ return await rwImage(prompt, ref, ref2, opt, signal, model); }
+  catch(e){
+    if(e.name === 'AbortError' || opt.rw || opt.referenceJob || e.deliveryPending) throw e;
+    if(isImagePolicyError(e)) throw Object.assign(new Error('Furnizorul Runware a blocat cererea din cauza regulilor de conținut. Modifică solicitarea sau verifică politica modelului.'), {photoKind:'provider'});
+    rwFailed(e); throw e;
   }
-  throw new Error('Pozele sunt oprite. Pornește-le din Setări.');
 }
 
-/* ═════════ ⚡ 9.18 Runware: „Fidel · 9B” la alt furnizor ═════════
-   Același model (FLUX.2 klein 9B, runware:400@2), aceleași repere (fața + poza de profil + până la 2 unghiuri), același prompt,
-   aceeași mărime și PNG ca pe Cloudflare, fără accelerare (acceleration:none). Cost real per poză citit din răspuns (includeCost).
-   Cheia: în Worker (secretul RUNWARE_KEY, ruta /v1/proxy/runware) sau, opțional, în telefon. Plafon zilnic în $; la eroare
-   sau plafon atins, poza merge pe Cloudflare ca înainte. */
+/* ═════════ ⚡ 9.18 Runware ═════════
+   Toate pozele: FLUX.2 klein 9B (runware:400@2), cu reperele (fața + poza de profil + până la 2 unghiuri), fără accelerare.
+   Cheia stă în telefon; costul real al fiecărei poze se citește din răspuns (includeCost); plafon zilnic în $.
+   17.48: Cloudflare (Worker, neuroni, seif, notificări) a ieșit complet din aplicație. */
 const RW_KL = 'runware:400@2', RW_KV = 'runware:400@6', RW_URL = 'https://api.runware.ai/v1';
 // 11.6 (K1): FLUX.2 klein 9B KV = același model 9B, cu reperele calculate o dată și ținute în memorie între pași (până la ~2,5× mai repede
 // cu repere, același preț). Revine singur la klein 9B (o săptămână) dacă Runware refuză modelul; „Klein 9B clasic” din Setări îl alege mereu.
@@ -4057,31 +3993,16 @@ const RW_KL = 'runware:400@2', RW_KV = 'runware:400@6', RW_URL = 'https://api.ru
 const rwKlein = () => S.photoModel === 'kleinkv' && !(S.kvBad && Date.now() - S.kvBad < 7 * 864e5) ? RW_KV : RW_KL;
 const usd4 = v => '$' + (+v || 0).toFixed(4);   // costurile Runware sunt fracțiuni de cent
 const RW_CAP = {'0.25':.25, '0.5':.5, '1':1, none:Infinity};
-let rwFails = 0, rwFailT = 0, rwToastT = 0;
-const rwDirect = () => !vaultOn() && !!String(S.rwKey || '').trim();
-const rwReady = () => rwDirect() || (!!String(S.wkBase || '').trim() && !!String(S.wkTok || '').trim() && !(S.vaultHas && S.vaultHas.runware === false));
+let rwToastT = 0;
+const rwReady = () => !!String(S.rwKey || '').trim();
 function rwDay(){ const d = new Date().toISOString().slice(0, 10); if(!S.rwBy || S.rwBy.d !== d) S.rwBy = {d, usd:0, n:0}; return S.rwBy; }
 const rwPer = () => S.rwAvg > 0 ? S.rwAvg : .004;                       // estimare până la primele poze reale
 const rwCapLeft = () => (RW_CAP[S.rwCap] ?? .5) - rwDay().usd;
-const rwPaused = () => rwFails >= 3 && Date.now() - rwFailT < 10 * 60e3;   // 3 erori la rând: 10 minute pe Cloudflare, apoi încearcă iar
-/* 9.37: „Totul pe Runware” (S.imgRoute = 'rw'): orice poză (și Eco: avatare, retușuri, expresii, creator, stories) merge pe Runware,
-   cu FLUX.2 klein 9B, iar Cloudflare Workers AI (neuronii) nu mai e folosit deloc, în afară de rezerva aleasă de tine
-   (S.cfFallback = 'free': doar cât intră în cei 10.000 de neuroni gratuiți de azi). Worker-ul rămâne doar intermediar (cheile, notificările). */
-const allRw = () => S.imgRoute === 'rw' && S.rw === 'on' && S.imgProv === 'worker';
-const rwFor = model => S.rw === 'on' && S.imgProv === 'worker' && (model === 'ancorat' || S.imgRoute === 'rw') && rwReady() && (S.imgRoute === 'rw' || !rwPaused()) && rwCapLeft() >= rwPer();
-// rezerva pe Cloudflare, doar în cota gratuită de azi (cu cât rămâne după estimarea poziei)
-async function cfFreeOk(model, size){
-  if(S.cfFallback !== 'free' || !S.wkBase) return false;
-  try{ await fetchNeurons(); }catch(e){jErr(e,'cfFreeOk');}
-  neurCalc(); return 10000 - neurToday >= (neurPerPhoto(model, size) || 5000);
-}
-function rwFailed(e){
-  rwFails++; rwFailT = Date.now();
-  if(Date.now() - rwToastT > 5 * 60e3){ rwToastT = Date.now(); toast('⚡ ' + String(e.message).slice(0, 140) + (allRw() ? (S.cfFallback === 'free' ? ' Încerc pe Cloudflare, doar în cota gratuită.' : ' Pozele sunt doar pe Runware (rezerva Cloudflare e oprită).') : ' Poza merge pe Cloudflare.'), 6000); }
-}
+const rwFor = () => S.imgProv === 'runware' && rwReady() && rwCapLeft() >= rwPer();
+function rwFailed(e){ if(Date.now() - rwToastT > 5 * 60e3 && !isCredit(e)){ rwToastT = Date.now(); toast('⚡ ' + String(e.message).slice(0, 180), 6000); } }
 function rwSize(size){ return String(size || S.wkSize || '768x1024').split('x').map(v => Math.min(2048, Math.max(128, Math.round((parseInt(v, 10) || 1024) / 16) * 16))); }
 async function runwareInputImages(ref, ref2, opt){
-  // aceleași repere ca pe Worker: 2 repere = fața (image) + poza de profil (image_1) + unghiurile; reper unic = poza de profil
+  // 2 repere = fața (image) + poza de profil (image_1) + unghiurile; reper unic = poza de profil
   const two = opt.force ? !!opt.force.two && !!ref : !!(ref && ref2), refs = [];
   if(two){ refs.push(await toJpegC(ref, opt.px1 || 512, .92)); if(ref2) refs.push(await toJpegC(ref2, opt.px2 || 512, .92)); for(const x of (opt.extra || []).slice(0, 2)) refs.push(await toJpegC(x, opt.pxX || 768, .94)); }
   else { const one = opt.one || (ref2 || ref); if(one) refs.push(await toJpegC(one, (opt.force && opt.force.px) || 1024, .92)); }
@@ -4092,7 +4013,6 @@ async function rwImage(prompt, ref, ref2, opt, signal, model){
   const p = two ? prompt : (opt.p1 || prompt.replace(/,? ?image 2 is a close-up of the same face\. ?/i, ' '));
   const [w, h] = rwSize(opt.size);
   const blob = await rwRun(p, refs, w, h, signal, rwKlein(), opt.multi || 1, undefined, opt.referenceJob);
-  lastImgProv = 'runware'; lastImgModel = model;
   return blob;
 }
 /* 9.43: 💎 FLUX 3 Image pe Runware (bfl:flux@3-image): model mare, făcut pentru editare și pentru a păstra aceeași persoană din
@@ -4102,15 +4022,14 @@ const RW_F3 = 'bfl:flux@3-image';
 const F3_SIZES = [[1168, 496], [1088, 544], [1024, 576], [944, 624], [912, 656], [880, 672], [864, 688], [768, 768], [688, 864], [672, 880], [656, 912], [624, 944], [576, 1024], [544, 1088], [496, 1168]];
 function f3Size(size){ const [w, h] = String(size || '768x1024').split('x').map(Number), r = (w || 3) / (h || 4); return F3_SIZES.slice().sort((a, b) => Math.abs(Math.log(a[0] / a[1] / r)) - Math.abs(Math.log(b[0] / b[1] / r)))[0]; }
 if(S.photoModel === 'klein2') S.photoModel = 'klein';   // 12.0: „clasic” e acum implicitul
-const useF3 = () => S.photoModel === 'flux3' && S.rw === 'on' && S.imgProv === 'worker' && rwReady() && rwCapLeft() >= .05;
+const useF3 = () => S.photoModel === 'flux3' && S.imgProv === 'runware' && rwReady() && rwCapLeft() >= .05;
 async function f3Image(prompt, refs, size, signal, why){
-  if(!rwReady()) throw new Error('Runware nu e gata: verifică cheia RUNWARE_KEY (Setări → Poze).');
+  if(!rwReady()) throw new Error('Lipsește cheia Runware. Pune-o în Setări → Claude și chei.');
   if(rwCapLeft() < .05){ const e = new Error(`Ai atins plafonul zilnic Runware (${usd(rwDay().usd)} azi). Mărește-l din Setări → Poze sau revino mâine.`); e.cap = true; throw e; }
   if(why !== 'quiet') pstage(signal, '💎 Face poza (FLUX 3)', 92);
   const [w, h] = f3Size(size), jp = [];
   for(const b of (refs || []).filter(Boolean).slice(0, 10)) jp.push(await toJpeg(b, 1024, .92));
   const blob = await rwRun(prompt, jp, w, h, signal, RW_F3);
-  lastImgProv = 'runware'; lastImgModel = 'flux3';
   return blob;
 }
 // 9.90: Runware supraîncărcat / pauză de rețea → încă 2 încercări (după 2 s și 5 s), cu altă cerere; restul erorilor, imediat
@@ -4212,9 +4131,9 @@ async function rwReadImages(rows,signal){
 /* 13.4: rezultatul unei cereri „async”: întreabă Runware (getResponse) până e gata. Timpul în care telefonul a ținut aplicația
    pe pauză nu se numără (cel mult 5 s pe pas); o întrerupere a rețelei doar amână întrebarea, nu retrimite (și nu replătește) poza. */
 const RW_POLL_MAX = 240e3;
-async function rwPoll(task, signal, initial = [], direct = rwDirect(), once = false){
-  const want = task.numberResults || 1, hdr = {'content-type':'application/json', authorization:'Bearer ' + String(direct ? S.rwKey : S.wkTok).trim()};
-  const url = direct ? RW_URL : wkUrl() + '/proxy/runware/v1';
+async function rwPoll(task, signal, initial = [], once = false){
+  const want = task.numberResults || 1, hdr = {'content-type':'application/json', authorization:'Bearer ' + String(S.rwKey).trim()};
+  const url = RW_URL;
   const images = new Map();
   const collect = rows => { for(const x of rows.filter(RW_IMAGE_RESULT)) images.set(x.imageUUID || x.imageURL || x.imageDataURI || x.imageBase64Data,x); };
   collect(initial);
@@ -4230,10 +4149,8 @@ async function rwPoll(task, signal, initial = [], direct = rwDirect(), once = fa
       const tac = new AbortController(), tt = setTimeout(() => tac.abort(), 20000), on = () => tac.abort();
       if(signal) signal.addEventListener('abort', on, {once:true});
       try{ const r = await fetch(url, {method:'POST', signal:tac.signal, headers:hdr, body:JSON.stringify([{taskType:'getResponse', taskUUID:task.taskUUID}])});
-        if(!direct && [403,404].includes(r.status)) throw rwPending(task,'Verifică accesul la Worker și versiunea lui pentru a recupera imaginile Runware.');
         if(!r.ok && r.status !== 400) throw Error('HTTP ' + r.status);
-        d = await r.json();
-        if(!direct && r.status === 400 && /Doar imageInference/i.test(String(d?.error?.message || d?.error || d?.message || ''))) throw rwPending(task,'Instalează Worker-ul din această versiune pentru a recupera imaginile Runware.'); }
+        d = await r.json(); }
       finally{ clearTimeout(tt); if(signal) signal.removeEventListener('abort', on); }
     }catch(e){ stop(); if(e.deliveryPending) throw e; if(once || ++net > 60) break; wait = 2000; continue; }
     net = 0;
@@ -4311,24 +4228,23 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedS
     : {taskType:'imageInference', taskUUID:crypto.randomUUID(), model:mdl, positivePrompt:String(prompt).slice(0, 10000),
     width:w, height:h, numberResults:Math.max(1, Math.min(4, n || 1)), outputType:'base64Data', outputFormat:'JPG', outputQuality:94, includeCost:true, acceleration:'none',
     seed:fixedSeed ?? Math.floor(Math.random() * 4294967295)};   // 9.86: JPG (de ~5 ori mai puțin de descărcat); n rezultate într-o singură cerere
-  if(rwDirect() && !window.__rwSync) task.deliveryMethod = 'async';   // 13.4: Runware o face mai departe și când telefonul pune aplicația pe pauză
+  if(!window.__rwSync) task.deliveryMethod = 'async';   // 13.4: Runware o face mai departe și când telefonul pune aplicația pe pauză
   if(refs.length) task.inputs = {referenceImages: await Promise.all(refs.slice(0, f3 ? 10 : 4).map(async b => 'data:image/jpeg;base64,' + await b64C(b)))};
   const referenceManifest = await rwReferenceManifest(refs.slice(0,f3 ? 10 : 4));
-  const direct = rwDirect(), url = direct ? RW_URL : wkUrl() + '/proxy/runware/v1';
   if(referenceJob){
     if(DB.restoreTask) throw Error('Așteaptă terminarea restaurării înainte de a porni generarea.');
-    const record = {taskUUID:task.taskUUID,numberResults:task.numberResults,direct,at:Date.now()};
+    const record = {taskUUID:task.taskUUID,numberResults:task.numberResults,at:Date.now()};
     if(claimReference) await DB._req('readwrite', store => store.add(record,referenceJob));
     else await DB.set(referenceJob,record);
   }
-  const pjob = photoJobFor(task, signal, referenceJob); await photoJobSent(pjob, task, direct);   // 17.30
+  const pjob = photoJobFor(task, signal, referenceJob); await photoJobSent(pjob, task);   // 17.30
   const t0 = performance.now();
   const tac = new AbortController(), tT = setTimeout(() => tac.abort(), RW_TO.ms), onAb = () => tac.abort();   // 10.8: limită de timp
   if(signal){ if(signal.aborted) tac.abort(); else signal.addEventListener('abort', onAb, {once:true}); }
   const late = () => tac.signal.aborted && !(signal && signal.aborted);
   let r, d = null;
   try{
-    try{ r = await fetch(url, {method:'POST', signal:tac.signal, headers:{'content-type':'application/json', authorization:'Bearer ' + (direct ? S.rwKey : S.wkTok).trim()}, body:safeJSON([task])}); }
+    try{ r = await fetch(RW_URL, {method:'POST', signal:tac.signal, headers:{'content-type':'application/json', authorization:'Bearer ' + S.rwKey.trim()}, body:safeJSON([task])}); }
     catch(e){ if(e.name === 'AbortError' && !late()) throw e; throw rwPending(task,'Conexiunea Runware s-a întrerupt. Cererea poate fi încă în lucru.'); }
     try{ d = await r.json(); }catch(e){jErr(e,'rwRun1');}
     if(late()) throw rwPending(task,'Runware a depășit timpul de răspuns. Cererea poate fi încă în lucru.');
@@ -4340,25 +4256,23 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedS
   if(!initial.length && !processing && (!r.ok || errs?.length || !Array.isArray(d?.data))){
     if(r.status >= 500 || r.ok && !errs?.length) throw rwPending(task,'Runware a răspuns incomplet. Cererea poate fi încă în lucru.');
     if(referenceJob) await DB.set(referenceJob,{done:true,reason:'Runware a refuzat cererea'});
-    if(!direct && r.status === 404) throw new Error('Worker-ul nu știe încă de Runware: pune codul nou (v9) din cloudflare-worker-simplu.js.');
-    if(!direct && r.status === 501){ S.vaultHas = {...(S.vaultHas || {}), runware:false}; saveSettings(); throw new Error('Worker-ul n-are cheia Runware: adaugă secretul RUNWARE_KEY.'); }
     const e0 = errs && errs[0], m = typeof e0 === 'string' ? e0 : (e0 && (e0.message || e0.code)) || ('HTTP ' + r.status);
     const er = new Error('Runware: ' + String(m).slice(0, 200) + (/credit|balance|insufficient/i.test(m) ? ' (reîncarcă creditul în contul Runware).' : '.'));
     // 9.91: cât cere Runware să așteptăm (retryAfter în corp sau Retry-After în antet), la coada modelului plină
     const ra = +((e0 && typeof e0 === 'object' && e0.retryAfter) || r.headers.get('retry-after') || 0); if(ra > 0) er.retryAfter = Math.min(30, ra);
     if(fixedSeed == null && mdl === RW_KV && [400, 404, 422].includes(r.status) && /\bmodel\b|\bAIR\b|air ?id|unsupported model|not (found|available)/i.test(String(m))){ S.kvBad = Date.now(); S.kvBadWhy = String(m).slice(0, 90); saveSettings(); return await rwRun1(prompt, refs, w, h, signal, RW_KL, n, undefined, referenceJob); }
-    er.code = e0 && typeof e0 === 'object' ? e0.code || '' : ''; er.status = r.status; throw er;
+    er.code = e0 && typeof e0 === 'object' ? e0.code || '' : ''; er.status = r.status; creditHit('r', er); throw er;
   }
   let its = initial;
   if((processing || task.deliveryMethod === 'async') && its.length < task.numberResults){
-    try{ its = await rwPoll(task,signal,initial,direct); }
+    try{ its = await rwPoll(task,signal,initial); }
     catch(e){ if(referenceJob && e.deliveryFailed) await DB.set(referenceJob,{done:true,reason:e.message}); throw e; }
   }
   if(!its.length) throw rwPending(task,'Runware nu a întors imaginea în răspunsul inițial.');
   let blobs;
   try{ blobs = await rwReadImages(its,signal); }
   catch(e){ if(e.name === 'AbortError') throw e; throw rwPending(task,String(e.message || e)); }
-  if(referenceJob) await DB.set(referenceJob,{taskUUID:task.taskUUID,numberResults:task.numberResults,direct,images:blobs});
+  if(referenceJob) await DB.set(referenceJob,{taskUUID:task.taskUUID,numberResults:task.numberResults,images:blobs});
   await photoJobGot(pjob, blobs[0]);
   const cost = its.reduce((a, x) => a + (+x.cost || 0), 0) / its.length;   // pe imagine
   if(cost >= 0 && cost < 1){
@@ -4367,7 +4281,7 @@ async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedS
     else S.f3Avg = S.f3Avg > 0 ? S.f3Avg * .8 + cost * .2 : cost;
     S.rwLast = {usd:cost, ms:Math.round(performance.now() - t0), w, h, refs:refs.length}; saveSettings();
   }
-  rwFails = 0; rwLastMdl = mdl;   // 13.3: fiecare cerere, cu timpul ei
+  creditBack('r'); rwLastMdl = mdl;   // 13.3: fiecare cerere, cu timpul ei
   rwCalls.push({i:++rwCallN, ms:Math.round(performance.now() - t0), mdl, w, h, n:its.length, refs:refs.length, taskUUID:task.taskUUID, lane:signal?'foreground':'background'}); if(rwCalls.length > 60) rwCalls.shift();
   for(const b of blobs) rwImageMeta.set(b,{taskUUID:task.taskUUID,model:mdl,refs:task.inputs?.referenceImages?.length || 0,w,h,referenceManifest,prompt:task.positivePrompt,params:{seed:task.seed,numberResults:task.numberResults,outputFormat:task.outputFormat,outputQuality:task.outputQuality,settings:task.settings,acceleration:task.acceleration}});
   return n > 1 ? blobs : blobs[0];
@@ -4378,7 +4292,7 @@ function tmRest(t){ if(!t || !t.total) return ''; const gen = ['schite', 'varian
 // 13.3: modelul real al ultimei poze și starea KV
 const kvOff = () => !!(S.kvBad && Date.now() - S.kvBad < 7 * 864e5);
 const kvWhy = () => kvOff() ? `Runware a refuzat KV pe ${new Date(S.kvBad).toLocaleDateString('ro-RO')}${S.kvBadWhy ? ` („${S.kvBadWhy}”)` : ''}; revine singur pe ${new Date(S.kvBad + 7 * 864e5).toLocaleDateString('ro-RO')}` : '';
-const kleinLbl = () => lastImgProv !== 'runware' ? 'Klein 9B (Cloudflare)' : rwLastMdl === RW_KV ? 'Klein 9B KV' : S.photoModel === 'kleinkv' ? `Klein 9B clasic (în loc de KV: ${kvWhy() || 'KV indisponibil'})` : 'Klein 9B';
+const kleinLbl = () => rwLastMdl === RW_KV ? 'Klein 9B KV' : S.photoModel === 'kleinkv' ? `Klein 9B clasic (în loc de KV: ${kvWhy() || 'KV indisponibil'})` : 'Klein 9B';
 function kvDraw(){
   const e = $('#stKvSt'); if(!e) return;
   if(S.photoModel !== 'kleinkv'){ e.hidden = true; return; }
@@ -4388,29 +4302,19 @@ function kvDraw(){
 }
 function drawRw(){
   kvDraw();   // 13.3
-  const w = $('#stRwWrap'); if(!w) return;
-  w.hidden = S.imgProv !== 'worker';
-  for(const id of ['stRwBox', 'stRwMain', 'stVidMain', 'stVidMore']) $('#' + id).hidden = S.rw !== 'on';   // 17.38
-  const h = $('#stRwHint'), cf = neurPerPhoto('ancorat') || 1455;
-  if(S.rw !== 'on'){ h.innerHTML = `Cloudflare: ~${Math.round(cf).toLocaleString('ro-RO')} neuroni pe poză 9B (cam ${Math.floor(10000 / cf)} pe zi gratuit, apoi ~${usd(cf * NEUR_USD)} pe poză). Runware rulează același model, de câteva ori mai ieftin.`; }
-  else {
-    const n = S.idBoost !== 'off' ? 4 : 1;
-    h.innerHTML = `Același model ca pe Cloudflare. ${S.rwAvg > 0 ? `Cost real: <b>${usd4(S.rwAvg)}</b> pe imagine` : 'Estimat ~$0,002–0,004 pe imagine'}${n > 1 ? ` (~${usd4(rwPer() * n)} pe poză cu identitate maximă)` : ''}. ${S.rwPhoto && S.rwPhoto.n ? `<br>💵 O poză din chat te costă în medie <b>${usd4(S.rwPhoto.avg)}</b> (~${S.rwPhoto.gens.toFixed(1).replace('.', ',')} generări: variante, retuș, refaceri; din ${S.rwPhoto.n} poze).` : ''}<br>${S.imgRoute === 'rw' ? (S.cfFallback === 'free' ? 'Totul pe Runware. Dacă Runware nu răspunde sau atingi plafonul, poza se face pe Cloudflare doar cât intră în cota gratuită de azi (fără cost).' : 'Totul pe Runware. Dacă Runware nu răspunde sau atingi plafonul, poza se oprește cu un mesaj; Cloudflare nu mai e folosit deloc pentru poze.') : 'Doar pozele 9B merg pe Runware. Eco (avatare, retușuri, expresii) și pozele de rezervă se fac pe Cloudflare.'}`
-      + (rwDirect() ? '' : !S.wkBase ? '<br>⚠️ Pune adresa Worker-ului sau cheia Runware în telefon.' : '<br>Cheia: secretul <b>RUNWARE_KEY</b> din Worker.');
-    const day = rwDay(), cap = RW_CAP[S.rwCap] ?? .5, pc = Number.isFinite(cap) ? Math.min(100, day.usd / cap * 100) : 0;
-    $('#stRwDay').innerHTML = `Azi pe Runware: <b>${usd(day.usd)}</b> · ${day.n} ${day.n === 1 ? 'imagine' : 'imagini'}${Number.isFinite(cap) ? ' · plafon $' + cap.toFixed(2).replace('.', ',') + `<div class="bar"><i style="width:${pc}%"></i></div>` : ' · fără plafon'}`
-      + (S.rwLast ? `<div style="margin-top:6px;font-size:12px;color:var(--tx3)">Ultima: ${usd4(S.rwLast.usd)} · ${(S.rwLast.ms / 1000).toFixed(1).replace('.', ',')} s · ${S.rwLast.w}×${S.rwLast.h} · ${S.rwLast.refs} repere</div>` : '');
-  }
+  const day = rwDay(), cap = RW_CAP[S.rwCap] ?? .5, pc = Number.isFinite(cap) ? Math.min(100, day.usd / cap * 100) : 0, el = $('#stRwDay'); if(!el) return;
+  el.innerHTML = `Azi: <b>${usd(day.usd)}</b> · ${day.n} ${day.n === 1 ? 'imagine' : 'imagini'}${Number.isFinite(cap) ? ' · plafon $' + cap.toFixed(2).replace('.', ',') + `<div class="bar"><i style="width:${pc}%"></i></div>` : ' · fără plafon'}`
+    + (S.rwPhoto && S.rwPhoto.n ? `<div style="margin-top:6px;font-size:12px;color:var(--tx3)">O poză din chat te costă în medie ${usd4(S.rwPhoto.avg)} (~${S.rwPhoto.gens.toFixed(1).replace('.', ',')} generări, din ${S.rwPhoto.n} poze).</div>` : '')
+    + (S.rwLast ? `<div style="margin-top:6px;font-size:12px;color:var(--tx3)">Ultima: ${usd4(S.rwLast.usd)} · ${(S.rwLast.ms / 1000).toFixed(1).replace('.', ',')} s · ${S.rwLast.w}×${S.rwLast.h} · ${S.rwLast.refs} repere</div>` : '');
 }
 async function rwTest(){
   for(const [id, k] of Object.entries(FIELDS)) S[k] = $('#' + id).value.trim(); saveSettings();
   const r = $('#stRwRes'); r.className = 'status'; r.innerHTML = '<span class="spin"></span> Generez o poză de test pe Runware…';
   try{
-    if(S.vaultHas && S.vaultHas.runware === false){ delete S.vaultHas.runware; rwFails = 0; }   // poate ai pus între timp secretul în Worker
-    if(!rwReady()) throw new Error('Pune cheia Runware în Worker (RUNWARE_KEY) sau aici, în telefon.');
+    if(!rwReady()) throw new Error('Pune cheia Runware în Setări → Claude și chei.');
     const b = await rwRun('a cup of coffee on a wooden table by a window, morning light, real smartphone photo', [], 512, 512, null);
     r.className = 'status ok';
-    r.innerHTML = `✓ Runware merge${S.rwLast ? ` · ${usd4(S.rwLast.usd)} · ${(S.rwLast.ms / 1000).toFixed(1).replace('.', ',')} s` : ''}.<br><img src="${URL.createObjectURL(b)}" style="width:140px;border-radius:12px;margin-top:8px" alt=""><br><span class="hint">Pentru fața personajului tău: „🔬 Compară pe personajul meu” (pune 9B Cloudflare lângă 9B Runware).</span>`;
+    r.innerHTML = `✓ Runware merge${S.rwLast ? ` · ${usd4(S.rwLast.usd)} · ${(S.rwLast.ms / 1000).toFixed(1).replace('.', ',')} s` : ''}.<br><img src="${URL.createObjectURL(b)}" style="width:140px;border-radius:12px;margin-top:8px" alt="">`;
     drawRw();
   }catch(e){ r.className = 'status err'; r.textContent = '✗ ' + e.message; }
 }

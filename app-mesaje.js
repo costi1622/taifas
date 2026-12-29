@@ -208,7 +208,7 @@ function drawStk(c){
   if(!can && !has){ box.innerHTML = `<p style="color:var(--tx3);font-size:.88rem;margin:0">Disponibile pentru personajele cu poză de profil (cu pozele pornite): 8 stickere cu fața lui, pe care vi le trimiteți în chat.</p>`; return; }
   box.innerHTML = `${has ? `<div class="stkgrid" style="padding:0 0 10px">${c.stickers.map(x => `<button data-view="${esc(x.k)}"><img data-k="${esc(x.k)}" alt="${esc(x.l)}"></button>`).join('')}</div>` : ''}
     ${can ? `<div class="btns jbtn"><button class="btn sm" id="stkGen">${has ? '✨ Refă stickerele' : '✨ Generează 8 stickere'}</button></div>` : ''}
-    <p class="hint" style="margin-top:6px">${has ? `Le trimiți din ＋ în chat; și ${esc(c.name)} trimite câte unul, rar.` : `Generate o singură dată (~${neurPerPhoto() ? Math.round(neurPerPhoto() * 8) + ' neuroni' : 'câțiva cenți'}).`}</p>`;
+    <p class="hint" style="margin-top:6px">${has ? `Le trimiți din ＋ în chat; și ${esc(c.name)} trimite câte unul, rar.` : `Generate o singură dată (~${usd(rwPer() * 8)}).`}</p>`;
   hydrate(box);
   box.onclick = e => { const v = e.target.closest('[data-view]'); if(v) viewImg(v.dataset.view, c.stickers.map(x => x.k)); };
   const g = $('#stkGen'); if(g) g.onclick = () => genStickers(c);
@@ -423,6 +423,7 @@ function proNote(c, st){
 function maybeProactive(){
   if(S.pro !== 'on' || busy || !aiReady() || !chat.msgs.length) return;
   if((cur.sched || []).some(x => x.at <= Date.now())) return;
+  if(prewL && prewL.some(w => w.cid === cur.id && w.at <= Date.now())){ prewDeliver().catch(e => jErr(e,'maybeProactive')); return; }
   const st = proState(chat);
   if(!st || Date.now() < st.due) return;
   const lf = lifeNow(cur); if(lf && lf.b === 2) return;   // doarme
@@ -432,9 +433,10 @@ function maybeProactive(){
 let proRun = false;
 async function proSweep(){
   await idleGate();   // 11.7: nu în timp ce folosești aplicația
-  if(proRun || busy || S.pro !== 'on' || !aiReady() || locked) return;
+  if(proRun || busy || S.pro !== 'on' || !bgReady() || locked) return;
   proRun = true;
   try{
+    await prewDeliver();
     const cand = chars.filter(c => c.lastAt && Date.now() - c.lastAt < 21 * 864e5).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
     let done = 0;
     for(const c of cand){
@@ -457,7 +459,7 @@ async function proSweep(){
 let fxRun = false, fxTry = 0;
 async function fxSweep(){
   await idleGate();
-  if(fxRun || busy || S.pro !== 'on' || !aiReady() || locked || document.hidden || Date.now() - fxTry < 20 * 60e3) return false;
+  if(fxRun || busy || S.pro !== 'on' || !bgReady() || locked || document.hidden || Date.now() - fxTry < 20 * 60e3) return false;
   const list = window.TaifasFabrica?.initiativePick?.() || []; if(!list.length) return false;
   fxRun = true;
   try{
@@ -622,7 +624,7 @@ const VID_RE = /\s*\[video:\s*([^\]]{8,2000})\]/gi;   // 13.5: [video: cadrul de
 const SHOT_RE = /\s*\[poz[ăa]:\s*([^\]]{8,2000})\]/gi;
 const SHOT_OPEN = /\s*\[poz[ăa]:[^\]]*$/i;   // etichetă începută, încă neînchisă (în timpul scrierii) sau tăiată
 const CORR_RE_S = /\s*\[corectur[ăa]:\s*[^\]\n]{3,300}\]/gi;
-const stripMood0 = t => String(t || '').replace(FRAME_RE, '').replace(/\s*\[cadru:[^\]\n]*$/i, '').replace(/\s*\[fa[țt][ăa]:\s*[^\]\n]{1,20}\]\s*/gi, ' ').replace(MOOD_RE, '').replace(PLOT_RE, '').replace(VERD_RE, '').replace(/\s*\[acum:[^\]]*$/i, '').replace(SCHED_RE, '').replace(SUN_RE, '').replace(/\s*\[sun(:[^\]\n]*)?$/i, '').replace(SHOT_RE, '').replace(SHOT_OPEN, '').replace(VID_RE, '').replace(/\s*\[v(i(d(e(o(:[^\]\n]*)?)?)?)?)?$/i, '').replace(STK_RE, '').replace(SHOW_RE, '').replace(CROSS_RE, '').replace(JOIN_RE, '').replace(NEWS_ME_RE, '').replace(NEWS_HIM_RE, '').replace(/\s*\[(?:(?:î|i)i\s+s|intr|vest)[^\]\n]*$/i, '').replace(/\s*\[ar([ăa](t(:[^\]\n]*)?)?)?$/i, '')
+const stripMood0 = t => String(t || '').replace(/\s*\[g[âa]nd(?:ul)?:[^\]]*\]\s*/gi, ' ').replace(FRAME_RE, '').replace(/\s*\[cadru:[^\]\n]*$/i, '').replace(/\s*\[fa[țt][ăa]:\s*[^\]\n]{1,20}\]\s*/gi, ' ').replace(MOOD_RE, '').replace(PLOT_RE, '').replace(VERD_RE, '').replace(/\s*\[acum:[^\]]*$/i, '').replace(SCHED_RE, '').replace(SUN_RE, '').replace(/\s*\[sun(:[^\]\n]*)?$/i, '').replace(SHOT_RE, '').replace(SHOT_OPEN, '').replace(VID_RE, '').replace(/\s*\[v(i(d(e(o(:[^\]\n]*)?)?)?)?)?$/i, '').replace(STK_RE, '').replace(SHOW_RE, '').replace(CROSS_RE, '').replace(JOIN_RE, '').replace(NEWS_ME_RE, '').replace(NEWS_HIM_RE, '').replace(/\s*\[(?:(?:î|i)i\s+s|intr|vest)[^\]\n]*$/i, '').replace(/\s*\[ar([ăa](t(:[^\]\n]*)?)?)?$/i, '')
   .replace(CORR_RE_S, '').replace(/\s*\[c(o(r(e(c(t(u(r([aă](:[^\]\n]*)?)?)?)?)?)?)?)?)?$/i, '').replace(/\s*\[s(t(a(r(e(:[^\]\n]*)?)?)?)?)?$/i, '').replace(/\s*\[p(r(o(g(r(a(m(e(z(:[^\]\n]*)?)?)?)?)?)?)?)?)?$/i, '').replace(/\s*\[p(o(z([ăa](:[^\]\n]*)?)?)?)?$/i, '').replace(/\s*\[s(t(i(c(k(e(r(:[^\]\n]*)?)?)?)?)?)?)?$/i, '').trimEnd();
 const _smC = new Map();   // 11.7: toate etichetele încep cu „[”; rezultatele se țin minte (aceleași texte se desenează des)
 const stripMood = t => { const x = String(t || ''); if(x.indexOf('[') < 0) return x.trimEnd(); let v = _smC.get(x); if(v === undefined){ v = stripMood0(x); if(_smC.size > 4000) _smC.clear(); _smC.set(x, v); } return v; };
@@ -770,7 +772,7 @@ function updateJump(){
 function setHid(el, v){ if(el && el.hidden !== !!v) el.hidden = !!v; }
 let scrRaf = 0;
 function onMsgsScroll(){ if(scrRaf) return; scrRaf = requestAnimationFrame(() => { scrRaf = 0; updateHead(); updateJump(); }); }
-/* ───────── vocea personajelor: vocea telefonului (9.19: doar Anthropic + Cloudflare + Runware, fără servicii de voce plătite)
+/* ───────── vocea personajelor: vocea telefonului (doar Anthropic + Runware)
    mesajele vocale înregistrate înainte (aud:<id>:<alt>, ElevenLabs/fal) rămân în IndexedDB și se redau în continuare */
 // etichetele din text: scrise în română de personaj, traduse pentru modelul de voce
 const VTAGS = {'râde':'laughs', 'rade':'laughs', 'chicotește':'giggles', 'chicoteste':'giggles', 'oftează':'sighs', 'ofteaza':'sighs', 'șoptește':'whispers', 'soptește':'whispers', 'soapta':'whispers'};
@@ -1067,6 +1069,7 @@ function rvFetch(c, text, o = {}){
     if(!r.ok || !x){
       const e0 = errs && errs[0], m = String(typeof e0 === 'string' ? e0 : (e0 && (e0.message || e0.code)) || ('HTTP ' + r.status));
       if(RW_TRANSIENT.test(m)) S.rwBusyAt = Date.now();
+      creditHit('r', m);
       throw new Error('Vocea Runware: ' + m.slice(0, 160) + (/credit|balance|insufficient/i.test(m) ? ' (reîncarcă creditul în contul Runware)' : ''));
     }
     let blob;
@@ -1774,7 +1777,7 @@ async function jrnBatchPoll(){
 let jrnRun = false;
 async function jrnSweep(){
   await idleGate();   // 11.7: nu în timp ce folosești aplicația
-  if(jrnRun || S.jrn !== 'on' || !aiReady()) return;
+  if(jrnRun || S.jrn !== 'on' || !bgReady()) return;
   jrnRun = true;
   try{
     if(S.jrnPend){ try{ await jrnBatchPoll(); }catch(e){jErr(e,'jrnSweep'); if((S.jrnPend.fail = (S.jrnPend.fail || 0) + 1) >= 2){ S.jrnPend = null; batchBroken = true; saveSettings(); } } if(S.jrnPend) return; }   // așteptăm lotul; dacă nu-l putem citi, revenim la scrisul direct
@@ -1805,14 +1808,20 @@ async function laterDirect(x){
 }
 async function later(kind, cid, sys, text, o = {}, data = {}){
   const x = {kind, cid, sys, text, max:o.max || 600, tag:o.tag || 'fundal', data, at:Date.now()};
-  if(!canBatch()) return laterDirect(x);
+  if(!canBatch() && !creditBad('a')) return laterDirect(x);
   await laterLoad();
-  laterQ.push(x); await laterSave();
+  laterQ.push(x); await laterSave(); if(creditBad('a')){ creditDraw(); return; }
   clearTimeout(laterT); laterT = setTimeout(laterFlush, laterQ.length >= 8 ? 2000 : 90e3);   // adunăm câteva într-un singur lot
+}
+// 17.47: fără credit sau fără internet, sarcinile se pun la loc (cel mult 24 de ore; un status, 4)
+const laterWait = e => isCredit(e) || navigator.onLine === false || /Failed to fetch|NetworkError|network error|Load failed/i.test(String(e?.message || e));
+async function laterKeep(items){ laterQ = items.filter(x => Date.now() - x.at < (LATER_MAXAGE[x.kind] || 24 * 36e5)).concat(laterQ); await laterSave(); creditDraw(); }
+async function laterAll(items, where){
+  for(let i = 0; i < items.length; i++){ try{ await laterDirect(items[i]); }catch(e){ jErr(e, where); if(laterWait(e)){ await laterKeep(items.slice(i)); return; } } }
 }
 async function laterFlush(){
   await laterLoad(); laterT = 0;
-  if(!laterQ.length || laterRun) return;
+  if(!laterQ.length || laterRun || creditBad('a') || navigator.onLine === false) return;   // 17.47: așteaptă, nu se pierd
   laterRun = true;
   const items = laterQ.splice(0); await laterSave();
   try{
@@ -1820,20 +1829,22 @@ async function laterFlush(){
     const pre = Date.now().toString(36);
     const reqs = items.map((x, i) => ({custom_id:'b' + pre + '_' + i, params:{model:modelFor(true), max_tokens:mdlRoom(modelFor(true), x.max || 700), system:x.sys, messages:[{role:'user', content:x.text}]}}));
     const r = await fetch(batchUrl(), {method:'POST', headers:aHeaders(), body:safeJSON({requests:reqs})});
-    if(!r.ok) throw new Error(await errText(r));
+    if(!r.ok){ const e = new Error(await errText(r)); creditHit('a', e); throw e; }
+    creditBack('a');
     const j = await r.json(); if(!j.id) throw new Error('lot fără id');
     items.forEach((x, i) => x.key = reqs[i].custom_id);
     laterPend.push({id:j.id, at:Date.now(), items}); await laterSave();
   }catch(e){
-    if(e.message !== 'fără lot') batchBroken = true;            // lotul nu merge (rețea, cont): de acum direct, ca înainte
+    if(laterWait(e)){ await laterKeep(items); return; }
+    if(e.message !== 'fără lot') batchBroken = true;            // lotul nu merge (cont): de acum direct, ca înainte
     laterRun = false;
-    for(const x of items){ try{ await laterDirect(x); }catch(e2){jErr(e2,'laterFlush');} }
+    await laterAll(items, 'laterFlush');
   } finally { laterRun = false; }
 }
 async function laterPoll(){
   await laterLoad();
   if(laterQ.length && !laterT && !laterRun) laterT = setTimeout(laterFlush, 5000);   // rămase de la sesiunea trecută
-  if(laterRun || !laterPend.length || !aiReady()) return;
+  if(laterRun || !laterPend.length || !bgReady()) return;
   laterRun = true;
   const todo = [];
   try{
@@ -1861,7 +1872,7 @@ async function laterPoll(){
       todo.push(...b.items.filter(x => !ok.has(x.key) && Date.now() - x.at < (LATER_MAXAGE[x.kind] || 24 * 36e5)));
     }
   } finally { laterRun = false; }
-  for(const x of todo){ try{ await laterDirect(x); }catch(e){jErr(e,'laterPoll');} }   // ce n-a ieșit din lot se face direct
+  await laterAll(todo, 'laterPoll');   // ce n-a ieșit din lot se face direct
   if(todo.length || !$('#vHome').hidden) renderHome();
 }
 // anti-repetiție: gesturile și începuturile folosite recent de personaj, ca să le evite în răspunsul următor
@@ -1974,7 +1985,7 @@ function ecoSimple(um, ch, idx){
    ancoră de stil: cel mult N răspunsuri Haiku la rând; dacă refaci un răspuns Haiku, conversația stă pe Sonnet 45 de minute. */
 const MIX_P = {
   putin:{len:42, q:22, prevLong:420, streak:1, act:false},
-  echilibrat:{len:110, q:50, prevLong:700, streak:2, act:true},
+  echilibrat:{len:60, q:30, prevLong:700, streak:1, act:true},   // 17.47: era 110/50/2; mesajele mici țineau prost firul
   mult:{len:200, q:90, prevLong:1400, streak:4, act:true}
 };
 const mixGlobal = () => S.smart === 'off' ? 'off' : MIX_P[S.smart] ? S.smart : 'echilibrat';
@@ -1990,6 +2001,7 @@ function mixPick(um, ch, idx, c){
   if(learnOn(c)) return no('învățați o limbă');
   if(ch.ecoCool && Date.now() - ch.ecoCool < 45 * 60e3) return no('ai refăcut un răspuns Haiku');
   const t = plain(String(um.text || '')).trim(); if(!t) return no('gol');
+  if(L !== 'mult' && firHot(c, ch, idx)) return no('firul discuției');   // 17.47
   if(t.length > P.len) return no('mesaj lung');
   if(MIX_HEAVY.test(t) || PHOTO_ASK.test(t)) return no('subiect important');
   if(/\?/.test(t) && t.length > P.q) return no('întrebare serioasă');
@@ -2074,7 +2086,8 @@ async function reply(target, opts = {}){
     if(m.note) ctx.push({role:'user', text:m.note});
     // ora și ziua merg doar în ultimul mesaj al tău (nu în promptul de sistem, ca să rămână în cache)
     const lastU = [...ctx].reverse().find(x => x.role === 'user');
-    const nou = talkNew(c), ar = nou ? talkNote(c, ch, idx, um, opts) : antiRepeat(ch, idx);   // 17.35
+    const inCall = opts.tag === 'apel' || !!call, fir = firNote(c, ch, idx, opts), think = talkNew(c) && !inCall && !opts.sched;   // 17.47: firul discuției + rândul ascuns (nu în apel: acolo contează viteza)
+    const nou = talkNew(c), ar = [nou ? talkNote(c, ch, idx, um, opts) : antiRepeat(ch, idx), fir, think ? gandAsk(opts) : ''].filter(Boolean).join('\n');   // 17.35
     if(lastU){
       // punctul de cache: ultimul mesaj al personajului dinaintea mesajului tău nou (istoricul de până acolo nu se mai schimbă)
       const li = ctx.lastIndexOf(lastU);
@@ -2094,7 +2107,7 @@ async function reply(target, opts = {}){
       if(acts.length) extra += ` (acțiunile mele de acum, care s-au întâmplat deja exact așa: ${acts.map(a => '„' + a + '”').join(', ')}; pornește de la starea de după ele, nu le contrazice și nu le rescrie, apoi reacționează în felul tău)`;
       { const late = ch.msgs.filter((x, i) => x.role === 'ai' && x.react && x.reactAt && x.reactAt > (ch._callAt || 0) && ch.msgs.slice(i + 1).some(y => y.role === 'user' && (y.ts || 0) < x.reactAt)).slice(-3);
         if(late.length) extra += ` (între timp am reacționat ${late.map(x => `cu ${x.react} la ce ai zis: „${plain(stripMood(stripReact(x.text || ''))).slice(0, 70)}”`).join('; ')})`; }   // 9.16
-      const md = extra + (ch.mood && ch.mood.t ? ` (starea ta la ultimul mesaj: ${ch.mood.t}${Date.now() - ch.mood.ts > 3 * 36e5 ? ', acum ' + gapText(Date.now() - ch.mood.ts) : ''})` : '');
+      const md = extra + firMood(c, ch);
       if(opts.liveImg && !lastU.image && !lastU.images) lastU.image = opts.liveImg;   // 8.13: apel video: ce vede acum prin camera ta
       const fixN = opts.fix ? `\n\n(Notă pentru răspunsul ăsta, nu o menționa: ${opts.fix}.)` : '';
       // 9.95: mesajul tău (așa cum va arăta și la tura următoare) primește propriul punct de cache; notele de tură merg după el, separat.
@@ -2126,7 +2139,7 @@ async function reply(target, opts = {}){
       const alt = (k) => { const cx = ctx.map(x => ({...x})); const l = [...cx].reverse().find(x => x.role === 'user'); if(l) l[l._tail != null ? '_tail' : 'text'] += k ? `\n\n(Pentru varianta asta alege o abordare diferită de prima idee care îți vine${k === 2 ? ', cu alt ton' : ''}.)` : ''; return cx; };
       const first = keepIdx >= 0 ? m.alts[keepIdx] : await stream(sys, alt(0), {max:LEN[S.len].max, signal:busy.signal, cid:c.id, meta:metas[0], tag:opts.tag, cold, conv:true});
       const rest = await Promise.all([1, 2].map(k => stream(sys, alt(k), {max:LEN[S.len].max, signal:busy.signal, cid:c.id, meta:metas[k], tag:opts.tag, conv:true}).catch(e => { if(e.name === 'AbortError') throw e; return ''; })));
-      const outs = [first, ...rest].map(x => String(x || '').trim()).filter(Boolean);
+      const outs = [first, ...rest].map((x, k) => (k || keepIdx < 0 ? firCut(x, true).t : String(x || '')).trim()).filter(Boolean);
       const pick = outs.length > 1 ? await pickVariant(outs, busy.signal) : 0;
       if(keepIdx >= 0 && pick === 0){   // ai rămas la varianta de dinainte: o păstrăm neatinsă, cele 2 noi rămân ca alternative (‹ ›)
         m.alts.pop(); m.am = m.am || {};
@@ -2138,14 +2151,27 @@ async function reply(target, opts = {}){
         return;
       }
       full = outs[pick];
-      meta = metas[[first, ...rest].map(x => String(x || '').trim()).indexOf(full)] || {};
+      meta = metas[Math.max(0, [first, ...rest].findIndex(x => String(x || '').includes(full)))] || {};
       m._others = outs.filter((x, k) => k !== pick && !(keepIdx >= 0 && k === 0));
-    } else full = await stream(sysFor(c, ch), ctx, {max:LEN[S.len].max, signal:busy.signal, cid:c.id, meta, tag:opts.tag, conv:!solo, eco, hist, uc:proCache ? 'singurC' : '',   // 13.9: și salutul din apel
-      onText: t => { m.text = t;
+    } else full = await stream(sysFor(c, ch), ctx, {max:LEN[S.len].max + (think ? 150 : 0), signal:busy.signal, cid:c.id, meta, tag:opts.tag, conv:!solo, eco, hist, uc:proCache ? 'singurC' : '',   // 13.9: și salutul din apel
+      onText: t => { if(think) t = firCut(t).t; m.text = t; if(!t) return;
         // mesaj vocal: textul nu apare pe ecran cât timp „înregistrează”
         if(!m.rec && S.vmsg !== 'off' && /^\s*(?:\[[^\]v][^\]]*\]\s*)?\[v/i.test(t)){ m.rec = m.hold = true; if(live){ live.rec = true; if(chat === ch) setBusyUI(true); } if(chat === ch) renderMsgs(); }
         draw(); }});
     ch._callAt = Date.now(); if(!eco) ch._callAtS = ch._callAt;
+    // 17.47: rândul ascuns se scoate; un mesaj care repetă ce a mai spus (sau lipsește) se cere încă o dată, înainte să-l vezi
+    delete m.fir;
+    if(!opts.three || !target){
+      const cut = think ? firCut(full, true) : {g:'', t:full}; let why = !cut.t.trim() && cut.g ? 'gol' : pace && !m.rec ? firSlip(c, ch, idx, cut.t) : '';
+      full = cut.t; m.fir = {g:cut.g.slice(0, 260), n:fir.slice(0, 420)};
+      if(why && lastU && !busy.signal.aborted) try{
+        const k = lastU._tail != null ? '_tail' : 'text', old = lastU[k], bare = old.replace(gandAsk(opts), '');
+        lastU[k] = bare + (why === 'gol' ? '\n\n(Scrie doar mesajul.)' : `\n\n(O primă variantă, „${plain(stripMood(full)).replace(/\s+/g, ' ').slice(0, 220)}”, n-a fost trimisă: ${why}. Scrie alt mesaj, care răspunde la ultimul lui mesaj.)`);
+        const mt = {}, y = firCut(await stream(sysFor(c, ch), ctx, {max:LEN[S.len].max, signal:busy.signal, cid:c.id, meta:mt, tag:opts.tag, conv:!solo, hist, uc:proCache ? 'singurC' : ''}), true).t;
+        lastU[k] = old; if(y.trim()){ full = y; Object.assign(meta, {model:mt.model, stop:mt.stop}); m.fir.r = why; }
+      }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'firSlip'); }
+      if(!m.fir.g && !m.fir.n && !m.fir.r) delete m.fir;
+    }
     if(opts.pro || opts.sched) proCount(ch, m);   // 9.96
     if(!eco && !solo && meta.u){ ch.cAt = Date.now(); ch.cTtl = hist === '5m' || S.cacheTtl === '5m' ? '5m' : '1h'; }   // 9.80: doar apelurile care au scris/citit cache-ul
     if(eco) m.eco = true; else delete m.eco;
@@ -2400,11 +2426,7 @@ async function allChats(c){
 
 /* consum */
 // 17.32: prețurile stau în app-modele.js (priceFor)
-function imgPrice(){
-  if(lastImgProv === 'runware') return rwPer();   // 9.18: media costului real întors de Runware
-  if(S.imgProv === 'worker' && S.cfPlan === 'paid'){ const n = neurPerPhoto(lastImgModel || S.wkModel) || 5000; return neurToday >= 10000 ? n * NEUR_USD : 0; }
-  return 0;
-}
+const imgPrice = () => rwPer();   // media costului real întors de Runware
 let usageQ = Promise.resolve();
 function noteRewrite(why, det){
   usageQ = usageQ.then(async () => {

@@ -105,7 +105,7 @@ function photoJobOpen(c, ch, m, signal, alt){
 // doar pozele îmbrăcate se recuperează: pentru celelalte, verificările de după generare trebuie să ruleze până la capăt
 function photoJobNote(job, meta, ok){ if(job){ job.rec.meta = meta; job.rec.ok = !!ok; } }
 const photoJobFor = (task, signal, referenceJob) => !referenceJob && photoJob && signal && photoJob.signal === signal && photoJob.rec.ok && (task.width || 0) * (task.height || 0) >= 5e5 ? photoJob : null;
-async function photoJobSent(job, task, direct){ if(!job) return; job.rec.task = {taskUUID:task.taskUUID, numberResults:task.numberResults || 1, direct}; await DB.set(job.key, job.rec).catch(e => jErr(e,'photoJobSent')); }
+async function photoJobSent(job, task){ if(!job) return; job.rec.task = {taskUUID:task.taskUUID, numberResults:task.numberResults || 1}; await DB.set(job.key, job.rec).catch(e => jErr(e,'photoJobSent')); }
 async function photoJobGot(job, blob){ if(!job || job.over) return; job.rec.img = blob; job.rec.paid = true; delete job.rec.task; await DB.set(job.key, job.rec).catch(e => jErr(e,'photoJobGot')); }
 async function photoJobClose(job, keep){
   if(!job) return; if(photoJob === job) photoJob = null; job.over = true;
@@ -133,7 +133,7 @@ async function photoJobResume(key){
   if(rec.task && Date.now() - rec.at < 864e5){
     await say(PJ_FIND);
     try{
-      const rows = await rwPoll(rec.task, null, [], rec.task.direct);
+      const rows = await rwPoll(rec.task, null, []);
       blob = (await rwReadImages(rows, null))[0]; cost = rows.reduce((a, x) => a + (+x.cost || 0), 0);
     }catch(e){
       jErr(e,'photoJobResume'); rec.tries = (rec.tries || 0) + 1;

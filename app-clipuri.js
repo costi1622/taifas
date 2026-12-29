@@ -295,7 +295,7 @@ async function submitChatVideo(c, ch, m, task, details){
   return rwVideo(task, null);
 }
 async function recoverChatVideo(c, ch, m, auto){
-  if(!m.vidJob || !rwDirect()) return auto ? false : toast('Recuperarea necesită cheia Runware în Taifas.');
+  if(!m.vidJob || !rwReady()) return auto ? false : toast('Recuperarea necesită cheia Runware în Taifas.');
   return runChatVideo(c, ch, m, async () => {
     const j = m.vidJob; clipStage(ch, m, 'recuperare');
     const x = j.result || await rwVideo({taskUUID:j.id}, null, true, !auto);
@@ -310,7 +310,7 @@ async function recoverChatVideo(c, ch, m, auto){
 }
 let clipResuming = false;
 async function vidJobsResume(){
-  if(clipResuming || !DB.db || DB.restoreTask || !rwDirect() || document.hidden) return; clipResuming = true;
+  if(clipResuming || !DB.db || DB.restoreTask || !rwReady() || document.hidden) return; clipResuming = true;
   const run = async key => {
     const r = await DB.get(key), c = r && charById(r.cid);
     if(!c || Date.now() - r.at > 864e5 || !threadsOf(c).some(t => t.id === r.tid)) return DB.del(key);

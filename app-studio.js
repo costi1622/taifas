@@ -45,9 +45,9 @@ async function readPhys(blob, strict){
     return String(j.physique || '').trim().slice(0, 500);
   }catch(e){ if(strict) throw e; return ''; }
 }
-// o singură imagine de referință cu amândoi: stânga personajul, dreapta tu (merge și pe Worker-ele care nu acceptă 2 repere)
+// o singură imagine de referință cu amândoi: stânga personajul, dreapta tu 
 async function pairRef(a, b, ba, bb){
-  // 8.3: 512×512 (cât primește Cloudflare); fiecare jumătate (256×512) e decupată în jurul feței: cap și umeri, mari
+  // 8.3: 512×512; fiecare jumătate (256×512) e decupată în jurul feței: cap și umeri, mari
   const W = 512, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, W, H);
   const draw = async (blob, x, bx) => {
@@ -416,7 +416,7 @@ function drawFidCard(c, box){
   box.insertAdjacentHTML('beforeend', `<div class="fidc" id="pfFid"><div class="fidh" id="pfFidH"></div>
     ${sec('ref', '📷 Reperele', 'pfFidRef')}${sec('desc', '✍️ Descrierea', 'pfFidDesc')}${c.photo && photo ? sec('rez', '📊 Rezultatele', 'pfFidRez') : ''}</div>`);
   const R = $('#pfFidRef'), D = $('#pfFidDesc'), Z = $('#pfFidRez');
-  if(c.photo && S.imgProv === 'worker'){ drawFaceRef(c, R); drawCloseRef(c, R); drawDetail(c, R); drawCons(c, R); }   // 10.5
+  if(c.photo && S.imgProv === 'runware'){ drawFaceRef(c, R); drawCloseRef(c, R); drawDetail(c, R); drawCons(c, R); }   // 10.5
   drawVisualIdentity(c, R);
   drawRefs(c, R);          // + pachetul de identitate și fișa (drawSheet)
   drawBodyNote(c, D);
@@ -532,7 +532,7 @@ async function faceWhy(c){
 }
 function genWhy(since){
   if(S.rwLastErr && S.rwLastErr.at >= since) return 'Runware: ' + S.rwLastErr.msg;
-  if(S.rw === 'on' && rwReady() && rwCapLeft() < rwPer()) return 'Limita zilnică Runware s-a atins (Setări → Poze).';
+  if(rwReady() && rwCapLeft() < rwPer()) return 'Limita zilnică Runware s-a atins (Setări → Poze).';
   return autoFullWhy.at >= since ? autoFullWhy.t : '';
 }
 // 17.26: o.quiet = pregătirea la grămadă: aceiași pași, fără mesaje și ferestre; întoarce ce s-a întâmplat
@@ -621,16 +621,16 @@ function drawAv(c){
   const can = S.imgProv !== 'none' && c.photo, n = AV_V.length;   // 11.6 (S1): pentru toate personajele cu poză de profil
   if(!can && !c.avs){ box.innerHTML = `<p style="color:var(--tx3);font-size:.88rem;margin:0">Disponibil pentru personajele cu poză de profil${S.imgProv === 'none' ? ', cu pozele pornite' : ''}: poza lui mică se schimbă după momentul zilei și dispoziție.</p>`; return; }
   const now = c.avLive ? avKeyNow(c) : '', has = k => !!(c.avs && c.avs[k]), miss = c.avs ? AV_V.filter(v => !has(v[0])).length : n;
-  const nCan = AV_V.filter(v => has(v[0])).length, nClip = AV_V.filter(v => avClipOf(c, v[0])).length, rwOk = S.rw === 'on' && S.imgProv === 'worker' && rwReady(), fx = fxOn();
+  const nCan = AV_V.filter(v => has(v[0])).length, nClip = AV_V.filter(v => avClipOf(c, v[0])).length, rwOk = S.imgProv === 'runware' && rwReady(), fx = fxOn();
   const q = S.avClipQ === 'rapid' ? 'rapid' : 'clar';
   box.innerHTML = `<div class="avgrid">${AV_V.map(v => `<figure class="${now === v[0] ? 'now' : ''}"${has(v[0]) ? ` data-view="${esc(c.avs[v[0]])}"` : ''}>${has(v[0]) ? `<img${fx ? ` class="avl" style="animation-delay:${avDelay(c.id + v[0])}"` : ''} data-k="${esc(c.avs[v[0]])}" data-t="g" alt="">${avClipHTML(c, v[0])}` : '<div class="ph">·</div>'}${avClipOf(c, v[0]) ? '<i class="avcl">🎬</i>' : ''}<figcaption>${v[1]}</figcaption></figure>`).join('')}</div>
     <div class="btns jbtn">${can ? `<button class="btn sm" id="avGen">${!c.avs ? `✨ Generează cele ${n} variante` : miss ? `✨ Adaugă ${miss === 1 ? 'varianta nouă' : `cele ${miss} variante noi`}` : '✨ Refă variantele'}</button>` : ''}${c.avs ? `<button class="btn sm" id="avOn">${c.avLive ? '⏸ Oprește' : '▶ Pornește'}</button>` : ''}${can && c.avs && miss ? '<button class="btn sm" id="avGenAll">Refă toate</button>' : ''}</div>
-    <p class="hint" style="margin-top:6px">${c.avs ? (c.avLive ? 'Pornit: poza mică se mișcă ușor și se schimbă singură (dimineața, ziua, la masă, seara, noaptea; vesel, pensiv sau afectuos după dispoziție).' : 'Oprit: rămâne poza de profil.') : `${n} poze generate o singură dată (~${neurPerPhoto() ? Math.round(neurPerPhoto() * n) + ' neuroni' : 'câțiva cenți'}).`}</p>
+    <p class="hint" style="margin-top:6px">${c.avs ? (c.avLive ? 'Pornit: poza mică se mișcă ușor și se schimbă singură (dimineața, ziua, la masă, seara, noaptea; vesel, pensiv sau afectuos după dispoziție).' : 'Oprit: rămâne poza de profil.') : `${n} poze generate o singură dată (~${usd(rwPer() * n)}).`}</p>
     ${can && nCan ? `<div class="avclipbox"><div class="avclh"><b>🎬 Clipuri video</b><small>${nClip} din ${nCan}</small></div>
       <p class="hint">Din fiecare variantă, un clip de ${AV_CLIP_S} s în care respiră, clipește și mișcă ușor capul. Făcut o singură dată pe Runware, apoi redat în buclă, fără sunet, doar cât se vede pe ecran. ~${usd(avClipPer())} pe clip.</p>
       <div class="btns jbtn"><button class="btn sm" id="avClipGo"${avClipBusy ? ' disabled' : ''}>${avClipBusy === c.id ? '<span class="spin"></span> în lucru' : nClip >= nCan ? '🎬 Refă clipurile' : nClip ? `🎬 Fă restul (${nCan - nClip})` : `🎬 Fă clipurile (${nCan})`}</button>
         <select id="avClipQ" class="sm" aria-label="Calitatea clipurilor"><option value="clar"${q === 'clar' ? ' selected' : ''}>Clare · ${usd(AV_CLIP_Q.clar.usd * AV_CLIP_S)}</option><option value="rapid"${q === 'rapid' ? ' selected' : ''}>Ciornă · ${usd(AV_CLIP_Q.rapid.usd * AV_CLIP_S)}</option></select></div>
-      ${c.avClipWk && !rwDirect() ? '<p class="hint">⚠️ Worker-ul (seiful cheilor) lasă să treacă spre Runware doar poze, nu și clipuri. Merg dacă pui cheia Runware direct în telefon (Setări → Poze) sau după o actualizare a Worker-ului.</p>' : !rwOk ? '<p class="hint">Clipurile se fac pe Runware: pornește-l în Setări → Poze.</p>' : ''}</div>` : ''}`;
+      ${!rwOk ? '<p class="hint">Clipurile se fac pe Runware: pornește pozele și pune cheia în Setări.</p>' : ''}</div>` : ''}`;
   hydrate(box);
   box.onclick = e => { const v = e.target.closest('[data-view]'); if(v) viewImg(v.dataset.view, Object.values(c.avs || {})); };
   const on = $('#avOn'); if(on) on.onclick = async () => { c.avLive = !c.avLive; await saveChars(); avRefresh(c); toast(c.avLive ? '🖼️ Avatarul viu e pornit' : 'Avatarul viu e oprit'); };
@@ -725,7 +725,7 @@ async function avVideos(root){
 document.addEventListener('visibilitychange', () => { if(document.hidden) for(const v of avPlaying) v.pause(); else for(const v of avPlaying) v.play().catch(e => jErr(e,'pornire')); });
 // Runware, sarcină asincronă (video): trimite, apoi întreabă la câteva secunde până e gata
 async function rwVideo(task, signal, resume = false, lookupOnly = false){
-  const direct = rwDirect(), url = direct ? RW_URL : wkUrl() + '/proxy/runware/v1', auth = 'Bearer ' + (direct ? S.rwKey : S.wkTok).trim();
+  const url = RW_URL, auth = 'Bearer ' + S.rwKey.trim();
   const post = async body => {
     let r, d = null;
     try{ r = await fetch(url, {method:'POST', signal, headers:{'content-type':'application/json', authorization:auth}, body:JSON.stringify(body)}); }
@@ -734,8 +734,8 @@ async function rwVideo(task, signal, resume = false, lookupOnly = false){
     const errs = d && (d.errors || (d.error ? [d.error] : null));
     if(!r.ok || (errs && errs.length && !(d && Array.isArray(d.data) && d.data.length))){
       const e0 = errs && errs[0], m = String(typeof e0 === 'string' ? e0 : (e0 && (e0.message || e0.code)) || ('HTTP ' + r.status));
-      if(!direct && /imageInference|seif/i.test(m)){ const er = new Error('Worker-ul (seiful cheilor) lasă spre Runware doar poze, nu și clipuri.'); er.wk = true; throw er; }
       const error = new Error('Runware: ' + m.slice(0, 200) + (/credit|balance|insufficient/i.test(m) ? ' (reîncarcă creditul în contul Runware).' : '.'));
+      creditHit('r', error);
       if(body[0]?.taskType === 'videoInference' && [400,401,403,422].includes(r.status)) error.videoTerminal = true;
       throw error;
     }
@@ -926,7 +926,7 @@ async function vidEndFrame(c, start, mv, signal, rules = ''){
   }
   return {blob:r.blob, fd:r.fd, s0};
 }
-const vidReady = () => S.vid !== 'off' && S.imgProv === 'worker' && S.rw === 'on' && rwDirect();
+const vidReady = () => S.vid !== 'off' && S.imgProv === 'runware' && rwReady();
 const VID_ASK = /(?<!\p{L})(video(clip)?(ul|uri)?|filmule[țt]\p{L}*|clip(ul|uleț)?|filmeaz[ăa](-?te)?|filmat|să\s+te\s+văd\s+mișc)(?!\p{L})/iu;
 const vidAsked = t => VID_ASK.test(String(t || '')) && !/\b(apel|sun[aăi]?|să\s+te\s+sun|pe\s+video|video\s*call)\b/i.test(String(t || ''));
 const VID_GENERIC = ['she looks into the camera, smiles warmly, tilts her head and brushes a strand of hair back with her hand',
@@ -1088,12 +1088,12 @@ async function avClipOne(c, k, signal){
   try{ const r = await fetch(u); if(r.ok){ let v = await r.blob(); if(v.size > 1000){ if(!/^video\//.test(v.type)) v = new Blob([v], {type:'video/mp4'}); clip = {src, k:await saveImg(v), at:Date.now()}; } } }catch(e){jErr(e,'avClipOne');}   // în telefon (merge și fără rețea); altfel rămâne adresa
   if(c.avs[k] !== src){ if(clip.k) delImg(clip.k).catch(e => jErr(e,'avClipOne')); return false; }   // varianta s-a refăcut între timp
   const old = c.avClips && c.avClips[k]; c.avClips = {...(c.avClips || {}), [k]:clip}; if(old && old.k) delImg(old.k).catch(e => jErr(e,'avClipOne'));
-  delete c.avClipWk; await saveChars(); return true;
+  await saveChars(); return true;
 }
 let avClipBusy = null;
 async function avClipsGen(c, all){
   if(avClipBusy){ toast('Se fac deja clipurile' + (charById(avClipBusy) ? ' pentru ' + charById(avClipBusy).name : '') + '.'); return; }
-  if(!(S.rw === 'on' && S.imgProv === 'worker' && rwReady())){ toast('Clipurile se fac pe Runware: pornește-l în Setări → Poze.', 4500); return; }
+  if(!(S.imgProv === 'runware' && rwReady())){ toast('Clipurile se fac pe Runware: pornește-l în Setări → Poze.', 4500); return; }
   const ks = AV_V.map(v => v[0]).filter(k => c.avs && c.avs[k] && (all || !avClipOf(c, k)));
   if(!ks.length){ toast('Toate clipurile sunt gata.'); return; }
   avClipBusy = c.id; let ok = 0; const d0 = rwDay().usd;
@@ -1103,7 +1103,7 @@ async function avClipsGen(c, all){
       if(rwCapLeft() < avClipPer()){ toast('Plafonul Runware de azi e atins: restul clipurilor, mâine (sau mărește plafonul în Setări).', 5000); break; }
       if(btn()){ btn().disabled = true; btn().innerHTML = `<span class="spin"></span> ${ok}/${ks.length}`; }
       try{ if(await avClipOne(c, k)) ok++; }
-      catch(e){ if(e.wk){ c.avClipWk = 1; await saveChars(); toast('🎬 ' + e.message, 6000); break; } toast('Un clip n-a mers: ' + e.message, 4000); if(/credit|balance/i.test(e.message)) break; }
+      catch(e){ toast('Un clip n-a mers: ' + e.message, 4000); if(/credit|balance/i.test(e.message)) break; }
     }
   } finally { avClipBusy = null; }
   const spent = rwDay().usd - d0;

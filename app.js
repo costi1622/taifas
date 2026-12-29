@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.46.0';
+const APP_VER = '17.49.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -77,9 +77,9 @@ const DEF = {
   prov:'anthropic', key:'', elKey:'', model:'claude-sonnet-5-5', think:'low',
   userName:'', userAbout:'', len:'mediu', font:16,
   imgProv:'none',
-  wkBase:'', wkTok:'', wkModel:'eco', wkSize:'768x1024',
-  bkAuto:'off', talk:'nou', sugg:'off', pro:'on', feed:'text', cross:'on', socLife:'on', news:'on', socPics:'on', plans:'on', smart:'echilibrat', idSheet:'on', drafts:'on', localFix:'on', callFill:'on', voiceReal:'on', vid:'cerere', vidQ:'rapid', vidS:'auto', vidFid:'max', arc:'on', vidRep:'on', callGest:'on', callPre:'on', callLib:'on', callMoves:'1', callOutfit:'1', callHand:'on', callClips:'on', callTalk:'hybrid', callReal:'on', lenAuto:'on', cacheTtl:'1h', ctxCompact:'on', callLife:'on', callCam:'on', callBg:'on', callSprites:'on', callMirror:'on', fx:'on', regen3:'on', pov:'on', shotPrev:'on', sceneRef:'on', poseCheck:'on', voice:'tap', tts:'tel', cfPlan:'free', cfCap:'free', theme:'dark', palette:'classic', vmsg:'rar', jrn:'on', aux:'on', ctxN:'30',
-  vault:'off', vaultHas:null, faceFix:'on', bodyFix:'on', bestOf:'3', autoModel:'chat', callFace:'on', anatomyGuard:'on', crHands:'on', callAmb:'on', callBack:'on', callDepth:'on', callLight:'on', callPres:'on', autoRefs:'on', autoFull:'on', imgRoute:'mix', cfFallback:'off', photoEngine:'creator', photoFlow:'bounded', photoModel:'klein', people:'on', typeReal:'on', chatMode:'rp', rpStyle:'open', imgCheck:'on', story:'on', sky:'on', social:'on', userBday:'', lock:'off', pushOn:false, bkEvery:'week', bkLast:0, userPhoto:'', userPhys:'', userBox:null, wkChat:'ancorat', wkRef:'auto', rw:'off', rwKey:'', rwCap:'0.5', rwAvg:0, idBoost:'on', spont:'rar', sv:34, pIn:'', pOut:''
+  wkSize:'768x1024',
+  bkAuto:'off', talk:'nou', sugg:'off', pro:'on', feed:'text', cross:'on', socLife:'on', news:'on', socPics:'on', plans:'on', smart:'echilibrat', idSheet:'on', drafts:'on', localFix:'on', callFill:'on', voiceReal:'on', vid:'cerere', vidQ:'rapid', vidS:'auto', vidFid:'max', arc:'on', vidRep:'on', callReal:'on', callIn:'on', callSee:'on', callBarge:'on', lenAuto:'on', cacheTtl:'1h', ctxCompact:'on', fx:'on', regen3:'on', pov:'on', shotPrev:'on', sceneRef:'on', poseCheck:'on', voice:'tap', tts:'tel', theme:'dark', palette:'classic', vmsg:'rar', jrn:'on', aux:'on', ctxN:'30',
+  faceFix:'on', bodyFix:'on', bestOf:'3', autoModel:'chat', anatomyGuard:'on', crHands:'on', autoRefs:'on', autoFull:'on', photoEngine:'creator', photoFlow:'bounded', photoModel:'klein', people:'on', typeReal:'on', chatMode:'rp', rpStyle:'open', imgCheck:'on', story:'on', sky:'on', social:'on', userBday:'', lock:'off', pushOn:false, bkEvery:'week', bkLast:0, userPhoto:'', userPhys:'', userBox:null, wkChat:'ancorat', rwKey:'', rwCap:'0.5', rwAvg:0, idBoost:'on', spont:'rar', sv:34, pIn:'', pOut:''
 };
 let S = {...DEF};
 let chars = [];            // [{id,name,tag,photo,aspect,look,stil,persona,speech,greet,created,lastAt,last}]
@@ -615,19 +615,10 @@ function modelFor(aux){
   if(aux && S.aux !== 'off' && !auxBroken) return (S.auxModel || AUX_DEF).trim();
   return S.model || DEF.model;
 }
-/* ───────── 🔐 8.20: seiful de chei ─────────
-   „Cheile în Worker”: aplicația nu mai trimite nicio cheie; vorbește doar cu Worker-ul (cu parola TOKEN),
-   iar Worker-ul adaugă cheia din secretele Cloudflare. „Cheile în telefon”: ca înainte. */
-const API_HOST = {anthropic:'https://api.anthropic.com'};   // 9.19: furnizorii sunt doar Anthropic (text), Cloudflare și Runware (poze)
-const vaultOn = () => S.vault === 'on' && !!String(S.wkBase || '').trim() && !!String(S.wkTok || '').trim();
-function apiUrl(svc, path){ return vaultOn() ? wkUrl() + '/proxy/' + svc + path : API_HOST[svc] + path; }
-function apiHeaders(svc, extra = {}){
-  if(vaultOn()) return {...extra, authorization:'Bearer ' + S.wkTok.trim()};
-  return {...extra, 'x-api-key':S.key.trim(), 'anthropic-dangerous-direct-browser-access':'true'};
-}
-// seif: ce chei are Worker-ul (aflat la „Verifică seiful”); necunoscut = presupunem că există și lăsăm Worker-ul să spună
-const hasKey = svc => vaultOn() ? !(S.vaultHas && S.vaultHas[svc] === false) : !!String({anthropic:S.key}[svc] || '').trim();
-// adresele întoarse de Anthropic (results_url) trec și ele prin seif
+const API_HOST = {anthropic:'https://api.anthropic.com'};   // furnizorii sunt doar Anthropic (text) și Runware (poze, clipuri, voce)
+const apiUrl = (svc, path) => API_HOST[svc] + path;
+const apiHeaders = (svc, extra = {}) => ({...extra, 'x-api-key':S.key.trim(), 'anthropic-dangerous-direct-browser-access':'true'});
+const hasKey = svc => !!String({anthropic:S.key}[svc] || '').trim();
 function anthUrl(u){ try{ const x = new URL(u); if(x.host !== 'api.anthropic.com') throw 0; return apiUrl('anthropic', x.pathname); }catch(e){jErr(e,'anthUrl'); throw new Error('Adresă neașteptată de la Anthropic.'); } }
 // 9.73: JSON sigur pentru API: un text tăiat la mijlocul unui emoji (jumătate de pereche surogat, ex. din .slice(0, n))
 // ajungea ca „\ud83d” singur, iar Anthropic refuza toată cererea („400: … unexpected end of hex escape”). Orice jumătate rămasă devine „�”.
@@ -1170,7 +1161,7 @@ async function streamOnce(sys, msgs, {max = 700, signal, onText, cid, aux, meta,
   //      iar scrierea în cache (2× pe 1 h, 1,25× pe 5 min) ar fi fost plătită degeaba
   const ttl = conv && !aux && !eco && !cold && S.cacheTtl !== '5m' ? '1h' : '';
   const httl = ttl && hist === '5m' ? '' : ttl;   // 9.49: cache inteligent: istoricul pe 5 min cât vorbiți repede (fișa rămâne pe 1 oră)
-  if(!hasKey('anthropic')) throw new Error(vaultOn() ? 'Seiful (Worker-ul) nu are cheia Anthropic.' : 'Lipsește cheia Anthropic. Deschide Setări.');
+  if(!hasKey('anthropic')) throw new Error('Lipsește cheia Anthropic. Deschide Setări.');
   if(groupSession && mdlThinks(model)) max += 1500;   // 17.32: gândirea intră în aceeași limită
   const payload={model,max_tokens:max,stream:true,system:[{type:'text',text:sys,...(conv?{cache_control:ttl?{type:'ephemeral',ttl:'1h'}:{type:'ephemeral'}}:{})}],messages:provMsgs(conv?msgs:msgs.map(x=>x._cache||x._cacheAt!=null?{...x,_cache:false,_cacheAt:null}:x),httl)};
   if(groupSession && cid){
@@ -1188,7 +1179,8 @@ async function streamOnce(sys, msgs, {max = 700, signal, onText, cid, aux, meta,
         'content-type':'application/json', 'anthropic-version':'2023-06-01'}),
         body: safeJSON(payload)});
   let res; try{ res = await send(); if(res.status === 400 && mdlRefused(400, await errText(res), payload, model)) res = await send(); }catch(e){if(groupSession) giAccount(groupSession,null,model,reservation,cid,false,'');throw e;}
-  if(!res.ok){ if(groupSession) groupSession.stats.rejected=(groupSession.stats.rejected||0)+1; const e=new Error(await errText(res));e.http=res.status;if(meta){meta.model=model;meta.max=max;}if(groupSession)giProviderDiag(groupSession,e,cid?charById(cid):null,meta);throw e; }
+  if(!res.ok){ if(groupSession) groupSession.stats.rejected=(groupSession.stats.rejected||0)+1; let e=new Error(await errText(res));if(creditHit('a',e))e=new Error('Credit insuficient la Anthropic. Reîncarcă-l, apoi apasă Reîncearcă.');e.http=res.status;if(meta){meta.model=model;meta.max=max;}if(groupSession)giProviderDiag(groupSession,e,cid?charById(cid):null,meta);throw e; }
+  creditBack('a');
   const rd = res.body.getReader(), dec = new TextDecoder();
   let buf = '', full = '', usage = null, stop = null, ended = false; const blocks=new Set();
   try{

@@ -1,4 +1,4 @@
-// Taifas — generarea pozelor: scena, cadrul, decorul, motorul Runware/Cloudflare, garda de anatomie (parte din aplicație; se încarcă după app.js)
+// Taifas — generarea pozelor: scena, cadrul, decorul, motorul Runware, garda de anatomie (parte din aplicație; se încarcă după app.js)
 /* ───────── generare poze ───────── */
 const STIL_TAG = {
   photo:'real unedited photo taken with a recent smartphone camera (about 24-26 mm equivalent lens), candid everyday snapshot, photorealistic, natural skin texture with visible pores, fine vellus hair and small imperfections, crisp detail in the eyes, eyelashes, individual hair strands and fabric weave, realistic body proportions, natural light coming from the real light sources of the place with soft realistic shadows, correct exposure without blown highlights, natural white balance matching the light source, phone-like depth of field (the subject sharp, the background only slightly softer, no creamy bokeh), slight phone-camera noise, true-to-life colors, ordinary real-life surroundings, not a professional photoshoot, no studio lighting, no retouching, no beauty filter, no plastic or waxy skin, no over-smoothing, no HDR halos, no CGI look, no text, no watermark',
@@ -9,15 +9,6 @@ const STIL_TAG = {
 const STIL_LEAD = {anime:'Anime-style illustration, NOT a photograph, drawn in anime style: ', illustration:'Painted digital illustration, NOT a photograph, artwork style: ', '3d':'3D-rendered CGI character image (stylized 3D animation render), NOT a photograph: '};
 const stilLead = st => STIL_LEAD[st] || '';
 const stilFrame = (st, p) => STIL_LEAD[st] ? String(p).replace(/\bphoto(graph)?\b/gi, 'image').replace(/\bselfie\b/gi, 'self-portrait') : p;
-// adresa Worker-ului: adaugă https:// și /v1 dacă lipsesc (fără https://, cererea pleca spre site-ul aplicației → 405)
-function wkUrl(){
-  let u = String(S.wkBase || '').trim().replace(/\s+/g, '');
-  if(!u) return '';
-  if(!/^https?:\/\//i.test(u)) u = 'https://' + u.replace(/^\/+/, '');
-  u = u.replace(/\/+$/, '').replace(/\/images\/(generations|edits)$/, '');
-  if(!/\/v1$/.test(u)) u += '/v1';
-  return u;
-}
 /* ═════════ 📸 7.0 motorul de poze reale ═════════
    1. IDENTITATE: poza de profil întreagă (reper 1) + fața decupată (reper 2) + trăsăturile fizice citite O SINGURĂ DATĂ
       din poza de profil (fără haine), scrise în prompt. Toate trei trag spre aceeași persoană.
@@ -215,7 +206,7 @@ async function faceRef(c, force){
   const id = await identityOf(c, force);
   return cropFace(full, id && !id.none ? id : null);
 }
-/* 8.3: Cloudflare (FLUX.2) primește reperele ca imagini de 512×512. Poza de profil întreagă micșorată la 512 lasă fața
+/* 8.3: generatorul (FLUX.2) primește reperele ca imagini de 512×512. Poza de profil întreagă micșorată la 512 lasă fața
    de câțiva pixeli, deci identitatea se pierde. Acum: reperul 1 = fața decupată (512, cât mai mulți pixeli pe față),
    reperul 2 = poza de profil decupată pătrat de la cap la talie (păr, ten, siluetă). Reper unic (Worker fără 2 repere): reperul 2. */
 // 8.9.2: trăsăturile citite din poza de profil + ce ai scris tu despre corp (are prioritate)
@@ -307,11 +298,7 @@ const subjLine = (c, id) => { const s0 = id && id.subj && ['portret', ''].includ
 const NO_BEAUTY = 'Do NOT beautify or idealize: same age, same weight and body shape, same skin texture, spots and under-eye shadows, same face width; no slimming, no smoothing, no younger look.';
 // 9.1: modelul pentru o poză: în chat = „Fidelitatea feței”; stories și statusuri pot avea setarea lor (Eco, mai ieftin)
 const isAuto = opt => !!opt && (opt.tag === 'stories' || opt.tag === 'statusuri');
-// 9.6: cu o limită zilnică („Doar gratuit” / „Max $0,10”), 9B merge cât încape o poză întreagă plus o rezervă pentru Eco;
-//      apoi pozele trec singure pe Eco (cu retușul feței și variante) până la resetare, în loc să se oprească sau să coste
-const ECO_RESERVE = 600;
-const nineFits = () => rwFor('ancorat') || !Number.isFinite(capLeft()) || capLeft() >= (neurPerPhoto('ancorat') || 1455) + ECO_RESERVE;
-const sceneModel = (opt = {}) => { const m = isAuto(opt) && S.autoModel === 'eco' ? 'eco' : (S.wkChat || 'eco'); return m === 'ancorat' && S.imgProv === 'worker' && !nineFits() ? 'eco' : m; };
+const sceneModel = (opt = {}) => isAuto(opt) && S.autoModel === 'eco' ? 'eco' : (S.wkChat || 'ancorat');
 const BUST_FIDELITY = 'Preserve the established bust volume, projection and width relative to this character’s ribcage, shoulders and waist, including under the requested clothes. A prominent bust stays equally prominent. Let the garment fit the same body naturally. Do not shrink, average out, flatten or exaggerate the reference proportions.';
 const CHAT_PHOTO_CONTINUITY = 'The reference portrait fixes facial identity, apparent age, hair and distinguishing marks. The body reference fixes the same build, proportions and silhouette with or without clothing. Follow the stated wardrobe priority. Preserve the requested framing and preserve anatomy when clothing changes.';
 // 16.0.6.4: explicit canonical age, never inferred from unrelated numbers.
@@ -507,7 +494,7 @@ async function framePreview(c, ch, m, pl, o){
   return pl;
 }
 /* ── (S5) decorul pozei dinainte ── */
-const sceneRefOn = (c, opt = {}) => S.sceneRef !== 'off' && S.imgProv === 'worker' && !opt.together && !opt.partner && (c.stil || 'photo') === 'photo';
+const sceneRefOn = (c, opt = {}) => S.sceneRef !== 'off' && S.imgProv === 'runware' && !opt.together && !opt.partner && (c.stil || 'photo') === 'photo';
 // poza dinainte cu persoana acoperită cu gri: rămâne doar camera (pereți, mobilă, lumină); null dacă persoana ocupă aproape tot cadrul
 async function sceneBackdrop(blob){
   const u = URL.createObjectURL(blob);
@@ -1227,8 +1214,7 @@ function refsAllHTML(){
    (V1) Mai multe variante într-o singură cerere Runware (până la 2 deodată): un drum în loc de 2–4.
    (V2) Câte două unghiuri / poziții în același timp (Runware primește 2 cereri simultane); cât se generează unul, se măsoară altul.
         Poza cerută de tine în chat are mereu loc (al treilea loc e al ei).
-   (V3) Pozele de reper se pregătesc (micșorare + codare) o singură dată, nu la fiecare cerere. Urcarea o singură dată la Runware
-        ar cere o schimbare în Worker (seiful permite doar generarea), deci nu e inclusă.
+   (V3) Pozele de reper se pregătesc (micșorare + codare) o singură dată, nu la fiecare cerere.
    (V4) Ecranul rămâne aprins cât se fac reperele (altfel telefonul încetinește aplicația și pare blocată); progres „x din y”.
    (V5) Recunoașterea feței încearcă din nou placa video la fiecare pornire (după o blocare, o zi pe procesor, nu 30).
    (V6) Ordinea: întâi ce folosesc pozele din chat cel mai des (selfie de sus, ¾, zâmbet; talie în sus, ¾, așezată). */
@@ -1265,9 +1251,8 @@ async function referenceImages0(job, legacy, args, opt){
   if(old?.taskUUID && !old.images?.length){
     const source = old === previous ? legacy : job;
     if(!rwReady()) throw rwPending(old,'Verifică setările Runware pentru a recupera cererea existentă.');
-    if(old.direct !== rwDirect()) throw rwPending(old,'Recuperarea folosește aceeași conexiune Runware ca la generare.');
     try{
-      const rows = await rwPoll(old,settings.signal,[],old.direct,true);
+      const rows = await rwPoll(old,settings.signal,[],true);
       const images = await rwReadImages(rows,settings.signal);
       if(!images.length) throw rwPending(old,'Runware încă nu a livrat imaginea.');
       await DB.set(source,{...old,images});
@@ -1288,7 +1273,6 @@ async function referenceImages0(job, legacy, args, opt){
   if(opt.recoverOnly) return {images:[],fresh:false,reason:!savedEarlier && old?.reason || 'fără cerere recuperabilă'};
   if(old?.done && !opt.retry) return {images:[],fresh:false,reason:!savedEarlier && old.reason || 'încercat deja'};
   if(await opt.capacity() < 1) return {images:[],fresh:false,reason:'plafon'};
-  if(!rwFor(settings.model)) await DB.set(job,{done:true,reason:'furnizorul nu are recuperare disponibilă'});
   const images = await genMany(prompt,base,close,{...settings,referenceJob:job},1);
   if(images.length && !(await DB.get(job))?.images) await DB.set(job,{images});
   return {images,fresh:true,jobs:[job]};
@@ -1431,7 +1415,7 @@ async function upperBodyCrop(blob, frac = .6){
   }catch(e){jErr(e,'upperBodyCrop'); return blob; }
 }
 async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
-  const st = c.stil || 'photo', model = S.wkChat || (S.wkModel === 'eco' ? 'ancorat' : S.wkModel);
+  const st = c.stil || 'photo', model = S.wkChat || 'ancorat';
   const asked = photoRequestDetails(opt.asked || []);
   const standard = standardChatPhoto(c,shot,opt);
   if(standard && opt.composition === 'solo-full' && fr.k !== 'full') fr = framingOf('exactly one person in the photo, visible from head to feet without cropping');
@@ -1870,7 +1854,7 @@ const outfitAsk = 'outfit: write "in usual clothes" and nothing more about it; o
 const overUsual = shot => /\b(?:coat|jacket|scarf|shawl)\b/i.test(shot);   // haina de deasupra le acoperă: evaluatorul nu le mai compară
 async function soloAuto(c, shot, o = {}){
   const {words = '', max = 2, signal, kind = 'story', strict = false, ...ro} = o;
-  if(exposureMode(shot) !== 'clothed' || (c.stil || 'photo') !== 'photo' || !c.photo || S.imgProv !== 'worker') return guardedAuto(c, shot, {...ro, kind, words});
+  if(exposureMode(shot) !== 'clothed' || (c.stil || 'photo') !== 'photo' || !c.photo || S.imgProv !== 'runware') return guardedAuto(c, shot, {...ro, kind, words});
   shot = drinkSaid(words) ? photoCleanWords(shot) : stripDrinks(shot) || photoCleanWords(shot);
   await physRefOf(c, signal).catch(e => { if(e && e.name === 'AbortError') throw e; jErr(e,'soloAuto'); return null; });
   if(!physRefOk(c) && !framingOf(shot).faceOnly) await bustRefOf(c, signal).catch(e => (jErr(e,'soloAuto'),null));
@@ -1941,7 +1925,7 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     const prompt = [mediaScene, fr.p, asked.length ? 'Required: ' + asked.join('; ') : '',
       'Keep the requested detail clearly visible. Include only objects integral to the requested subject or action. Keep the requested setting where visible.',
       ref ? 'The reference identifies the character. Preserve matching skin tone and visible distinguishing traits where relevant. Keep the requested crop and do not copy the reference composition, clothing or background.' : '', stil].filter(Boolean).join('. ');
-    const model = S.imgProv === 'worker' ? S.wkChat || (S.wkModel === 'eco' ? 'ancorat' : S.wkModel) : undefined;
+    const model = S.imgProv === 'runware' ? S.wkChat || 'ancorat' : undefined;
     const blob = useF3() ? await f3Image(prompt, ref ? [ref] : [], S.wkSize, signal) : await genImage(prompt, ref, signal, null, {model, size:opt.size});
     return {prompt,blob,engine:'creator'};
   }
@@ -1958,24 +1942,24 @@ async function scenePhoto(c, shot, signal, fix, opt = {}){
     const pals = [{name:c.name, c}, {name:u, blob:me, box:ub, key:P ? 'om:' + (P.id || P.name) : S.userPhoto, hint:uPhys}];   // 17.31: și corpurile
     const LY = await groupLayout(pals.map(p => p.name), [(photoSt ? await togetherFace(c, sc).catch(e => (jErr(e,'scenePhoto'),null)) : null) || await cropFace(full, cb), await cropFace(me, ub)], [await groupBody(pals[0], sc), await groupBody(pals[1], sc)], useF3() ? 10 : 4);
     const pTwo = `${head} Image 1 is a close-up of ${c.name}'s face (${meT}); image 2 is a close-up of ${u}'s face${uPhys ? ' (' + idCut(uPhys, 300) + ')' : ''}. ${LY.say ? LY.say + ' ' : ''}${tail}${opt.usualOutfit && LY.bodies && physRefOk(c) ? ` ${c.name} wears exactly the clothes from her or his own body image: ${idCut(c.physRef.outfit, 260)}.` : ''}${P ? ` ${u} is a different person from ${c.name}; both are adults, fully clothed, ordinary everyday photo.` : ''}`;
-    const model = S.imgProv === 'worker' ? (S.wkChat || S.wkModel) : undefined;
+    const model = S.imgProv === 'runware' ? (S.wkChat || 'ancorat') : undefined;
     if(useF3()) return {prompt:pTwo, blob: await f3Image(pTwo, LY.imgs, S.wkSize, signal)};   // 9.43
-    if(S.imgProv === 'worker') return {prompt:pTwo, blob: await genImage(pTwo, LY.imgs[0], signal, LY.imgs[1], {model, p1:pPair, one:ref, extra:LY.imgs.slice(2)})};
+    if(S.imgProv === 'runware') return {prompt:pTwo, blob: await genImage(pTwo, LY.imgs[0], signal, LY.imgs[1], {model, p1:pPair, one:ref, extra:LY.imgs.slice(2)})};
     return {prompt:pPair, blob: await genImage(pPair, ref, signal, null, {model})};
   }
   const phys = opt.chatIdentity ? chatIdentityText(c, id, {shot, faceOnly:fr && fr.faceOnly, exposure:opt.requestedExposure || exposureMode(shot)}) : physFull(c, id) ? ` Her/his permanent physical traits (exactly as in the reference): ${physFull(c, id)}.` : '';
   const fixLine = fix ? ` Important corrections from the previous attempt: ${fix}.` : '';
-  if(full && S.imgProv === 'worker' && (standardChatPhoto(c,shot,opt) || S.photoEngine !== 'id')) return await creatorScene(c, shot, signal, fix, opt, full, id, fr);
+  if(full && S.imgProv === 'runware' && (standardChatPhoto(c,shot,opt) || S.photoEngine !== 'id')) return await creatorScene(c, shot, signal, fix, opt, full, id, fr);
   const exposure = opt.requestedExposure || exposureMode(shot);
   const nudeNote = exposure === 'explicit' ? ' The fictional character is clearly an adult (18+), fully nude with visible external genital anatomy as requested; anatomically plausible, non-graphic, not a sexual act; do not add clothing or underwear. Only if the selected provider permits it.' : exposure === 'full' ? ' The character is clearly an adult (18+) and this is natural, non-explicit artistic nudity, not a sexual act; do not add clothing or underwear.' : exposure === 'topless' ? ' The character is clearly an adult (18+) and is topless as requested; bare breasts visible, no shirt or bra. Keep lower-body clothing as described; do not turn this into full nudity.' : '';
-  if(full && S.imgProv === 'worker'){
+  if(full && S.imgProv === 'runware'){
     const R = await idRefs(c, shot);
     if(opt.chatIdentity || (opt.sceneWardrobe && chatBodyKey(c) === c.photo)){ const ref = await bodyRefFor(c, shot, opt); if(ref || opt.chatIdentity){ R.body = ref?.blob || null; R.bodyFrom = ref ? (opt.chatIdentity && !opt.usePortraitBody ? 'intreaga' : 'profil') : null; } }
     if(fr.faceOnly && exposure === 'clothed'){ R.body = null; R.bodyFrom = null; }   // 17.15: doar la portretul strict cu fața
     const prompt = idPrompt(c, shot + nudeNote, fr, R, fix, true, opt);
-    return {prompt, blob: await genImage(prompt, R.face, signal, R.body, {model: S.wkChat || (S.wkModel === 'eco' ? 'ancorat' : S.wkModel), p1: idPrompt(c, shot + nudeNote, fr, R, fix, false, opt), extra: R.extra, size: opt.size})};
+    return {prompt, blob: await genImage(prompt, R.face, signal, R.body, {model: S.wkChat || 'ancorat', p1: idPrompt(c, shot + nudeNote, fr, R, fix, false, opt), extra: R.extra, size: opt.size})};
   }
-  if(S.imgProv === 'worker'){
+  if(S.imgProv === 'runware'){
     const prompt = [ageIdentityLead(c,opt,shot), c.look || '', fr.p, shot + fixLine + nudeNote, stil].filter(Boolean).join('. ');
     return {prompt, blob: await genImage(prompt, null, signal)};
   }

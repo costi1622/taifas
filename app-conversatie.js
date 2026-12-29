@@ -1,7 +1,6 @@
 // Taifas — conversația și viața personajelor: ziua, amintiri, cadouri, stories, relații (parte din aplicație; se încarcă după app-grupuri.js)
 /* ───────── CONVERSAȚIE ───────── */
 async function openChat(id, push = true, tid, dir){
-  libSync().catch(e => jErr(e,'openChat'));   // 14.7: clipurile de apel făcute între timp în Animas
   whenIdle(() => { const cc = charById(id); if(cc && duoOn(cc)) duoKits(cc); else if(cc) kitEnsure(cc, {delay:0}); }, 5000);   // 14.4
   whenIdle(() => { const cc = charById(id); if(!cc || !duoOn(cc)) callFramePre(id); }, 15000, 180e3);   // 14.4: la duo nu (cadrul ar primi numele amândurora)   // 12.9: cadrul de apel, dinainte   // 9.92: partea gratuită a pachetului; 10.6 (C): doar când nu atingi ecranul, iar modelele de recunoaștere se încarcă abia când ceri o poză
   cur = charById(id); if(!cur) return;
@@ -126,6 +125,7 @@ async function runDueSched(){
   if(schedRun || busy || !aiReady()) return;
   schedRun = true;
   try{
+    await prewDeliver();   // 17.48: ce e scris din timp intră fără altă cerere
     for(const c of [...chars]){
       const due = (c.sched || []).filter(x => x.at <= Date.now());
       for(const x of due){
@@ -336,7 +336,7 @@ function turnExtras(c, ch, opts = {}){
   if(rnd < .16) x += ' (de data asta, dacă momentul o permite, răspunde foarte scurt, ca pe chat: câteva cuvinte, poate un emoji)';
   else if(rnd > .9) x += ' (de data asta, dacă ai ceva de spus, poți fi mai povestitor decât de obicei)';
   // 7.6: scena în desfășurare: personajul continuă de unde ați rămas, cu pasul următor mic
-  if(chat && chat.plot && Date.now() - (chat.plot.ts || 0) < 12 * 36e5) x += ` (scena în desfășurare: „${chat.plot.t}”. Continuă de unde ați rămas, cu pasul următor, mic și firesc, fără să sari peste etape; dacă ${S.userName.trim() || 'el'} a schimbat planul sau subiectul, urmează-l)`;
+  x += firPlot(c, chat);
   { const fr = frameFresh(chat); if(fr) x += ` (cadrul notat: „${fr.t}”)`; }   // 10.1 (S2)
   // 6.7: întrebările din ultimul tău mesaj sunt numite explicit, ca personajul să nu le ocolească
   const lu = [...(chat && chat.msgs || [])].reverse().find(m => m.role === 'user' && m.text && !m.err);
@@ -346,13 +346,13 @@ function turnExtras(c, ch, opts = {}){
   if(!nou && modeOf(chat) === 'chat') x += ' (mod chat pe telefon: scrie doar mesajul, ca pe WhatsApp, fără acțiuni narate între asteriscuri)';   // 9.31
   x += charTimeNote(c);
   if(!opts.cont) x += giftExtras(c);
-  x += socialExtras(c, opts);
-  x += lifeExtras(c, opts);
-  const lf = lifeNow(c);
-  if(lf) x += ` (după programul tău, acum ești: ${lf.w}${lf.b === 1 ? '; ești ocupat(ă), deci răspunzi mai scurt, ca din pauză' : lf.b === 2 ? '; dormeai, te-a trezit mesajul' : ''})`;
+  const start = firRun(ch).filter(m => m.role === 'ai').length < 2;   // 17.47: știrile din viața ei intră la începutul discuției, nu în mijlocul subiectului tău
+  if(start) x += socialExtras(c, opts);
+  x += lifeExtras(c, opts, start);
+  x += firLife(c, ch, lifeNow(c));   // 17.47: o dată pe discuție, nu la fiecare mesaj
   // „acum o săptămână / o lună / un an”: o amintire, o singură dată
   const ago = [[7, 'o săptămână'], [30, 'o lună'], [365, 'un an']];
-  for(const [n, lbl] of ago){
+  if(start) for(const [n, lbl] of ago){
     const day = dayKey(Date.now() - n * 864e5), mo = (c.moments || []).find(m => m.day === day && m.kind === 'moment' && !m.rc);
     if(mo){ mo.rc = 1; saveChars(); x += ` (acum ${lbl} ați trăit asta: „${mo.t}”. O poți aminti natural, doar dacă se potrivește.)`; break; }
   }
@@ -434,7 +434,7 @@ function renderFeed(){
 }
 // cel mult o postare la ~8 ore de personaj, doar pentru personajele cu care ai vorbit în ultimele 14 zile (max 4 odată)
 async function feedRefresh(manual){
-  if(feedBusy || S.feed === 'off' || !aiReady()) return;
+  if(feedBusy || S.feed === 'off' || !aiReady() || !manual && creditBad('a')) return;
   const h = new Date().getHours();
   const due = chars.filter(c => c.lastAt && Date.now() - c.lastAt < 14 * 864e5 && (manual || !(Date.now() - (feedTried[c.id] || 0) < 36e5)) && !laterHas('status', c.id))
     .filter(c => { const last = feedCache.filter(p => p.cid === c.id).sort((a, b) => b.ts - a.ts)[0]; return !last || Date.now() - last.ts > (manual ? 3 : 8) * 36e5; })
@@ -466,7 +466,7 @@ LATER.status = async (out, d, cid) => {
   const text = faraLiniute(String(j.text || '').trim()).slice(0, 400);
   if(text.length < 5) throw new Error('statusul n-a ieșit');
   const p = {id:uid(), cid:c.id, ts:Date.now(), text, life:d.life || ''};
-  if(wantPic && j.poza && capLeft() >= (neurPerPhoto() || 5000)){
+  if(wantPic && j.poza && rwFor()){
     try{
       const shot = String(j.poza).trim().replace(/[.\s]+$/, '');
       let {blob:b} = await soloAuto(c, shot, {tag:'statusuri', kind:'post', words:text, strict:true});   // 9.92: motorul unic
@@ -493,7 +493,7 @@ function agendaFor(c){   // pentru promptul de sistem: date absolute, ca să nu 
   const fmtE = e => `- ${fmtD({weekday:'long', day:'numeric', month:'long'}, new Date(e.d + 'T12:00'))}${e.h ? ', ' + e.h : ''}: ${e.t}`;
   const past = evPast(c).filter(e => daysSince(new Date(e.d + 'T12:00').getTime()) <= 10).slice(0, 4).reverse(), fut = evFuture(c).slice(0, 6);
   if(!c.bday && !past.length && !fut.length) return '';
-  return `## Viața ta în zilele astea\n${c.bday ? 'Ziua ta de naștere: ' + mdLabel(c.bday) + '.\n' : ''}${past.length ? 'Ce ai avut deja:\n' + past.map(fmtE).join('\n') + '\n' : ''}${fut.length ? 'Ce urmează:\n' + fut.map(fmtE).join('\n') + '\n' : ''}Sunt lucruri reale din viața ta: le pomenești firesc, ca orice om (îți faci planuri, ai emoții înainte, povestești după, cu detalii concrete). Nu le schimba datele și nu le înșira pe toate.`;
+  return `## Viața ta în zilele astea\n${c.bday ? 'Ziua ta de naștere: ' + mdLabel(c.bday) + '.\n' : ''}${past.length ? 'Ce ai avut deja:\n' + past.map(fmtE).join('\n') + '\n' : ''}${fut.length ? 'Ce urmează:\n' + fut.map(fmtE).join('\n') + '\n' : ''}Sunt lucruri reale din viața ta. Vorbești despre unul doar când se leagă de discuție sau când te întreabă; ce i-ai spus o dată știe, nu reiei. Nu le schimba datele, nu le înșira și nu le folosi ca motiv să închei discuția.`;
 }
 async function genEvents(c, bg){
   c.evTried = Date.now();
@@ -525,7 +525,7 @@ LATER.planuri = async (out, d, cid) => {
 let lifeSweepBusy = false;
 async function lifeSweep(){
   await idleGate();   // 11.7: nu în timp ce folosești aplicația
-  if(lifeSweepBusy || !aiReady()) return;
+  if(lifeSweepBusy || !bgReady()) return;
   lifeSweepBusy = true;
   try{
     const due = chars.filter(c => !c.evOff && c.lastAt && Date.now() - c.lastAt < 14 * 864e5 && evFuture(c).filter(e => daysSince(new Date(e.d + 'T12:00').getTime()) < -1).length < 2 && Date.now() - (c.evTried || 0) > 20 * 36e5)
@@ -535,12 +535,12 @@ async function lifeSweep(){
   } finally { lifeSweepBusy = false; }
 }
 // notele din mesajul tău, o singură dată fiecare (vezi turnExtras)
-function lifeExtras(c, opts){
+function lifeExtras(c, opts, start = true){
   if(!c) return '';
   let x = ''; const u = S.userName.trim() || 'el', yr = new Date().getFullYear(), today = dayKey(Date.now());
   if(userBdayToday() && c.ubd !== yr){ c.ubd = yr; x += ` (azi e ziua de naștere a lui ${u}! Dacă nu i-ai urat deja azi, începe cu o urare în felul tău, caldă și personală, nu de felicitare tipărită)`; }
   if(charBdayToday(c) && c.obd !== yr){ c.obd = yr; x += ` (azi e ziua TA de naștere; poți pomeni firesc ce faci de ziua ta sau cum te simți)`; }
-  if(!c.evOff){
+  if(!c.evOff && start){
     const fresh = !opts.cont;
     const now = (c.ev || []).find(e => e.d === today && !e.pre);
     if(now && fresh){ now.pre = 1; x += ` (azi ai în plan: ${now.t}${now.h ? ', la ' + now.h : ''}; dacă se potrivește, pomenește-l firesc: emoții, pregătiri, sau cum a fost, dacă ora a trecut)`; }
@@ -669,14 +669,14 @@ async function storyReply(p, text){
 let storyBusy = false; const storyTried = {};
 async function storySweep(manual){
   if(!manual) await idleGate();   // 11.7
-  if(storyBusy || S.story === 'off' || !aiReady() || S.imgProv === 'none') return;
+  if(storyBusy || S.story === 'off' || !aiReady() || S.imgProv === 'none' || !manual && (creditBad('a') || creditBad('r'))) return;
   const due = chars.filter(c => { const h = charNow(c).getHours(); return manual || (h >= 9 && h < 23); }).filter(c => canAutoPhoto(c) && c.lastAt && Date.now() - c.lastAt < 7 * 864e5 && Date.now() - (storyTried[c.id] || 0) > 3 * 36e5)
     .filter(c => !feedCache.some(p => p.cid === c.id && p.story && Date.now() - p.ts < 20 * 36e5))
     .filter(c => { const st = feedCache.filter(p => p.cid === c.id && p.story).sort((a, b) => b.ts - a.ts).slice(0, 2); return !(st.length === 2 && st.every(p => !p.sv)); })   // 8.17: n-ai văzut ultimele 2? nu mai face altele până nu le vezi
     .filter(c => { const lf = lifeNow(c); return !(lf && lf.b === 2); })
     .sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).slice(0, 3);
   if(!due.length){ if(manual) toast(chars.some(canAutoPhoto) ? 'Fiecare personaj postează cel mult un story pe zi.' : 'Stories au nevoie de poze: pornește „trimite poze” la personaj.'); return; }
-  if(capLeft() < (neurPerPhoto() || 5000)) return;
+  if(!rwFor()) return;
   storyBusy = true;
   const c = due[0]; storyTried[c.id] = Date.now();
   try{ await makeStory(c); if(!$('#vHome').hidden) renderHome(); feedDot(); }catch(e){ if(manual) toast(c.name + ': ' + e.message, 3500); }
@@ -967,7 +967,7 @@ async function guestJoin(c, ch, name, after){
    (pe Haiku, prin lot), pe care îl știu apoi amândouă */
 async function socLifeSweep(){
   await idleGate();   // 11.7: nu în timp ce folosești aplicația
-  if(S.social === 'off' || S.socLife === 'off' || !aiReady() || document.hidden) return 0;
+  if(S.social === 'off' || S.socLife === 'off' || !bgReady() || document.hidden) return 0;
   if(Date.now() - (S.socLifeAt || 0) < 2 * 36e5) return 0;
   S.socLifeAt = Date.now(); S.socTry = S.socTry || {};
   const act = chars.filter(c => c.lastAt && Date.now() - c.lastAt < 14 * 864e5);
@@ -1101,7 +1101,7 @@ Până atunci nu-i dezvălui surpriza. ${org ? 'Poți scăpa cel mult un indiciu
 }
 async function plotSweep(){
   await idleGate();   // 11.7: nu în timp ce folosești aplicația
-  if(S.plans === 'off' || S.social === 'off' || !aiReady() || document.hidden) return null;
+  if(S.plans === 'off' || S.social === 'off' || !bgReady() || document.hidden) return null;
   const bd = bdayNext(); if(!bd) return null;
   const t0 = new Date(); t0.setHours(0, 0, 0, 0);
   const days = Math.round((bd - t0) / 864e5), key = dayKey(bd.getTime());

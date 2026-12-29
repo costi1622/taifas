@@ -2,12 +2,11 @@
 /* ───────── SETĂRI ───────── */
 const aiReady = () => hasKey('anthropic');
 const FIELDS = {stElKey:'elKey', stKey:'key', stModel:'model', stUser:'userName', stAbout:'userAbout', stBday:'userBday',
-  stWkBase:'wkBase', stWkTok:'wkTok', stWkModel:'wkModel', stWkSize:'wkSize',
-  stVkBase:'wkBase', stVkTok:'wkTok', stRwKey:'rwKey'};
-const SEGS = {stTalk:'talk', stCallClips:'callClips', stCallReal:'callReal', stRw:'rw', stRwCap:'rwCap', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stCfCap:'cfCap', stCfPlan:'cfPlan', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stVault:'vault', stCallAmb:'callAmb', stTypeReal:'typeReal', stImgRoute:'imgRoute', stCfFallback:'cfFallback', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stPov:'pov', stShotPrev:'shotPrev'};
+  stRwKey:'rwKey'};
+const SEGS = {stTalk:'talk', stCallReal:'callReal', stRwCap:'rwCap', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stTypeReal:'typeReal', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stPov:'pov', stShotPrev:'shotPrev'};
 SEGS.stVoiceReal = 'voiceReal';   // 12.9
 SEGS.stVid = 'vid'; SEGS.stVidQ = 'vidQ'; SEGS.stVidS = 'vidS';   // 13.5
-SEGS.stThink = 'think'; SEGS.stCallPre = 'callPre';   // 14.2
+SEGS.stThink = 'think'; SEGS.stCallIn = 'callIn'; SEGS.stCallSee = 'callSee'; SEGS.stCallBarge = 'callBarge';
 SEGS.stVidFid = 'vidFid';   // 14.0   // 13.8: o singură alegere, pentru video-uri și apeluri
 let setPanel = null, setPanelPushed = false;
 /* 8.7: actualizare din aplicație. Codul vine oricum din rețea la pornire;
@@ -27,10 +26,10 @@ async function latestVer(){
   return m ? m[1] : null;
 }
 /* 17.3: actualizare cu progres vizibil și fără pierderi. Se șterg DOAR cache-urile de fișiere ale aplicației
-   (niciodată IndexedDB/localStorage și nici cache-ul de configurare 'taifas-cfg'). Dacă ceva eșuează, aplicația rămâne
+   (niciodată IndexedDB/localStorage). Dacă ceva eșuează, aplicația rămâne
    pe versiunea curentă și utilizatorul poate reîncerca. Un marcaj în sessionStorage oprește buclele de reîncărcare. */
 // 17.24.1: modelele de recunoaștere (~45 MB) au cache-ul lor și nu se mai descarcă la fiecare versiune
-const keepCache = k => k === 'taifas-cfg' || /^taifas-modele-/.test(k);
+const keepCache = k => /^taifas-modele-/.test(k);
 function updProgress(t, p, err){
   let bar = $('#updBar');
   if(!bar){ bar = document.createElement('div'); bar.id = 'updBar'; document.body.appendChild(bar); }
@@ -108,7 +107,6 @@ function openSettings(){
   $('#stTestRes').textContent = '';
   $('#stVer').textContent = 'Taifas ' + APP_VER;
   costMini().catch(e => jErr(e,'openSettings'));   // 17.33: statistica pe personaje citește toate conversațiile; doar la „Consum”
-  loadNeurons();
   closeSetPanel(true);
   show('vSet');
   if(!aiReady()) openSetPanel('ai', false);
@@ -120,8 +118,6 @@ function openSetPanel(p, push = true){
   const el = $(`#vSet .panel[data-panel="${p}"]`);
   $('#stTitle').textContent = el ? el.dataset.title : 'Setări';
   $('#stScroll').scrollTop = 0;
-  if(p === 'img'){ loadNeurons(); drawChatHint(); }
-  if(p === 'ai'){ $('#stVaultDet').open = S.vault === 'on'; const wc = $('#stWkConn'); if(wc) wc.open = S.imgProv === 'worker' && S.rw !== 'on' && !String(S.wkBase || '').trim(); if(S.vault === 'on') $('#stMoreAi').open = true; }   // 12.8: cheile și Worker-ul stau aici
   if(p === 'ai') drawModels();   // 17.32
   if(p === 'me') drawMe();
   if(p === 'data') drawBk();
@@ -147,7 +143,7 @@ function renderSetSummary(){
   $('#stMeSub').innerHTML = aiReady() ? `<span style="color:var(--ok)">● conectat</span> · ${chars.length} ${chars.length === 1 ? 'personaj' : 'personaje'}` : '<span style="color:var(--err)">● lipsește cheia</span>';
   $('#sum_me').textContent = nm ? nm + (S.userAbout.trim() ? ' · ' + S.userAbout.trim() : '') : 'Cum să-ți spună personajele';
   $('#sum_chat').textContent = {scurt:'Scurte', mediu:'Medii', lung:'Lungi'}[S.len] + ' · ' + (S.chatMode === 'chat' ? 'chat pe telefon' : 'roleplay') + (S.typeReal === 'off' ? '' : ' · ritm real');   // 12.8
-  { const sc = $('#sum_calls'); if(sc) sc.textContent = (S.callClips === 'off' ? 'Fără clipuri' : S.callClips === 'profil' ? 'Clipuri doar pe avatar' : 'Mișcare reală') + (S.callReal === 'off' ? ' · răspunde mereu' : ' · ca un om') + (S.callAmb === 'off' ? '' : ' · sunetul locului'); }
+  { const sc = $('#sum_calls'); if(sc) sc.textContent = (S.callReal === 'off' ? 'Răspunde mereu' : 'Ca un om') + (S.callIn === 'off' ? ' · nu te sună ea' : ' · te sună și ea') + (S.callSee === 'off' ? '' : ' · te vede în video'); }
   { const rh = $('#rvHint'); if(rh) rh.textContent = S.voiceReal === 'off' ? 'Oprită: vorbește vocea telefonului.' : String(S.rwKey || '').trim() ? '✅ Cheia Runware e în telefon: personajele feminine vorbesc cu voce reală.' : '⚠️ Lipsește cheia Runware din telefon (Claude și chei → 🔑 Cheie Runware); până atunci, vocea telefonului.'; }
   { const sv = $('#sum_voice'); if(sv) sv.textContent = (S.voiceReal !== 'off' && String(S.rwKey || '').trim() ? 'Voce reală · ' : '') + 'Citire ' + ({off:'oprită', tap:'la 🔊', auto:'automată'}[S.voice] || '') + ' · vocale ' + ({off:'niciodată', rar:'rar', des:'des'}[S.vmsg] || 'rar'); }
   { const sl = $('#sum_life'); if(sl) sl.textContent = [S.pro === 'on' ? 'Îți scrie prima' : '', S.story === 'on' ? 'stories' : '', S.feed !== 'off' ? 'statusuri' : '', S.social !== 'off' ? 'se cunosc între ele' : ''].filter(Boolean).join(' · ') || 'Liniște'; }
@@ -181,13 +177,9 @@ function applyMode(k){
 function healthIssues(){
   const out = [];
   if(!hasKey('anthropic')) out.push({t:'🔑 Lipsește cheia Anthropic', p:'ai'});
-  if(photosLack()) out.push({t:'📸 Pozele au nevoie de cheia Runware', p:'ai'});   // 17.38: cu cheia în telefon, Worker-ul nu mai e obligatoriu
-  if(S.imgProv === 'worker' && S.rw === 'on'){
-    if(photosLack()) ; else if(!rwReady()) out.push({t:'⚡ Runware n-are cheie (RUNWARE_KEY în Worker)', p:'img'});
-    else if(rwPaused()) out.push({t:'⚡ Runware a dat erori: pozele merg 10 min pe Cloudflare', p:'img'});
-    else if(rwCapLeft() < rwPer()) out.push({t:'⚡ Plafonul Runware de azi e atins: pozele merg pe Cloudflare', p:'img'});
-  }
-  if(S.imgProv === 'worker' && S.cfPlan === 'paid' && S.cfCap === 'none') out.push({t:'☁️ Cloudflare fără limită: pozele peste cotă se plătesc', p:'img'});
+  if(photosLack()) out.push({t:'📸 Pozele au nevoie de cheia Runware', p:'ai'});
+  for(const w of ['a', 'r']) if(creditOut(w)) out.push({t:'💳 Creditul ' + CREDIT[w].nume + ' s-a terminat', p:'ai'});
+  if(S.imgProv === 'runware' && rwReady() && rwCapLeft() < rwPer()) out.push({t:'⚡ Plafonul Runware de azi e atins: pozele revin mâine', p:'img'});
   if(bkTrouble()) out.push({t:'💾 Backup-ul automat s-a oprit', p:'data'}); else if(bkDue()) out.push({t:bkAutoOk() ? '💾 Copia din afara telefonului e mai veche de 30 de zile' : '💾 Ultimul backup e mai vechi de 7 zile', p:'data'});
   return out;
 }
@@ -197,9 +189,8 @@ async function renderDash(){
   ai.textContent = key ? mdl.charAt(0).toUpperCase() + mdl.slice(1) : 'fără cheie';
   ai.parentElement.className = 'stile ' + (key ? 'ok' : 'bad');
   const im = $('#dImg'), sub = $('#dImgSub');
-  if(S.imgProv !== 'worker'){ im.textContent = 'Oprite'; sub.textContent = 'Poze'; im.parentElement.className = 'stile'; }
-  else if(S.rw === 'on'){ const d = rwDay(); im.textContent = usd(d.usd) + ' azi'; sub.textContent = '⚡ Runware · ' + d.n + ' img'; im.parentElement.className = 'stile ok'; }
-  else { neurCalc(); im.textContent = Math.round(Math.min(100, neurToday / 100)) + '% cotă'; sub.textContent = '☁️ Cloudflare azi'; im.parentElement.className = 'stile' + (neurToday >= 10000 ? ' bad' : ' ok'); }
+  if(S.imgProv !== 'runware'){ im.textContent = 'Oprite'; sub.textContent = 'Poze'; im.parentElement.className = 'stile'; }
+  else { const d = rwDay(); im.textContent = usd(d.usd) + ' azi'; sub.textContent = '⚡ Runware · ' + d.n + ' img'; im.parentElement.className = 'stile ok'; }
   const iss = healthIssues(), hb = $('#stHealth');
   hb.className = 'shealth' + (iss.length ? ' warn' : '');
   if(iss.length){ hb.dataset.p = iss[0].p; hb.innerHTML = `<span>${esc(iss[0].t)}${iss.length > 1 ? ` <small>(+${iss.length - 1})</small>` : ''}</span><em>Rezolvă ›</em>`; }
@@ -252,23 +243,12 @@ function syncSegs(){
   for(const [id, g] of Object.entries(GROUP_SET)) $$('#' + id + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === g.get()));   // 17.18
   $$('#stBkAuto button').forEach(b => b.classList.toggle('on', b.dataset.v === String(S.bkAuto)));   // 17.34
   vidHintDraw();   // 13.8
+  callOldDraw();
   { const h = $('#stArcHint'); if(h) h.textContent = S.arc === 'off' ? 'Judecătorul vechi (face-api): mai blând, nu vede bine diferența dintre fețe care seamănă.' : fdModeNow() === 'a' ? `✅ ArcFace încărcat (${arcMs} ms). 100% = asemănare 0,65 sau peste; ținta retușului: ${ARC_TGT.toFixed(2).replace('.', ',')}.` : arcErr ? '⚠️ ArcFace n-a mers pe telefonul ăsta: ' + arcErr + '. Merge judecătorul vechi.' : 'Se încarcă la prima măsurătoare (~25 MB, o singură dată).'; }   // 14.0
-  $('#stAnt').hidden = S.vault === 'on';
-  $('#stVaultBox').hidden = S.vault !== 'on';
-  $('#stVkWipeWrap').hidden = !(S.vault === 'on' && S.vaultHas && ['key', 'rwKey'].some(k => String(S[k] || '').trim()));
   if(!$('#vSet').hidden) renderSetSummary();
   $$('#stImg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.imgProv));
-  $('#stImgTestWrap').hidden = S.imgProv === 'none';
   drawImgNeed();   // 17.38
-  $('#stChatWrap').hidden = S.imgProv !== 'worker'; drawChatHint(); drawFixHint(); drawBodyHint(); drawBestHint();
-  drawWkEst(); drawRw();
-  $('#stCapWrap').hidden = S.cfPlan !== 'paid';
-  $('#stCapHint').textContent = {free:'Factura rămâne $5/lună, fără nimic în plus. ' + (S.wkChat === 'ancorat' ? 'Pozele merg pe 9B cât încap în cei 10.000 de neuroni gratuiți (~6 pe zi), apoi trec singure pe Eco (cu retușul feței, ~115 neuroni) și abia când nu mai încape nici Eco se opresc' : 'Când se termină neuronii gratuiți de azi, pozele se opresc') + ' până la ' + resetAt() + '.',
-    '0.1':'Cel mult ~$0,10 pe zi peste cei $5 (≈ $3/lună în cel mai rău caz). Apoi pozele se opresc până la ' + resetAt() + '.',
-    none:'Fără oprire: fiecare poză peste cotă se adaugă la factură.'}[S.cfCap] || '';
-  $('#stWk').hidden = S.imgProv !== 'worker';
-  $('#stCfSec').hidden = $('#stTestDet').hidden = S.imgProv !== 'worker';
-  { let host = ''; try{ host = S.wkBase ? new URL(wkUrl()).host : ''; }catch(e){jErr(e,'syncSegs');} $('#stWkConnSum').textContent = host ? '✓ ' + host : '⚠ necompletată'; }
+  $('#stChatWrap').hidden = $('#stTestDet').hidden = S.imgProv !== 'runware'; drawRw();
   document.documentElement.style.fontSize = (+S.font || 16) + 'px';
   applyTheme();
 }
@@ -288,203 +268,9 @@ async function testAI(){
     $('#stWelcome').hidden = true;
   }catch(e){ r.className = 'status err'; r.textContent = '✗ ' + e.message; }
 }
-// estimare neuroni / poză după prețurile Cloudflare (oct. 2026):
-// klein 4B: 26,05 / bucată 512×512 de ieșire + 5,37 / bucată a pozei de referință (o trimitem la max 512 px = 1 bucată)
-// klein 9B: 1.363,64 pentru primul megapixel (minim) + 181,82 / MP în plus + 181,82 / MP referință
-const tiles = (w, h) => Math.ceil(w / 512) * Math.ceil(h / 512);
-function neurPerPhoto(model = S.wkModel, size = S.wkSize){
-  // Worker-ul folosește automat klein 4B (eco) când primește poză de referință și modelul ales nu o acceptă
-  if(!['eco', 'ancorat', 'ancorat+'].includes(model)) model = 'eco';
-  // 6.8: referințe = poza de profil la 768 px (~4 bucăți) + fața 512 px (1 bucată)
-  const [w, h] = String(size || '768x1024').split('x').map(Number), mp = w * h / 1048576, refMp = 2 * 512 * 512 / 1048576;   // 8.3: 2 repere de 512×512
-  if(model === 'eco') return tiles(w, h) * 26.05 + 2 * 5.37;
-  if(model === 'ancorat') return 1363.64 + Math.max(0, mp - 1) * 181.82 + refMp * 181.82;
-  return null;                                  // FLUX.2 dev: depinde de pași, mult mai scump
-}
-function drawWkEst(){
-  const n = neurPerPhoto(), el = $('#stWkEst'); if(!el) return;
-  const paid = S.cfPlan === 'paid';
-  el.textContent = n ? `≈ ${Math.round(n).toLocaleString('ro-RO')} neuroni pe poză → cam ${Math.floor(10000 / n)} poze pe zi în cota gratuită` + (paid ? `, apoi ~${usd(n * NEUR_USD)} pe poză.` : '.')
-    : 'FLUX.2 dev consumă de zeci de ori mai mult; cota gratuită ajunge doar pentru câteva poze' + (paid ? ', apoi se plătește per poză.' : '.');
-}
-// Workers Paid: peste 10.000 de neuroni/zi, $0,011 la 1.000 de neuroni
-const NEUR_USD = .011 / 1000;
-let neurToday = 0, neurWarned = '', neurDay = '', neurSrv = 0, neurLoc = [];
-const utcDay = () => new Date().toISOString().slice(0, 10);
-// statistica Cloudflare vine cu câteva minute întârziere: total = cifra serverului + estimările pozelor din ultimele 10 minute
-function neurCalc(){ const d = utcDay(); if(neurDay !== d){ neurDay = d; neurSrv = 0; neurLoc = []; } neurLoc = neurLoc.filter(x => Date.now() - x.t < 6e5); neurToday = neurSrv + neurLoc.reduce((s, x) => s + x.n, 0); }
-function neurSet(n){ neurCalc(); neurSrv = n; neurCalc(); }
-function neurAdd(n, why){ neurCalc(); neurLoc.push({t:Date.now(), n}); neurCalc();
-  // 9.7: pe ce s-au dus neuronii azi (estimare din aplicație; totalul exact vine de la Cloudflare)
-  const d = utcDay(); if(!S.neurBy || S.neurBy.d !== d) S.neurBy = {d, by:{}};
-  const k = why || 'alte'; S.neurBy.by[k] = (S.neurBy.by[k] || 0) + n; saveSettings(); }
-const NEUR_WHY = {alte:'📷 poze (chat, stories, statusuri)', chat:'📷 poze în chat', variante:'🎯 variante în plus', refacere:'🔁 refaceri', retus:'🧬 retușul feței', corp:'🧍 potrivirea corpului', expresii:'🎭 expresii (apel)', stories:'📸 stories', statusuri:'📱 statusuri', test:'🔬 comparații', profil:'🖼️ portrete, avatar, stickere'};
-// cota se resetează la 00:00 UTC; afișăm ora locală (03:00 vara, 02:00 iarna)
-const resetAt = () => { const d = new Date(); return fmtD({hour:'2-digit', minute:'2-digit'}, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1))); };
-const CAP_USD = {free:0, '0.1':.10};
-function capLeft(){   // neuroni permiși până la limită (Infinity = fără limită)
-  if(S.imgProv !== 'worker') return Infinity;
-  // 9.37: pe „Gratuit” aplicația se oprește singură la cei 10.000 de neuroni (nu se mai bazează pe Cloudflare să blocheze:
-  //       dacă în cont e de fapt Workers Paid, Cloudflare ar taxa în tăcere ce trece de cotă)
-  if(S.cfPlan !== 'paid'){ neurCalc(); return 10000 - neurToday; }
-  if(!(S.cfCap in CAP_USD)) return Infinity;
-  neurCalc();
-  return 10000 + CAP_USD[S.cfCap] / NEUR_USD - neurToday;
-}
-const capMsg = () => S.cfPlan !== 'paid' ? `Neuronii gratuiți Cloudflare de azi s-au terminat; aplicația nu mai trimite poze pe Cloudflare până la ${resetAt()}.` : S.cfCap === 'free' ? `Neuronii gratuiți de azi s-au terminat și ai ales „Doar gratuit”. Pozele revin la ${resetAt()}.` : `Ai atins limita de $0,10 pe azi pentru poze. Revin la ${resetAt()}.`;
-async function fetchNeurons(){
-  const r = await fetch(wkUrl() + '/usage', {headers: S.wkTok ? {authorization:'Bearer ' + S.wkTok.trim()} : {}});
-  if(!r.ok){ const e = new Error(r.status === 404 ? 'v3' : await errText(r)); e.st = r.status; throw e; }
-  const d = await r.json(); if(!d.date || d.date === utcDay()) neurSet(d.neurons || 0); return d;
-}
-async function checkCap(model, size){
-  if(capLeft() === Infinity) return;
-  try{ await fetchNeurons(); }catch(e){jErr(e,'checkCap');}           // dacă nu merge citirea, rămâne estimarea locală
-  if(capLeft() < (neurPerPhoto(model, size) || 5000)){ const e = new Error(capMsg()); e.cap = true; throw e; }
-}
-// consumul de neuroni Cloudflare de azi, citit prin Worker (GET /v1/usage)
-async function loadNeurons(after){
-  const box = $('#stNeur');
-  if(S.imgProv !== 'worker' || !S.wkBase){ box.innerHTML = ''; return; }
-  try{
-    let d;
-    try{ d = await fetchNeurons(); }
-    catch(e){ if(e.st === 404){ box.className = 'neur'; box.textContent = 'Consumul de neuroni apare după ce urci Worker-ul v3.'; return; } throw e; }
-    d = {...d, neurons:neurToday};
-    const lim = d.limit || 10000, pc = Math.min(100, d.neurons / lim * 100);
-    // 9.20: cu „Fidel · 9B” pe Runware, din neuroni se mai fac doar pozele Eco (stickere, avatar, retuș) și rezerva la eroare
-    const rw = rwFor('ancorat'), per = neurPerPhoto(rw ? 'eco' : sceneModel()), left = per ? Math.max(0, Math.floor((lim - d.neurons) / per)) : null;
-    const what = rw ? 'poze Eco rămase (stickere, avatar)' : 'poze rămase', rwNote = rw ? '<div style="margin-top:6px;font-size:12px;color:var(--tx3)">⚡ Pozele 9B din chat merg pe Runware și nu consumă neuroni.</div>' : '';
-    const warnOk = after && lastImgProv !== 'runware' && !allRw();   // 9.37: pe „Totul pe Runware” nu mai apar avertismentele Cloudflare
-    if(S.cfPlan === 'paid'){
-      const over = Math.max(0, d.neurons - lim), day = new Date().toISOString().slice(0, 10);
-      box.className = 'neur';
-      box.innerHTML = `Azi: <b>${Math.round(d.neurons).toLocaleString('ro-RO')}</b> neuroni · primii ${lim.toLocaleString('ro-RO')} gratuiți`
-        + (over ? ` · peste cotă: <b>${Math.round(over).toLocaleString('ro-RO')}</b> ≈ <b>${usd(over * NEUR_USD)}</b> azi` : left !== null ? ` · <b>~${left}</b> ${rw ? what : 'poze gratuite rămase'}, apoi ~${usd(per * NEUR_USD)}/poză` : '')
-        + `<div class="bar"><i style="width:${pc}%"></i></div>` + rwNote;
-      { const nb = S.neurBy && S.neurBy.d === utcDay() ? Object.entries(S.neurBy.by).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]) : [];
-        if(nb.length) box.innerHTML += `<div style="margin-top:6px;font-size:12px;color:var(--tx3)">Pe ce, azi (estimat de aplicație): ${nb.map(([k, v]) => (NEUR_WHY[k] || k) + ' ' + Math.round(v).toLocaleString('ro-RO')).join(' · ')}</div>`; }
-      if(capLeft() !== Infinity && capLeft() < (per || 5000)) box.innerHTML += `<div style="margin-top:6px;color:var(--warn,#ffb020)">⏸ Pozele sunt oprite până la ${resetAt()} (limita ta).</div>`;
-      if(warnOk && over && neurWarned !== day){ neurWarned = day; toast(`Ai trecut de cota gratuită de azi. Pozele merg în continuare${per ? `, ~${usd(per * NEUR_USD)} fiecare` : ''}.`, 4500); }
-      return;
-    }
-    box.className = 'neur' + (pc >= 80 ? ' warn' : '');
-    box.innerHTML = `Azi: <b>${Math.round(d.neurons).toLocaleString('ro-RO')}</b> / ${lim.toLocaleString('ro-RO')} neuroni gratuiți (${Math.round(pc)}%)${left !== null ? ` · <b>~${left}</b> ${what}` : ''}<div class="bar"><i style="width:${pc}%"></i></div>` + rwNote;
-    // 9.37: pe planul Free, Cloudflare blochează la 10.000; dacă a lucrat peste, contul e de fapt pe Workers Paid și se taxează
-    if(d.neurons > lim * 1.02) box.innerHTML += `<div style="margin-top:8px;color:var(--warn,#ffb020);line-height:1.4">⚠️ Cloudflare a lucrat azi <b>${Math.round(d.neurons - lim).toLocaleString('ro-RO')}</b> neuroni peste cota gratuită (≈ ${usd((d.neurons - lim) * NEUR_USD)}). Pe planul Free s-ar fi oprit la 10.000, deci contul tău pare să fie pe <b>Workers Paid</b>. Alegerea de aici e doar pentru aplicație: planul se schimbă din dashboard-ul Cloudflare (Workers → Plans). De acum aplicația se oprește singură la 10.000.</div>`;
-    // 9.20: avertismentul apare doar când poza chiar a mers pe Cloudflare, și o singură dată pe zi pentru fiecare prag (80% / 100%)
-    const lvl = utcDay() + (pc >= 100 ? ':100' : ':80');
-    if(warnOk && pc >= 80 && S.neurWarnFree !== lvl && (S.neurWarnFree = lvl, saveSettings(), true)) toast(pc >= 100 ? '⚠️ Cota gratuită Cloudflare de azi s-a terminat. Se resetează la ' + resetAt() + '.' : `⚠️ Ai folosit ${Math.round(pc)}% din neuronii gratuiți de azi.`, 4500);
-  }catch(e){ box.className = 'neur'; box.textContent = 'Consum neuroni: ' + e.message; }
-}
-/* 🔬 7.3: comparație reală pe Worker-ul tău, cu poza de profil a personajului: eco 2 repere, eco 1 reper, 9B */
-function drawBestHint(){
-  const el = $('#stBestHint'); if(!el) return;
-  const nine = sceneModel() !== 'eco', key = nine ? 'bestOf9' : 'bestOf';
-  $$('#stBestOf button').forEach(b => b.classList.toggle('on', b.dataset.v === String(S[key] || (nine ? '1' : '3'))));
-  const n = Math.max(1, Math.min(3, +(S[key] || (nine ? '1' : '3')) || 1)), per = neurPerPhoto(sceneModel()) || 0;
-  if(S.imgProv === 'worker' && nine && rwFor('ancorat')){ el.textContent = n < 2 ? `O singură variantă pe poză (~${usd4(rwPer())}, Runware).` : `Se fac ${n} variante în paralel pe Runware; telefonul le măsoară fața și o păstrează pe cea mai asemănătoare cu poza de profil. ~${usd(rwPer() * n)} pe poză, tot mai puțin decât o singură poză 9B pe Cloudflare (~${usd((neurPerPhoto('ancorat') || 1455) * NEUR_USD)}).`; return; }
-  el.textContent = S.imgProv !== 'worker' ? 'Merge cu Worker-ul tău (Cloudflare).' : n < 2 ? 'O singură variantă pe poză.'
-    : `Se fac ${n} variante în paralel; telefonul le măsoară fața și o păstrează pe cea mai asemănătoare cu poza de profil. ~${Math.round(per * n).toLocaleString('ro-RO')} neuroni pe poză${nine ? ' pe 9B (fiecare variantă în plus costă încă o poză întreagă)' : ''}. Dacă limita zilnică nu ajunge, se fac mai puține.`;
-  if(n < 2 && S.imgProv === 'worker') el.textContent = `O singură variantă pe poză (~${Math.round(per).toLocaleString('ro-RO')} neuroni${nine ? ', 9B' : ''}).`;
-  const ah = $('#stAutoHint'); if(ah){ const e = neurPerPhoto('eco'); ah.textContent = S.autoModel === 'eco' ? `Stories și statusuri pe Eco: ~${Math.round(e * Math.max(1, +S.bestOf || 1) + 37)} neuroni pe poză (cu variante și retușul feței). Pozele din chat rămân pe modelul de mai sus.` : `La fel ca pozele din chat${nine ? ' (9B, ~' + Math.round(per).toLocaleString('ro-RO') + ' neuroni pe poză)' : ''}.`; }
-}
-function drawBodyHint(){
-  const el = $('#stBodyHint'); if(!el) return;
-  el.textContent = S.imgProv !== 'worker' ? 'Disponibilă cu furnizorul Worker/Cloudflare. Folosește poza întreagă a personajului dacă vrei proporții mai fidele.' : S.bodyFix !== 'off'
-    ? `Activă: dacă verificarea găsește corpul sau bustul prea diferit de referință, Taifas încearcă o corectare separată și păstrează rezultatul numai dacă fața și scena nu se înrăutățesc. Cost suplimentar doar când e necesar (~${Math.round(neurPerPhoto('eco'))} neuroni pe încercare). Pentru rezultate bune, adaugă o poză de profil în care se vede corpul sau creează „Poza întreagă”.`
-    : 'Oprită: folosește doar referințele și descrierea corpului din prompt. Activeaz-o dacă proporțiile corpului sau volumul bustului variază prea mult.';
-}
-function drawFixHint(){
-  const el = $('#stFixHint'); if(!el) return;
-  const e = Math.round(neurPerPhoto('eco', '512x512'));
-  el.innerHTML = S.imgProv !== 'worker'
-    ? 'Merge cu Worker-ul tău (Cloudflare).'
-    : S.faceFix !== 'off'
-      ? `După fiecare poză, fața e redesenată după poza de profil (doar fața; părul, hainele și locul rămân) și lipită la loc. Cost ~${e} neuroni pe poză. Dacă telefonul vede că tot nu e aceeași față, mai face un retuș pe 9B. Cu retușul pornit, „Eco” la fidelitate e de obicei suficient; verifică cu „🔬 Compară”. Pozele împreună și personajele desenate rămân ca înainte.`
-      : 'Oprit: fața vine doar din generator, după repere (setarea „Fidelitatea feței”).';
-  if(S.faceFix !== 'off' && sceneModel() !== 'eco') el.innerHTML = 'Cu „Fidel · 9B”, retușul nu rulează: 9B ține singur fața, pielea și expresia, iar retușul (pe eco) le-ar netezi. Se aplică doar pozelor pe Eco (de exemplu stories și statusuri, dacă le pui pe Eco mai jos).';
-}
-function drawChatHint(){
-  const el = $('#stWkChatHint'); if(!el) return;
-  const e = neurPerPhoto('eco'), f = neurPerPhoto('ancorat');
-  if(S.rw === 'on'){ el.innerHTML = `Pozele din chat și din creator se fac mereu cu FLUX.2 klein 9B, pe Runware (~${usd4(rwPer())} pe imagine, fără neuroni)${S.imgRoute === 'rw' ? '' : '; stickerele și avatarul rămân pe Cloudflare'}.`; return; }
-  el.innerHTML = S.wkChat === 'ancorat'
-    ? `9B ține fața mult mai bine. ~${Math.round(f).toLocaleString('ro-RO')} neuroni pe poză: cam ${Math.floor(10000 / f)} poze pe zi în cota gratuită, apoi ~${usd(f * NEUR_USD)} pe poză (limita zilnică din Setări rămâne în vigoare). Stickerele, avatarul și statusurile rămân pe modelul de mai jos.`
-    : `Eco: ~${Math.round(e)} neuroni pe poză. Împreună cu variantele multiple și retușul feței, în testele pe personajul tău a ieșit mai asemănător decât 9B (~${Math.round(f).toLocaleString('ro-RO')} neuroni).`;
-}
-async function refTest(){
-  const c = (cur && cur.photo) ? cur : chars.find(x => x.photo);
-  const box = $('#stRefRes');
-  if(!c){ box.innerHTML = '<p class="hint">Ai nevoie de un personaj cu poză de profil.</p>'; return; }
-  if(S.imgProv !== 'worker' || !S.wkBase){ box.innerHTML = '<p class="hint">Pornește întâi Worker-ul.</p>'; return; }
-  const cost = Math.round(neurPerPhoto('eco') * 2 + neurPerPhoto('ancorat'));
-  if(!await confirm2(`Generez ${3 + (rwReady() ? 1 : 0) + (rwReady() && S.rw === 'on' && S.idBoost !== 'off' ? 1 : 0)} poze cu ${c.name} (aceeași scenă), ca să compari fața: eco cu 2 repere, eco cu 1 reper, 9B${rwReady() ? ' pe Cloudflare, 9B pe Runware (~$0,004)' : ''} ~${cost.toLocaleString('ro-RO')} neuroni.`)) return;
-  const R = await idRefs(c);
-  const shot = 'mirror selfie in a cozy bedroom, standing, holding the phone, casual t-shirt and jeans, warm lamp light, relaxed smile', fr = framingOf(shot);
-  const p2 = idPrompt(c, shot, fr, R, '', true), p1 = idPrompt(c, shot, fr, R, '', false);
-  const tests = [['Eco · ' + (2 + R.extra.length) + ' repere', {model:'eco', force:{two:true}, p1, extra:R.extra}], ['Eco · 1 reper', {model:'eco', force:{two:false, px:512}, p1}], ['Fidel 9B' + (rwReady() ? ' · Cloudflare' : ''), {model:'ancorat', force:{two:true}, p1, extra:R.extra, cf:true}]];
-  if(rwReady()) tests.push(['Fidel 9B · Runware', {model:'ancorat', force:{two:true}, p1, extra:R.extra, rw:true}]);
-  if(rwReady() && S.rw === 'on' && S.idBoost !== 'off') tests.push(['Runware · identitate maximă', {boost:true}]);
-  const pfu = await imgUrl(c.photo);
-  box.innerHTML = `<div class="rtgrid"><figure><img src="${pfu}" alt=""><figcaption>Poza de profil</figcaption></figure>${tests.map((t, i) => `<figure id="rt${i}"><div class="ph"><span class="spin"></span></div><figcaption>${t[0]}</figcaption></figure>`).join('')}</div><p class="hint" id="rtNote">Generez pe rând…</p>`;
-  let twoOk = null;
-  for(let i = 0; i < tests.length; i++){
-    const [lbl, o] = tests[i], fig = $('#rt' + i);
-    try{
-      let b;
-      try{ b = o.boost ? (await idBoost(c, shot, null, null, {})).blob : await genImage(p2, R.face, null, R.body, o); }
-      catch(e){ if(o.force && o.force.two){ if(o.model === 'eco') twoOk = false; b = await genImage(p2, R.face, null, R.body, {model:o.model, force:{two:false, px:512}, p1, cf:o.cf, rw:o.rw}); fig.querySelector('figcaption').textContent = lbl.replace('2 repere', '1 reper') + ' (2 repere: eroare)'; } else throw e; }
-      if(o.model === 'eco' && o.force && o.force.two && twoOk === null) twoOk = true;
-      fig.querySelector('.ph').outerHTML = `<img src="${URL.createObjectURL(b)}" data-big alt="">`;
-      try{ const fd = (await localFace(b, c)).d; if(fd != null) fig.querySelector('figcaption').textContent += ' · fața ' + idPct(fd) + '%'; }catch(e){jErr(e,'refTest');}   // 9.18: aceeași măsură ca la „cea mai bună din N”
-    }catch(e){ fig.querySelector('.ph').innerHTML = '✗'; fig.querySelector('figcaption').textContent = lbl + ': ' + String(e.message).slice(0, 60); }
-  }
-  if(twoOk !== null){ S.wkRef = twoOk ? 'two' : 'one'; saveSettings(); }
-  $('#rtNote').textContent = (twoOk === false ? 'Worker-ul tău nu acceptă 2 repere: de acum trimit doar poza de profil (1024 px). ' : twoOk ? '2 repere merg pe Worker-ul tău. ' : '') + 'Alege mai sus „Eco” sau „Fidel”, după fața care seamănă mai bine (procentul = asemănarea măsurată în telefon; variază de la o generare la alta, compară pe 2–3 rulări). Atinge o poză ca s-o vezi mare.';
-  box.querySelectorAll('img').forEach(im => im.onclick = () => openSheet(`<div class="pad"><img src="${im.src}" style="width:100%;border-radius:14px" alt=""></div>`));
-  setTimeout(() => loadNeurons(true), 1500);
-}
 const confirm2 = t => new Promise(r => confirmSheet(t, 'Continuă', () => r(true)));   // 11.5: fereastra aplicației, nu cea a browserului
-async function testImages(){
-  for(const [id, k] of Object.entries(FIELDS)) S[k] = $('#' + id).value.trim(); saveSettings();
-  if(S.imgProv === 'worker' && S.wkBase) $('#stWkBase').value = S.wkBase = wkUrl(), saveSettings();
-  const r = $('#stImgRes'); r.className = 'status'; r.innerHTML = '<span class="spin"></span> Generez o poză de test…';
-  try{
-    const b = await genImage('a cup of coffee on a wooden table by a window, morning light, photorealistic', null, null, null, {why:'test'});
-    const u = URL.createObjectURL(b);
-    r.className = 'status ok'; r.innerHTML = `✓ Merge.<br><img src="${u}" style="width:140px;border-radius:12px;margin-top:8px" alt="">`;
-    setTimeout(() => loadNeurons(true), 1500);
-  }catch(e){ r.className = 'status err'; r.textContent = '✗ ' + e.message; }
-}
-// 8.20: verifică Worker-ul v8 și ce chei are în seif (fără să le vadă)
-async function vaultCheck(){
-  const r = $('#stVkRes'); r.className = 'status'; r.innerHTML = '<span class="spin"></span> Verific seiful…';
-  try{
-    if(!S.wkBase) throw new Error('Pune adresa Worker-ului.');
-    if(String(S.wkTok || '').trim().length < 24) throw new Error('Parola trebuie să aibă cel puțin 24 de caractere (apasă „🔑 Parolă nouă”).');
-    const j = await wkFetch('/health');
-    if(!j.v || j.v < 8) throw new Error('Worker-ul e o versiune veche. Pune codul din cloudflare-worker-simplu.js (v8).');
-    S.vaultHas = j.seif || {}; saveSettings(); syncSegs();
-    const L = {anthropic:'Anthropic', runware:'Runware'};
-    r.className = 'status ok';
-    r.innerHTML = '✓ Seiful răspunde (v' + j.v + ').<br>' + Object.entries(L).map(([k, n]) => (S.vaultHas[k] ? '🔐 ' : '▫️ ') + n + (S.vaultHas[k] ? '' : ' (lipsește)')).join(' · ')
-      + (j.origine ? '' : '<br>⚠️ Pune și variabila ORIGIN = ' + esc(location.origin) + ' în Worker, ca să nu-l poată folosi alt site.');
-  }catch(e){ r.className = 'status err'; r.textContent = '✗ ' + e.message; }
-}
-async function vaultNewToken(){
-  const t = b64u(crypto.getRandomValues(new Uint8Array(32)));
-  confirmSheet('Generez o parolă nouă? Trebuie s-o pui și în Cloudflare (secretul TOKEN), altfel Worker-ul nu mai răspunde.', 'Generează', async () => {
-    S.wkTok = t; saveSettings(); for(const [id, k] of Object.entries(FIELDS)) if(k === 'wkTok') $('#' + id).value = t;
-    let copied = false; try{ await navigator.clipboard.writeText(t); copied = true; }catch(e){jErr(e,'vaultNewToken');}
-    const r = $('#stVkRes'); r.className = 'status ok';
-    r.innerHTML = (copied ? '📋 Copiată. ' : '') + 'Pune-o în Cloudflare → Worker → Settings → Variables and Secrets → TOKEN (tip Secret):<br><code style="word-break:break-all;user-select:all">' + esc(t) + '</code>';
-    if(S.pushOn) pushCfgToSW().catch(e => jErr(e,'vaultNewToken'));
-  });
-}
-// 8.20: ce nu pleacă niciodată într-un backup și nu poate fi suprascris de o restaurare:
 // cheile, adresele la care pleacă ele, seiful și blocarea (hash-ul PIN-ului s-ar sparge ușor dintr-un fișier)
-const SECRET_SETTINGS = ['elKey', 'key', 'wkTok', 'rwKey', 'wkBase', 'prov', 'vault', 'vaultHas', 'lock', 'pinHash', 'pinSalt', 'pinLen', 'pinV', 'bioId'];
+const SECRET_SETTINGS = ['elKey', 'key', 'rwKey', 'prov', 'wkTok', 'wkBase', 'vault', 'vaultHas', 'lock', 'pinHash', 'pinSalt', 'pinLen', 'pinV', 'bioId'];
 const REFERENCE_JOB_PREFIX = 'reference-job:';
 function referenceBackupKeys(people){
   const keys = new Set();
@@ -499,8 +285,8 @@ function referenceBackupKeys(people){
   return keys;
 }
 function referenceBackupTask(record){
-  if(typeof record?.taskUUID !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(record.taskUUID) || typeof record.direct !== 'boolean') return {};
-  return {taskUUID:record.taskUUID, direct:record.direct, numberResults:Math.max(1,Math.min(4,Number(record.numberResults) || 1)), at:Number.isFinite(record.at) ? record.at : undefined};
+  if(typeof record?.taskUUID !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(record.taskUUID)) return {};
+  return {taskUUID:record.taskUUID, numberResults:Math.max(1,Math.min(4,Number(record.numberResults) || 1)), at:Number.isFinite(record.at) ? record.at : undefined};
 }
 async function encodeReferenceBackup(record){
   const task = referenceBackupTask(record);
@@ -641,7 +427,7 @@ function bind(){
   $$('[data-back]').forEach(b => b.onclick = back);
   $('#btnSettings').onclick = openSettings;
   $$('#nav [data-tab]').forEach(b => b.onclick = () => { if(homeTab === b.dataset.tab){ $('#homeScroll').scrollTo({top:0, behavior:'smooth'}); return; } homeTab = b.dataset.tab; renderHome(); $('#homeScroll').scrollTop = 0; const sc = $('#homeScroll'); sc.classList.remove('tabin'); void sc.offsetWidth; sc.classList.add('tabin'); });
-  $('#obStart').onclick = () => obOpen(); $('#stGuide').onclick = () => { if(S.vault === 'on'){ $('#stMoreAi').open = $('#stVaultDet').open = true; $('#stVaultDet').scrollIntoView({block:'center'}); } else obOpen('chat'); };   // 17.38
+  $('#obStart').onclick = () => obOpen(); $('#stGuide').onclick = () => { obOpen('chat'); };   // 17.38
   $('#obImport').onclick = bkImportAsk;   // 17.34
   if(APK) $('#obImpHint').textContent = 'Vii din Taifas din Chrome? Acolo: Setări → Backup → descarcă, apoi alege fișierul aici. Cheile API nu intră în backup, deci le scrii din nou.';
   $$('#stMode button').forEach(b => b.onclick = () => applyMode(b.dataset.v));
@@ -941,25 +727,13 @@ function bind(){
   $('#sceneBar').onclick = editScene;
   $('#stCostReset').onclick = () => confirmSheet('Resetezi contorul de consum?', 'Resetează', async () => { await DB.del('usage'); renderCost(); });
   // setări: salvare automată la orice schimbare
-  for(const [id, k] of Object.entries(FIELDS)) $('#' + id).addEventListener('change', e => { S[k] = e.target.value.trim(); for(const [id2, k2] of Object.entries(FIELDS)) if(k2 === k && id2 !== id) $('#' + id2).value = S[k]; if(k === 'rwKey' && photoRouteFix()) syncSegs(); saveSettings(); if(k === 'wkBase' || k === 'wkTok' || k === 'wkModel' || k === 'wkSize') loadNeurons(); if(k === 'wkBase' || k === 'oaBase'){ S.vaultHas = null; saveSettings(); cspSync(false); } if(k === 'wkTok' && S.pushOn) pushCfgToSW().catch(e => jErr(e,'bind')); drawWkEst(); renderSetSummary(); });
+  for(const [id, k] of Object.entries(FIELDS)) $('#' + id).addEventListener('change', e => { S[k] = e.target.value.trim(); for(const [id2, k2] of Object.entries(FIELDS)) if(k2 === k && id2 !== id) $('#' + id2).value = S[k]; saveSettings(); renderSetSummary(); });
   for(const [id, g] of Object.entries(GROUP_SET)) $$('#' + id + ' button').forEach(b => b.onclick = () => { g.set(b.dataset.v); saveSettings(); syncSegs(); });   // 17.18
   for(const [id, k] of Object.entries(SEGS)) $$('#' + id + ' button').forEach(b => b.onclick = () => {
     let v = k === 'font' ? +b.dataset.v : b.dataset.v;
-    if(k === 'bestOf' && sceneModel() !== 'eco'){ S.bestOf9 = v; saveSettings(); syncSegs(); return; }   // 9.1: pe 9B variantele se țin separat
-    // 9.18: pe Runware o variantă costă ~1/5 dintr-o poză 9B Cloudflare, așa că 3 variante (fața cea mai apropiată câștigă) sunt tot mai ieftine
-    if(k === 'rw' && v !== S.rw){ if(v === 'on' && (S.bestOf9 || '1') === '1') S.bestOf9 = '3'; if(v === 'off' && S.bestOf9 === '3') S.bestOf9 = '1'; }
-    S[k] = v; if(k === 'imgProv') photoRouteFix(); saveSettings(); syncSegs();   // 17.38
-    if(k === 'imgProv' || k === 'cfPlan') loadNeurons();
-    if(k === 'cfPlan') drawWkEst();
+    S[k] = v; saveSettings(); syncSegs();   // 17.38
   });
   $('#stTest').onclick = () => { for(const [id, k] of Object.entries(FIELDS)) S[k] = $('#' + id).value.trim(); saveSettings(); testAI(); };
-  $('#stVkCheck').onclick = () => { S.wkBase = $('#stVkBase').value.trim(); S.wkTok = $('#stVkTok').value.trim(); saveSettings(); vaultCheck(); };
-  $('#stVkGen').onclick = vaultNewToken;
-  $('#stVkWipe').onclick = () => confirmSheet('Ștergi cheile din telefon? Seiful le are deja; aplicația va merge doar prin Worker.', 'Șterge', () => {
-    for(const k of ['key', 'rwKey']) S[k] = '';
-    for(const [id, k] of Object.entries(FIELDS)) if(['key', 'rwKey'].includes(k)) $('#' + id).value = '';
-    saveSettings(); syncSegs(); toast('🧹 Cheile au fost scoase din telefon');
-  });
   $('#stExport').onclick = () => exportAll(false);
   $('#stVoiceTest').onclick = () => voiceTest().catch(e => { jErr(e,'voiceTest'); toast('Testul nu a pornit: ' + e.message, 5000); });   // 17.35
   $('#inp').addEventListener('input', () => { if(cur && chat) voiceEnsure(cur); });
@@ -971,6 +745,7 @@ function bind(){
   $('#stAutoAgain').onclick = () => bkAgain('dl'); $('#stOutAgain').onclick = () => bkAgain('out'); $('#stSend').onclick = () => bkSend().catch(e => jErr(e,'bkSend'));
   $('#btnHomeMore').onclick = () => sheet([
     ['🧬', 'Pregătește personajele', () => TaifasLot.open()],   // 17.26
+    ['🖼️', 'Pozele de profil: care trebuie schimbate', () => setTimeout(() => pfSheet().catch(e => jErr(e,'pfSheet')), 60)],   // 17.48
     ['📣', 'Întreabă-le pe toate', () => bcastSheet()],
     ['◉', 'Noutăți', () => showHomeTab('feed')],
     ['📊', 'Taifas Wrapped', () => openWrapped()]
@@ -981,8 +756,6 @@ function bind(){
   $('#stMeDel').onclick = async () => { if(S.userPhoto) await delImg(S.userPhoto).catch(e => jErr(e,'bind')); S.userPhoto = ''; S.userPhys = ''; S.userBox = null; saveSettings(); drawMe(); };
   $('#stCardImp').onclick = () => $('#stCardFile').click();
   $('#stCardFile').onchange = e => { if(e.target.files[0]) importCard(e.target.files[0]); e.target.value = ''; };
-  $('#stImgTest').onclick = testImages;
-  { const rt = $('#stRefTest'); if(rt) rt.onclick = refTest; }   // 9.84: comparația eco / 9B a ieșit din Setări
   $('#stRwTest').onclick = rwTest;
   $('#stImport').onclick = bkImportAsk;
   $('#stImpFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importFiles(f); };
@@ -990,36 +763,19 @@ function bind(){
 }
 
 /* ───────── pornire ───────── */
-// 9.19: furnizorii rămași sunt Anthropic (text), Cloudflare (Worker) și Runware (9B). Setările vechi (alt furnizor de text,
+// furnizorii sunt Anthropic (text) și Runware (poze, clipuri, voce). Setările vechi (alt furnizor de text,
 //       fal.ai, Gemini, ElevenLabs) se mută pe echivalentul rămas, iar cheile lor se șterg din telefon.
 function onlyOurProviders(){
   let ch = false;
   const set = (k, v) => { if(S[k] !== v){ S[k] = v; ch = true; } };
   set('prov', 'anthropic');
-  if(!['none', 'worker'].includes(S.imgProv)) set('imgProv', String(S.wkBase || '').trim() ? 'worker' : 'none');
-  if(S.wkChat === 'fal') set('wkChat', 'ancorat');
+  // 17.48: fără Cloudflare. „worker” însemna „pozele pornite”; cheile rămân cele din telefon, iar ce ținea de Worker se șterge.
+  if(!['none', 'runware'].includes(S.imgProv)) set('imgProv', ['worker'].includes(S.imgProv) ? 'runware' : 'none');
+  if(!['ancorat'].includes(S.wkChat)) set('wkChat', 'ancorat');
+  for(const k of ['wkBase', 'wkTok', 'wkModel', 'wkRef', 'vault', 'vaultHas', 'rw', 'imgRoute', 'cfFallback', 'cfPlan', 'cfCap', 'neurBy', 'neurWarnFree']) if(k in S){ delete S[k]; ch = true; }
   set('tts', 'tel');
   for(const k of ['oaBase', 'oaKey', 'oaModel', 'gemKey', 'gemModel', 'falKey', 'falModel', 'falSize', 'elModel', 'imgAlt', 'imgCost']) if(k in S){ delete S[k]; ch = true; }
-  if(S.vaultHas) for(const k of ['fal', 'eleven', 'gemini']) if(k in S.vaultHas){ delete S.vaultHas[k]; ch = true; }
   if(ch) saveSettings();
-}
-// 8.20: Content-Security-Policy. Pagina poate vorbi doar cu serviciile cunoscute + adresele tale (Worker, furnizor OpenAI).
-// Lista de adrese proprii stă în localStorage (o citește scriptul din <head> înainte de orice altceva).
-function cspOrigins(){
-  const o = [];
-  for(const u of [S.wkBase && wkUrl()]) if(u){ try{ const x = new URL(u); if(x.protocol === 'https:') o.push(x.origin); }catch(e){jErr(e,'cspOrigins');} }
-  return [...new Set(o)].sort();
-}
-function cspSync(boot){
-  const want = JSON.stringify(cspOrigins());
-  let have = null; try{ have = localStorage.getItem('taifas-csp'); }catch(e){jErr(e,'cspSync'); return false; }
-  if(have === want) return false;
-  try{ localStorage.setItem('taifas-csp', want); }catch(e){jErr(e,'cspSync'); return false; }
-  if(have === null && want === '[]') return false;   // 9.64: prima pornire fără adrese: politica e deja aceeași (index.html citește lipsa ca []), nu repornim degeaba
-  if(boot){ location.reload(); return true; }
-  toast('Adresă nouă salvată. Repornesc aplicația…', 1500);
-  setTimeout(() => { location.href = location.pathname + '?go=set'; }, 900);
-  return true;
 }
 async function init(){
   if(!versionGuard()) return;   // 17.3: HTML/JS din versiuni diferite → o reîncărcare curată
@@ -1034,34 +790,27 @@ async function init(){
   // 8.12: pozele din chat prioritizează fidelitatea identității, nu modelul eco.
   if((S.sv || 0) < 35){ if(!S.wkChat) S.wkChat = 'ancorat'; S.sv = 35; saveSettings(); }
   // 8.21: fața din poza de profil, pornită implicit acolo unde există cheia fal.ai
-  // 8.22: retușul feței pe Cloudflare înlocuiește schimbul de față prin fal.ai din 8.21
   if((S.sv || 0) < 37){ S.faceFix = 'on'; delete S.swap; delete S.swapModel; delete S.swapCost; S.sv = 37; saveSettings(); }
   // 8.25: potrivirea corpului oprită (strica hainele și fața); 3 variante pe poză
   if((S.sv || 0) < 38){ S.bodyFix = 'off'; S.bestOf = '3'; S.sv = 38; saveSettings(); }
   // 9.1: pe 9B implicit o singură variantă (fiecare în plus costă o poză 9B întreagă)
   if((S.sv || 0) < 39){ if(!S.bestOf9) S.bestOf9 = '1'; if(!S.autoModel) S.autoModel = 'chat'; S.sv = 39; saveSettings(); }
-  // 9.6: fără costuri peste cei $5/lună: „Fără limită” → „Doar gratuit” (o dată; se poate pune înapoi)
-  if((S.sv || 0) < 40){ if(S.cfPlan === 'paid' && S.cfCap === 'none') S.cfCap = 'free'; S.sv = 40; saveSettings(); }
-  // 9.37: cine are Runware pornit trece pe „Totul pe Runware”, fără rezervă Cloudflare (o dată; se poate schimba din Setări → Poze)
-  if((S.sv || 0) < 41){ if(S.rw === 'on'){ S.imgRoute = 'rw'; S.cfFallback = 'off'; } S.sv = 41; saveSettings(); }
   // 9.39: activează potrivirea corporală condiționată; rulează doar când verificarea detectează o diferență.
   if((S.sv || 0) < 42){ S.bodyFix = 'on'; S.sv = 42; saveSettings(); }
   // 9.42: pozele din chat trec pe motorul „ca în creator” (o dată; motorul vechi se poate alege din Setări → Poze)
   if((S.sv || 0) < 43){ S.photoEngine = 'creator'; S.sv = 43; saveSettings(); }
   if((S.sv || 0) < 44){ if(S.cacheTtl === 'auto') S.cacheTtl = '1h'; S.sv = 44; saveSettings(); }
   setTimeout(() => { siteCheck().catch(e => jErr(e,'init')); }, 9000);   // 17.24.2
-  setTimeout(() => { if(S.imgProv === 'worker' && arcOn()) arcLoad().then(() => { if(typeof syncSegs === 'function') syncSegs(); }).catch(e => jErr(e,'init')); }, 6000);   // 14.0: ArcFace, din timp
+  setTimeout(() => { if(S.imgProv === 'runware' && arcOn()) arcLoad().then(() => { if(typeof syncSegs === 'function') syncSegs(); }).catch(e => jErr(e,'init')); }, 6000);   // 14.0: ArcFace, din timp
   // 9.70: pe Android, ascultarea pornită cât vorbește ea (întreruperi vocale, „îhî”) îi tăia vocea (focus audio / căști Bluetooth în mod apel); o dată, le oprim
-  if((S.sv || 0) < 45){ if(IS_ANDROID){ S.callBarge = 'off'; S.callBack = 'off'; } S.sv = 45; saveSettings(); }
+  if((S.sv || 0) < 45){ if(IS_ANDROID){ S.callBarge = 'off'; } S.sv = 45; saveSettings(); }
   // 9.84: setările de creare și poze rămân doar cele care dau fidelitatea maximă (celelalte nu mai apar în Setări)
   if((S.sv || 0) < 46){ Object.assign(S, FIDEL_FIX); S.sv = 46; saveSettings(); }
-  // 14.9: setul Animas extins + redare hibridă: clipuri pentru reacții, gură sincronizată procedural pe text în timpul vorbirii.
-  if((S.sv || 0) < 47){ S.callTalk = 'hybrid'; S.sv = 47; saveSettings(); }   // 9.51: cache-ul de 5 min a dus la rescrieri complete după pauze de 5-60 min (mai scump decât economia)
+  if((S.sv || 0) < 47){ S.sv = 47; saveSettings(); }   // 9.51: cache-ul de 5 min a dus la rescrieri complete după pauze de 5-60 min (mai scump decât economia)
   if(fixSettings()) saveSettings();   // 17.18
   if((S.sv || 0) < 49){ if(S.vid === 'on') S.vid = 'cerere'; S.sv = 49; saveSettings(); }   // 17.42: video-uri doar la cerere; „și când vrea ea” se poate reporni din Setări
   if(mdlMigrate()) saveSettings();   // 17.32
   onlyOurProviders();   // 9.19: la fiecare pornire (și după o restaurare dintr-un backup vechi)
-  if(cspSync(true)) return;   // 8.20: adresă nouă → repornim o dată, ca politica de securitate să o permită
   const rev0 = await DB.get(CHARS_REV) || '', rows0 = await DB.get('chars') || [];   // 17.33: întâi semnul
   chars = rows0.filter(c => c && c.id && c.name);
   charsKnown(rows0.length === chars.length ? rows0 : structuredClone(chars), rev0); if(rows0.length !== chars.length) charsRev = null; else chars = structuredClone(chars);
@@ -1071,7 +820,6 @@ async function init(){
   { let ch9 = false; for(const c of chars) if(!c.physUser && !c.physEn && (c.appZones || c.appEn) && crApplyPhys(c)) ch9 = true; if(ch9) saveChars(); }   // 9.30: personajele create în 9.24–9.29
   setTimeout(async () => { let ch2 = false; for(const c of chars) if(c.physAuto && c.physRoV !== 2 && crRoThin(c.physUser) && (c.appPrompt || c.appEn) && await crPhysRo(c)) ch2 = true; if(ch2) saveChars(); }, 4000);   // 9.32: româna subțire („corp: …”) se completează o dată
   if((S.sv || 0) < 34){
-    if(S.wkModel === 'ancorat') S.wkModel = 'eco';
     if(['480x640', '576x768'].includes(S.wkSize)) S.wkSize = '768x1024';
     if((S.sv || 0) >= 30){ S.sv = 34; saveSettings(); }
   }
@@ -1083,21 +831,22 @@ async function init(){
   const go = new URLSearchParams(location.search).get('go'), justUpd = /[?&]upd=/.test(location.search);   // 8.6: scurtăturile de pe iconiță
   history.replaceState({root:1}, '', location.pathname); history.pushState(null, '');
   renderHome();
-  if(window.TaifasLot) TaifasLot.boot();   // 17.26: pregătirea întreruptă apare pe Acasă, în pauză
+  { const lot = () => { if(window.TaifasLot) TaifasLot.boot(); };   // 17.26: pregătirea întreruptă apare pe Acasă, în pauză
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', lot, {once:true}); else lot(); }   // 17.49: la o pornire rapidă, pregatire.js încă nu era încărcat și coada nu mai apărea
   setTimeout(vidJobsResume, 6000);   // 17.39: clipurile întrerupte
   setTimeout(photoJobsResume, 3000);   // 17.30: pozele întrerupte de închiderea aplicației
   bkBoot();   // 17.34
   setTimeout(dmqKick, 2500);   // 17.11: mesajele private promise înainte să închizi aplicația ajung acum
   if(S.lock && S.lock !== 'off') showLock();   // întâi blocarea: scurtătura se deschide abia după deblocare
-  if(photoRouteFix()) saveSettings();   // 17.38
   if(!aiReady() && !chars.length) show('vWelcome', false);
-  else if(!aiReady() && S.vault !== 'on') obOpen('chat', 'Personajele și conversațiile sunt aici. Cheile nu intră în backup, deci mai trebuie scrise o dată.');
+  else if(!aiReady()) obOpen('chat', 'Personajele și conversațiile sunt aici. Cheile nu intră în backup, deci mai trebuie scrise o dată.');
   else if(!aiReady()) openSettings();
   else if(go) whenUnlocked(() => runShortcut(go));
   // 8.4: ecranul modern revine; logo-ul stă exact unde îl lasă ecranul Android (centru, ~22% din lățime), deci trecerea nu se vede
   requestAnimationFrame(() => requestAnimationFrame(() => { const sp = $('#splash'); if(!sp) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 220); }));   // 11.7: imediat ce Acasă e gata (înainte: 1,3 s fix)
   navigator.storage?.persist?.().catch(e => jErr(e,'init'));
   if(APK){ APK.laGo = g => whenUnlocked(() => runShortcut(g)); const g = APK.goInAsteptare(); if(g) APK.laGo(g); if(S.pushOn) pushResched(); }   // 17.23: atingerea unei notificări; după o restaurare, orele se pun din nou în telefon
+  setTimeout(() => prewDeliver().catch(e => jErr(e,'init')), 900); setTimeout(() => pushInit().catch(e => jErr(e,'init')), 8000);   // 17.48
   setTimeout(runDueSched, 1500);
   setInterval(runDueSched, 30e3);
   setTimeout(jrnSweep, 6000); setInterval(jrnSweep, 30 * 60e3);
@@ -1105,10 +854,7 @@ async function init(){
   if('serviceWorker' in navigator && location.protocol === 'https:'){
     navigator.serviceWorker.register('sw.js?v=' + APP_VER).catch(e => jErr(e,'init'));   // 17.3: worker legat de versiune
     navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.go) whenUnlocked(() => runShortcut(e.data.go)); });
-    if(S.pushOn) pushCfgToSW().catch(e => jErr(e,'init'));
   }
-  setTimeout(() => libSync().catch(e => jErr(e,'init')), 2500);   // 14.7
-  document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(() => libSync().catch(e => jErr(e,'init')), 1200); });
   setInterval(tickClocks, 30e3);
   setTimeout(laterPoll, 25e3); setInterval(() => { if(!document.hidden) laterPoll(); }, 3 * 60e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(laterPoll, 6e3); });
@@ -1123,10 +869,6 @@ async function init(){
   setTimeout(lifeSweep, 15e3); setTimeout(() => storySweep(false), 30e3);
   setInterval(() => { if(!document.hidden){ lifeSweep(); storySweep(false); } }, 45 * 60e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(() => storySweep(false), 20e3); });
-  const voiceImportButton = $('#stLibVoiceInspect');
-  if(voiceImportButton) voiceImportButton.addEventListener('click', () => {
-    libVoiceInspect().catch(err => { console.error('Animas voice import:', err); toast('Importul clipurilor cu voce a eșuat: ' + (err?.message || err), 6000); });
-  });
   $('#stUpd').onclick = () => checkUpdate(true);
   if($('#stSocMap')) $('#stSocMap').onclick = () => socMapSheet();   // 9.98 (12)
   setTimeout(() => checkUpdate(false), 8000);

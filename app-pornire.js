@@ -7,10 +7,8 @@ const OB = {
 let obStep = '', obBusy = false, obPic = '';
 const obKeyClean = t => String(t || '').replace(/[\s"'„”“]+/g, '');
 const obSteps = () => ['nume', 'chat', 'poze'];
-const photosDirect = () => { S.imgProv = 'worker'; S.rw = 'on'; if(!String(S.wkBase || '').trim()) S.imgRoute = 'rw'; };
-/* Fără Worker, drumul „mixt” ar trimite o parte din poze la o adresă care nu există. Cu cheia Runware în telefon, merg toate pe Runware. */
-function photoRouteFix(){ if(S.imgProv === 'worker' && !String(S.wkBase || '').trim() && rwDirect() && (S.rw !== 'on' || S.imgRoute !== 'rw')){ S.rw = 'on'; S.imgRoute = 'rw'; return true; } return false; }
-const photosLack = () => S.imgProv === 'worker' && !String(S.wkBase || '').trim() && !rwDirect();
+const photosDirect = () => { S.imgProv = 'runware'; };
+const photosLack = () => S.imgProv === 'runware' && !rwReady();
 function obWhy(e, who){
   const m = String(e && e.message || e), anth = who === 'chat', at = anth ? 'console.anthropic.com' : 'runware.ai';
   if(/^401\b|invalid.*api.?key|x-api-key|authentication|unauthori[sz]ed|Cheie greșită|invalidApiKey/i.test(m)) return `Cheia nu e bună. Copiaz-o din nou, întreagă, din ${at}.${anth ? ' Începe cu „sk-ant-”.' : ''}`;
@@ -39,7 +37,7 @@ function obDraw(note){
     ${keyBox('obKeyIn', S.key, 'sk-ant-…')}
     <button type="button" class="btn pri obBtn" id="obNext">Verifică și continuă</button>
     <p class="hint">Cheia rămâne doar în telefon. Ce scrii ajunge la Anthropic, care face răspunsurile, și plătești direct la ei, după cât vorbești.</p>
-    <button type="button" class="obLink" id="obVault">Am cheile într-un Worker</button>`;
+    `;
   else if(obStep === 'poze') box.innerHTML = head('Vrei și poze de la personaje?') + `
     <ol class="obHow"><li>Intră pe <a href="${OB.rw.url}" target="_blank" rel="noopener">${OB.rw.host}</a> și fă-ți cont.</li><li>Adaugă credit și fă o cheie API.</li><li>Copiaz-o și lipește-o aici.</li></ol>
     ${keyBox('obKeyIn', S.rwKey, 'cheia Runware')}
@@ -47,7 +45,7 @@ function obDraw(note){
     <button type="button" class="btn obBtn" id="obSkip">Mai târziu</button>
     <p class="hint">Verificarea face o poză mică, de probă: sub un cent. Aceeași cheie pornește și clipurile, și vocea reală. O poți adăuga oricând din Setări.</p>`;
   else{
-    const ph = S.imgProv === 'worker' && !photosLack(), nm = S.userName.trim();
+    const ph = S.imgProv === 'runware' && !photosLack(), nm = S.userName.trim();
     box.innerHTML = head(nm ? `Gata, ${esc(nm)}!` : 'Gata!') + (obPic ? `<img class="obPic" src="${obPic}" alt="Poza de probă">` : '') + `
     <ul class="obList"><li><i>✅</i><span><b>Conversațiile merg</b>, cu ${esc(mdlName(S.model || DEF.model))}</span></li>
       <li><i>${ph ? '✅' : '➖'}</i><span>${ph ? `<b>Pozele merg</b>${S.rwCap && S.rwCap !== 'none' ? `, cel mult $${String(S.rwCap).replace('.', ',')} pe zi` : ''}` : '<b>Pozele sunt oprite</b>; le pornești din Setări → Poze'}</span></li></ul>
@@ -56,7 +54,6 @@ function obDraw(note){
   const on = (id, f) => { const b = $('#' + id); if(b) b.onclick = f; };
   on('obPrev', () => obBack());
   on('obPaste', async () => { try{ const t = obKeyClean(await navigator.clipboard.readText()); if(!t) return toast('Nu e nimic copiat.'); $('#obKeyIn').value = t; $('#obNext').focus(); }catch(e){ jErr(e, 'obPaste'); $('#obKeyIn').focus(); toast('Ține apăsat în căsuță și alege „Lipește”.', 3500); } });
-  on('obVault', () => { obStep = ''; openSettings(); openSetPanel('ai', false); const m = $('#stMoreAi'); if(m) m.open = true; const v = $('#stVaultDet'); if(v){ v.open = true; v.scrollIntoView({block:'center'}); } });
   on('obGo', obEnd); on('obMake', () => { obEnd(); openEditor(); });
   on('obSkip', () => { obStep = obStep === 'nume' ? 'chat' : 'gata'; obDraw(); });
   on('obNext', obStep === 'nume' ? async () => { S.userName = $('#obName').value.trim(); await saveSettings(); obStep = 'chat'; obDraw(); } : () => obCheck(obStep));
@@ -70,10 +67,10 @@ async function obCheck(step){
   if(step === 'poze' && /^sk-ant-/.test(v)) return say('Asta e cheia Anthropic. Aici e nevoie de cea Runware.', 'err');
   const old = {...S}, t0 = b.textContent; obBusy = true; b.disabled = true; say('<span class="spin"></span> ' + (step === 'chat' ? 'Verific cheia…' : 'Fac poza de probă…'));
   try{
-    if(step === 'chat'){ S.key = v; S.vault = 'off'; await stream('Răspunzi foarte scurt.', [{role:'user', text:'Spune doar: Merge!'}], {max:20}); }
+    if(step === 'chat'){ S.key = v; await stream('Răspunzi foarte scurt.', [{role:'user', text:'Spune doar: Merge!'}], {max:20}); }
     else{ S.rwKey = v; photosDirect(); const pic = await rwRun('a cup of coffee on a wooden table by a window, morning light, real smartphone photo', [], 512, 512, null); if(obPic) URL.revokeObjectURL(obPic); obPic = URL.createObjectURL(pic); }
-    await saveSettings(); obStep = step === 'chat' ? (S.imgProv === 'worker' && !photosLack() ? 'gata' : 'poze') : 'gata'; obBusy = false; if(!$('#vWelcome').hidden) obDraw();
-  }catch(e){ for(const k of ['key', 'vault', 'rwKey', 'imgProv', 'rw', 'imgRoute']) S[k] = old[k]; jErr(e, 'obCheck'); say(esc(obWhy(e, step)), 'err'); }
+    await saveSettings(); obStep = step === 'chat' ? (S.imgProv === 'runware' && !photosLack() ? 'gata' : 'poze') : 'gata'; obBusy = false; if(!$('#vWelcome').hidden) obDraw();
+  }catch(e){ for(const k of ['key', 'rwKey', 'imgProv']) S[k] = old[k]; jErr(e, 'obCheck'); say(esc(obWhy(e, step)), 'err'); }
   finally{ obBusy = false; if(b.isConnected){ b.disabled = false; b.textContent = t0; } }
 }
 function obEnd(){ obStep = ''; if(obPic){ URL.revokeObjectURL(obPic); obPic = ''; } for(const [id, k] of Object.entries(FIELDS)) $('#' + id).value = S[k] ?? ''; syncSegs(); goHome(); }

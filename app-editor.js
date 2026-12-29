@@ -37,11 +37,7 @@ const CR_BODY = [['build', 'Constituție', ['slabă', 'suplă', 'atletică', 'me
 const CR_BODY_LBL = {figure:'formă', back:'spate', thighs:'coapse', calves:'gambe', hands:'mâini', tone:'tonus', neck:'gât', posture:'postură', torsoLen:'trunchi', build:'constituție', shoulders:'umeri', bust:'bust', bustShape:'formă bust', waist:'talie', belly:'abdomen', hips:'șolduri', glutes:'fese', legsLen:'picioare', legs:'picioare', arms:'brațe', skin:'ten'};
 const CR_ADJ = [['👗 Altă ținută', 'altă ținută'], ['💇 Alt păr', 'altă coafură'], ['🪶 Mai suplă', 'corp mai suplu, cu proporții firești'], ['🍑 Mai plinuță', 'corp mai plin, cu proporții firești'], ['🏋️ Mai atletică', 'corp mai atletic, tonifiat'],
   ['⬆️ Bust mai mare', 'bust mai mare, natural'], ['⬇️ Bust mai mic', 'bust mai mic, natural'], ['📏 Mai înaltă', 'mai înaltă, cu proporții firești'], ['🕺 Altă poziție', 'altă poziție a corpului, la fel de naturală'], ['🏙️ Alt loc', 'alt loc în fundal'], ['😊 Zâmbet', 'un zâmbet cald, natural']];
-const crModel = (n, size) => {
-  if(S.imgProv !== 'worker') return undefined;
-  if(S.wkChat !== 'ancorat') return 'eco';
-  return rwFor('ancorat') || !Number.isFinite(capLeft()) || capLeft() >= n * (neurPerPhoto('ancorat', size) || 1455) + ECO_RESERVE ? 'ancorat' : 'eco';
-};
+const crModel = () => S.imgProv === 'runware' ? 'ancorat' : undefined;
 const crStil = () => $('#edStil').value || 'photo';
 // poza întreagă a unui personaj salvat, pe tot ecranul (cu „Față”); apoi portretul de profil
 function viewFull(c){ if(!c || !c.photoFull) return; viewImg(c.photoFull, [c.photoFull, c.photo].filter(Boolean), null, {face:c.fullBox ? {[c.photoFull]:c.fullBox} : {}}); }
@@ -761,7 +757,7 @@ function preKitDrop(){
 }
 function preKitArm(ms = 20000){ clearTimeout(preKitT); if(ed && !ed.id) preKitT = setTimeout(preKitGo, ms); }
 async function preKitGo(){
-  if(!ed || ed.id || edSaving || ed.preKitPending || S.imgProv !== 'worker' || S.preKit === 'off' || $('#vEdit').hidden) return;
+  if(!ed || ed.id || edSaving || ed.preKitPending || S.imgProv !== 'runware' || S.preKit === 'off' || $('#vEdit').hidden) return;
   if(($('#edStil').value || 'photo') !== 'photo' || ($('#edDuo') && $('#edDuo').checked)) return;
   const E = ed, pb = ed.photoBlob; if(!pb || (ed.cr && ed.cr.busy)) { if(pb) preKitArm(8000); return; }
   const full = E.fullBlob || null;

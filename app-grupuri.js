@@ -144,7 +144,7 @@ function renderHome(){
   const q = $('#search').value.trim().toLowerCase();
   const shown = q ? sorted.filter(c => (c.name + ' ' + (c.tag || '')).toLowerCase().includes(q)) : sorted;
   const top = q || !chars.length ? '' : `<h2 class="homeSectionTitle">Personajele tale <span>${chars.length}</span></h2>`;
-  const bk = q ? '' : bkBar();   // 17.34
+  const bk = q ? '' : creditBar() + bkBar();   // 17.34; 17.47: creditul
   // 9.15: doar cardurile schimbate se refac (înainte, la fiecare întoarcere pe Acasă se refăcea tot, cu pozele decodate din nou)
   patchKeyed($('#homeChars'), [['lot', !q && window.TaifasLot ? TaifasLot.bar('chars') : ''], ['top', top], ['empty', !chars.length ? `<button class="card empty" data-new><b>Niciun personaj încă</b>Apasă ＋ jos ca să creezi primul personaj, din poză sau din imaginație.</button>` : ''],
     ...shown.map(c => ['card:' + c.id, `<button class="card galleryCharacter" data-profile="${esc(c.id)}">
@@ -177,6 +177,7 @@ function renderHome(){
       ['hint', '<div class="hint" style="text-align:center;margin:14px 0">Glisează spre stânga pe o conversație ca s-o fixezi sau s-o golești.</div>']]
     : [['none', '<div class="homeEmpty"><h2>Începe o conversație</h2><p>Alege din catalog sau creează un personaj.</p><button class="btn pri" data-home-tab="chars">Vezi personajele</button></div>']]), ['stories', storyRowHTML()]].filter(b => b[1]), homeStore.chats);
   $$('[data-bk]').forEach(b => b.onclick = e => { e.stopPropagation(); bkBarTap(b.dataset.bk); });
+  $$('[data-credit]').forEach(b => b.onclick = e => { e.stopPropagation(); creditTap(b.dataset.credit, b); });
   hydrate($('#vHome')); bindStoryRow($('#vHome'));
 }
 function when(ts){
@@ -988,7 +989,7 @@ async function photoTogether(people, shot, signal, by, tag = 'grup', fixNote = '
     addUsage(by.id, imgPrice(), 'img', null, tag);
     // 9.92 (3) / 17.31: fața fiecăreia, împerecheată cu persoana ei; cea prea departe se retușează (cel mult 2)
     const low = []; let fds = [];
-    if(st === 'photo' && S.imgProv === 'worker'){
+    if(st === 'photo' && S.imgProv === 'runware'){
       const cs = faces.map(x => x.c), y = await groupFaceFix(blob, cs, shot, signal, () => addUsage(by.id, imgPrice(), 'img', null, tag)); blob = y.blob;
       fds = cs.map((c, k) => ({c, d:y.F.f[k] ? y.F.f[k].d : null}));
       for(const {c, d} of fds) if(d != null && d > idMax(c)) low.push(c.name + ' ' + idPct(d) + '%'); else if(d == null && y.F.n) low.push(c.name + ': fața nu se vede');
@@ -1506,7 +1507,7 @@ function fxMeet(c, note){ if(busy || !aiReady() || cur !== c || !chat) return; r
 // 9.47: din fundal, pentru toate grupurile (cel mult 2 pe tură, cele mai recente întâi)
 async function gLifeSweep(){
   await idleGate();   // 11.7: nu în timp ce folosești aplicația
-  if(!groups.length || !aiReady() || locked || document.hidden || S.groupLife === 'off') return;
+  if(!groups.length || !bgReady() || locked || document.hidden || S.groupLife === 'off') return;
   let done = 0;
   for(const g of [...groups].filter(x => x.life !== false || x.factoryKey).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0))){
     if(done >= 2 || document.hidden) break;

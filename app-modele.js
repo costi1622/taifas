@@ -95,7 +95,7 @@ function modelCard(x, now, t, aux){
     ${own || !x.sure ? `<button type="button" class="mdlx" data-price="${esc(x.id)}">${own ? 'Preț scris de tine. Schimbă' : 'Preț neconfirmat. Scrie-l pe cel real'}</button>` : ''}</div>`;
 }
 async function modelSheet(aux = false){
-  if(aiReady() && !vaultOn() && Date.now() - (S.mdlList?.at || 0) > 864e5) modelsFetch().then(ok => { if(ok && $('#mdlL')) draw(); });
+  if(aiReady() && Date.now() - (S.mdlList?.at || 0) > 864e5) modelsFetch().then(ok => { if(ok && $('#mdlL')) draw(); });
   const t = await turnTokens(), cur0 = () => mdlId(aux ? S.auxModel || AUX_DEF : S.model || DEF.model);
   openSheet(`<h4>${aux ? 'Modelul din fundal' : 'Modelul personajelor'}</h4><div class="pad"><p class="hint" style="margin-top:0">${aux ? 'Face rezumate, planuri și verificarea pozelor. Rulează des, deci prețul contează mai mult decât stilul.' : 'Scrie replicile care contează. Cele simple merg în continuare pe modelul din fundal, după „Amestec”.'}</p><div id="mdlL"></div>
     <p class="hint" id="mdlAt"></p><div class="btns"><button class="btn" data-close>Închide</button></div></div>`);

@@ -2,15 +2,13 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.46.0">
+<meta name="taifas-version" content="17.49.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
-   și poate trimite date doar spre serviciile de mai jos + adresa Worker-ului tău. */
+   și poate trimite date doar spre serviciile de mai jos. */
 (function(){
-  var x = []; try{ x = JSON.parse(localStorage.getItem('taifas-csp') || '[]'); }catch(e){}
-  x = (Array.isArray(x) ? x : []).filter(function(o){ return /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(o); });
   var c = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: https://vm.runware.ai https://im.runware.ai; font-src 'self'; "
-    + "connect-src 'self' data: blob: https://api.anthropic.com https://api.elevenlabs.io https://api.runware.ai https://vm.runware.ai https://im.runware.ai https://geocoding-api.open-meteo.com https://api.open-meteo.com " + x.join(' ') + "; "
+    + "connect-src 'self' data: blob: https://api.anthropic.com https://api.elevenlabs.io https://api.runware.ai https://vm.runware.ai https://im.runware.ai https://geocoding-api.open-meteo.com https://api.open-meteo.com; "
     + "worker-src 'self'; manifest-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
   document.write('<meta http-equiv="Content-Security-Policy" content="' + c + '">');
   /* 8.20.1: dacă app.js lipsește sau pornirea dă eroare, spunem ce s-a întâmplat (în loc de ecranul de pornire blocat) */
@@ -1046,6 +1044,7 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 .bkslim .bkt b{font-size:.86rem}.bkslim .bkt small{font-size:.72rem;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vsheet .vq{margin:8px 0}.vsheet .vq span{display:block;font-size:.82rem;color:var(--tx2);margin-bottom:4px}.vsheet textarea{min-height:52px}.vtest .vtMe{padding:10px 14px;border-radius:16px;background:color-mix(in srgb,var(--acc) 18%,var(--bg2));margin:6px 0 12px;white-space:pre-wrap}.vtest .vpk{margin-bottom:10px}.vtest .vpk .para{display:block}.vtest .vpk .para+.para{margin-top:9px}.vtest .vpk .say,.vtest .vpk .act{display:block;margin:4px 0;white-space:pre-wrap}.vtest .vpk .act.inl{display:inline}.vtest .vwhy{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.vtest .vwhy .btn{flex:none}.vtest .vmy{border-color:var(--acc)}.vtest details{margin:8px 0}.epd{display:block;color:var(--tx3)}
 .bkslim .btn{flex:none;padding:7px 10px}
+.bkslim.cred{flex-wrap:wrap;padding-right:12px;background:var(--bg2);border-color:var(--warn,#ffb020)}.bkslim.cred .bkt{flex:1 1 calc(100% - 40px)}.bkslim.cred .bkt small{white-space:normal}.bkslim.cred .btn{flex:1;text-align:center;text-decoration:none}
 .bkx{background:none;border:0;color:var(--tx3);font-size:.95rem;padding:6px}
 .hhero{grid-column:1/-1;position:relative;display:block;height:230px;border-radius:26px;overflow:hidden;padding:0;border:0;text-align:left;color:#fff;background:var(--card);box-shadow:0 18px 40px #0006,0 0 0 1px var(--hair);margin-top:4px;cursor:pointer;transition:transform .2s}
 .hhero:active{transform:scale(.985)}
@@ -1182,7 +1181,7 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 .albtn{width:100%;margin-bottom:12px}
 /* 8.10: apel video simulat */
 .callv .cvid{position:absolute;inset:0;z-index:0;opacity:0;transition:opacity .5s;overflow:hidden;pointer-events:none}
-.callv .cvid img{width:100%;height:100%;object-fit:cover;object-position:center top;animation:kb 30s ease-in-out infinite alternate;transition:transform .09s ease-out,filter .3s}
+.callv .cvid img{width:100%;height:100%;object-fit:cover;object-position:center top}
 .callv .cvid::after{content:"";position:absolute;inset:0;background:linear-gradient(#0009 0%,#0000 22%,#0000 60%,#000c 100%)}
 .callv.vid .cvid{opacity:1}
 .callv.vid .cbg{opacity:0}
@@ -1191,7 +1190,6 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 .callv.vid .ccap{background:#0006;backdrop-filter:blur(10px);padding:8px 12px;border-radius:14px}
 .callv.vid[data-st=speak] .cvid img{filter:brightness(1.06) saturate(1.05)}
 .callv.vid[data-st=speak] .cvid{box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--acc) 70%,transparent)}
-.callv .cvid.w img{transform:scale(1.018) translateY(-3px)}
 .callv .cself{position:absolute;top:calc(56px + var(--safe-t,0px));right:14px;width:96px;height:132px;object-fit:cover;border-radius:16px;z-index:3;box-shadow:0 8px 24px #0008;border:2px solid #ffffff55;transform:scaleX(-1);transition:width .25s,height .25s}
 .callv .cself.big{width:150px;height:206px}
 .callv > *:not(.cbg):not(.cvid):not(.cself){position:relative;z-index:2}
@@ -1204,21 +1202,12 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 #storyV .scms .pcm{color:#fff;text-shadow:0 1px 4px #000a;background:#0005;backdrop-filter:blur(8px);padding:6px 10px;border-radius:14px;align-self:flex-start}
 /* 8.13: apel video cu impact */
 #fx{z-index:400!important}
-.callv .cvid img{position:absolute;inset:0;opacity:0;transition:opacity 1.4s,transform .09s ease-out,filter .3s;animation:handheld 11s ease-in-out infinite alternate}
+.callv .cvid img{position:absolute;inset:0;opacity:0;transition:opacity .6s,filter .3s;animation:callzoom 26s ease-in-out infinite alternate}
 .callv .cvid img.on{opacity:1}
-@keyframes handheld{0%{transform:scale(1.06) translate(0,0) rotate(0)}25%{transform:scale(1.065) translate(-.6%,.4%) rotate(-.25deg)}50%{transform:scale(1.07) translate(.4%,-.3%) rotate(.2deg)}75%{transform:scale(1.062) translate(-.3%,-.5%) rotate(-.1deg)}100%{transform:scale(1.068) translate(.5%,.3%) rotate(.25deg)}}
-.callv .cvid.w img.on{transform:scale(1.085) translateY(-4px)}
-.callv .cnet{position:absolute;left:50%;top:calc(64px + var(--safe-t));transform:translate(-50%,-6px);padding:5px 12px;border-radius:99px;background:#000a;color:#fff;font-size:.78rem;font-weight:600;opacity:0;transition:opacity .25s,transform .25s;z-index:6;pointer-events:none}
-.callv .cnet.on{opacity:1;transform:translate(-50%,0)}
-.callv > .cdiag{position:absolute !important;left:12px;right:12px;top:calc(84px + var(--safe-t));z-index:60 !important;max-height:calc(100% - 240px);overflow:auto;padding:14px 16px;border-radius:18px;background:#000000d9;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font-size:.8rem;line-height:1.38}
-.callv .cdiag h4{margin:0 0 10px;font-size:.95rem}
-.callv .cdiag p{margin:0 0 9px}
-.callv .cdiag p b{font-weight:700}
-.callv .cdiag .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
-.callv .cgrain{position:absolute;inset:0;opacity:var(--gr,.09);mix-blend-mode:overlay;background-image:radial-gradient(#fff 1px,transparent 1px);background-size:3px 3px;animation:grain .45s steps(4) infinite;z-index:1}
+@keyframes callzoom{from{transform:scale(1)}to{transform:scale(1.045)}}
 .callv .cvid::after{z-index:2;background:radial-gradient(120% 90% at 50% 40%,transparent 55%,#0008 100%),linear-gradient(#000a 0%,#0000 20%,#0000 58%,#000d 100%)}
 .callv.vid:not(.live) .cvid img{filter:blur(18px) brightness(.7)}
-.callv.vid.live .cvid img{animation:handheld 11s ease-in-out infinite alternate,focusin 1.2s ease-out}
+.callv.vid.live .cvid img{animation:callzoom 26s ease-in-out infinite alternate,focusin 1.2s ease-out}
 @keyframes focusin{0%{filter:blur(14px) brightness(.8)}60%{filter:blur(2px)}100%{filter:none}}
 .callv .vtop{display:none;position:absolute;top:calc(14px + var(--safe-t,0px));left:16px;right:16px;z-index:4;flex-direction:column;align-items:flex-start;gap:2px;text-shadow:0 1px 6px #000a;transition:opacity .35s}
 .callv.vid .vtop{display:flex}
@@ -1261,38 +1250,20 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 .cendin{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .cendin .av{width:92px;height:92px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-size:2rem;font-weight:800;margin-bottom:6px;box-shadow:0 12px 40px #0009}
 .cendin b{font-size:1.15rem}.cendin small{opacity:.75}
-@media (prefers-reduced-motion:reduce){.callv .cvid img,.callv .cgrain,.cdots i{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.callv .cvid img,.cdots i{animation:none!important}}
 .callv .vtop,.callv .vreact,.callv .cself,.callv .cend,.callv .cvid,.callv .cguest{position:absolute!important}
 .callv .cguest{z-index:6!important}
 .callv .cself{top:calc(96px + var(--safe-t,0px))}
 .callv .vtop{right:126px!important}
 .callv .cend{inset:0}
-.callv .cvid video.cclip{filter:var(--cf,none)}
-.callv .cvid video.cclip.scripted-voice{filter:none!important;z-index:5!important;object-fit:cover!important}
-/* 14.9.2: canvas-ul facial conține întregul cadru de referință; nu-l suprapunem peste clipurile Animas. */
-.callv .cvid.clip-active canvas.cface{opacity:0!important;transition:opacity .28s ease-out!important}
-.callv .cvid:not(.clip-active) canvas.cface.on{opacity:1;transition:opacity .35s ease-in!important}   /* 12.6: lumina ei și pe clipuri */
 /* 12.5: schimbarea imaginii e o tăietură scurtă (cu o clipă de focus), nu două fețe una peste alta */
-html .callv .cvid img,html .callv .cvid img.ex{transition:opacity .2s ease-out,transform .09s ease-out,filter .25s!important}
-html .callv.vid .cvid.rig img{transition:opacity .2s ease-out,filter .25s!important}
-html .callv .cvid.cut img.on,html .callv .cvid.cut canvas.cface{filter:blur(3px) brightness(.96)!important}
-.callv .ccprog{position:absolute!important;left:16px;top:calc(68px + var(--safe-t,0px));z-index:6;max-width:calc(100% - 140px);padding:5px 10px;border-radius:12px;background:#0009;backdrop-filter:blur(10px);font-size:.72rem;font-weight:600;line-height:1.3;animation:fi .3s}
-.callv:not(.vid) .ccprog{display:none}
+html .callv .cvid img{transition:opacity .6s ease-out,filter .25s!important}
 .callv.vid .ccap{transition:opacity .5s}
 .callv.vid .ccap.old:not(:has(.cme,.cdots)){opacity:0;transition:opacity 1.2s}
 /* ═══ 12.4: apelul video, vizual ═══ */
 /* clipurile reale: aceeași încadrare și aceeași mișcare de mână ca imaginea */
-.callv .cvid video.cclip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%;opacity:0;transition:opacity .28s ease-out;animation:handheld 11s ease-in-out infinite alternate;pointer-events:none}
-.callv .cvid video.cclip.on{opacity:1}
-.callv .cvid video.cclip.out{transition:opacity .5s ease-in-out}
-.callv .cvid video.cclip.out.fast{transition:opacity .3s ease-in-out}
-.callv.vid .cvid.rig video.cclip{animation:none!important;transform:var(--rig,scale(1.07))!important}
-.callv.vid:not(.live) .cvid video.cclip{opacity:0}
 /* începutul: telefonul ridicat, apoi potrivit */
-@keyframes cintro{0%{transform:translateY(16%) rotate(-6deg) scale(1.18);filter:blur(7px) brightness(.5)}55%{transform:translateY(-1.5%) rotate(1deg) scale(1.03);filter:blur(1.5px) brightness(.92)}100%{transform:none;filter:none}}
-.callv .cvid.intro{animation:cintro 1.6s cubic-bezier(.2,.75,.25,1) both}
 /* granulație fină, ca la un senzor de telefon (nu puncte) */
-.callv .cgrain{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:160px 160px;opacity:calc(var(--gr,.09) * .8);inset:-8px}
 .callv.vid[data-st=speak] .cvid{box-shadow:none}
 /* sus: numele, unda când vorbește, semnalul */
 .callv.vid .vtop{right:16px!important;flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:10px}
@@ -1306,8 +1277,6 @@ html .callv .cvid.cut img.on,html .callv .cvid.cut canvas.cface{filter:blur(3px)
 .vsig{display:inline-flex;align-items:flex-end;gap:2px;height:12px;margin-left:auto;order:2}
 .vsig b{width:3px;border-radius:1px;background:#fff;transition:background .3s}
 .vsig b:nth-child(1){height:30%}.vsig b:nth-child(2){height:55%}.vsig b:nth-child(3){height:80%}.vsig b:nth-child(4){height:100%}
-.callv.weak .vsig b:nth-child(n+2){background:#ffffff40}
-.callv:not(.vid) .vsig{display:none}
 /* cât sună: camera ta pe tot ecranul, ea în mijloc, apoi camera ta se strânge în colț */
 .callv .cself{transition:width .55s cubic-bezier(.2,.8,.2,1),height .55s cubic-bezier(.2,.8,.2,1),top .55s cubic-bezier(.2,.8,.2,1),right .55s cubic-bezier(.2,.8,.2,1),left .55s,border-radius .55s,filter .55s,box-shadow .55s}
 .callv.vid:not(.live) .cself:not([hidden]){top:0!important;right:0!important;left:0!important;width:100%!important;height:100%!important;border-radius:0!important;border-color:transparent!important;box-shadow:none!important;z-index:1!important;filter:brightness(.5) saturate(.85) blur(1px)}
@@ -1352,7 +1321,7 @@ html .callv .cvid.cut img.on,html .callv .cvid.cut canvas.cface{filter:blur(3px)
 .cendb{margin-top:18px}
 .cendb button{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;background:#3ddc84;color:#08130c;font-weight:800;font-size:.95rem;border:0;box-shadow:0 10px 30px #3ddc8455}
 .cendb button svg{width:20px;height:20px}
-@media (prefers-reduced-motion:reduce){.callv .cvid.intro{animation:none}.vwave b{animation:none}}
+@media (prefers-reduced-motion:reduce){.vwave b{animation:none}}
 
 /* 8.14: apel primit */
 .incall{position:fixed;inset:0;z-index:160;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(60px + var(--safe-t,0px)) 24px calc(50px + var(--safe-b,0px));background:#0b0910;animation:callin .3s ease-out;overflow:hidden}
@@ -1442,13 +1411,7 @@ html .callv .cvid.cut img.on,html .callv .cvid.cut canvas.cface{filter:blur(3px)
 .callv.vid .cbtns button span{font-size:.6rem;white-space:nowrap}
 .vreact .vlook{width:auto;height:auto;border-radius:22px;padding:8px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:1.35rem;background:color-mix(in srgb,var(--acc) 45%,#0006)}
 .vreact .vlook small{font-size:.58rem;font-weight:700}
-.callv .cvid img.ex{transition:opacity .45s}
 /* 9.5: fața care vorbește (WebGL), peste poza activă, cu aceeași mișcare de cameră */
-.callv .cvid canvas.cface{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%;opacity:0;transition:opacity .35s;animation:handheld 11s ease-in-out infinite alternate;pointer-events:none}
-.callv .cvid canvas.cface.on{opacity:1}
-.callv.vid:not(.live) .cvid canvas.cface{opacity:0}
-.callv.vid[data-st=speak] .cvid canvas.cface{filter:brightness(1.06) saturate(1.05)}
-@media (prefers-reduced-motion:reduce){.callv .cvid canvas.cface{animation:none!important}}
 /* 8.17: unde se duc banii */
 .cbreak{margin:12px 0 6px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--tx) 4%,transparent);border:1px solid var(--hair)}
 .cbh{font-size:.74rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--tx3);margin-bottom:8px}
@@ -1776,15 +1739,10 @@ details.sdanger>summary{color:var(--err)}
 /* 14.9.14: preserve natural colors in listening / reaction clips.
    Original source video is not graded by time/weather, and the image center
    stays clear; UI readability is maintained by narrow edge gradients. */
-.callv.vid .cvid video.cclip:not(.scripted-voice){filter:none!important}
 .callv.vid .cvid::after{background:linear-gradient(180deg,rgba(0,0,0,.34) 0%,transparent 14%,transparent 78%,rgba(0,0,0,.46) 100%)!important;pointer-events:none}
-.callv.vid .cvid .cgrain{opacity:.018!important;mix-blend-mode:normal!important;pointer-events:none}
-.callv.vid .cvid video.cclip.on{opacity:1;transition:opacity .18s ease-out}
 
 /* ── 9.23: apelul video realist ── */
 /* telefonul în mâna ei: mișcarea vine din cod (ținut în mână, sprijinit, în mers, apropiat), nu din animația fixă */
-.callv.vid .cvid.rig img,.callv.vid .cvid.rig canvas.cface{animation:none!important;transform:var(--rig,scale(1.07))!important;transition:opacity 1.4s,filter .3s!important}
-.callv.vid:not(.live) .cvid.rig img{filter:blur(18px) brightness(.7)}
 /* „stai să-ți arăt”: telefonul ei, ținut la cameră */
 .callv .cshow{position:absolute!important;inset:0;z-index:2;display:grid;place-items:start center;padding-top:calc(var(--safe-t) + 100px);perspective:900px;pointer-events:auto}
 @media (max-height:760px){.callv .cshow .cshphone{width:min(54vw,280px)}}
@@ -1955,9 +1913,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .callv.vid.v2 .vtop{left:12px!important;right:12px!important;top:calc(10px + var(--safe-t,0px));padding:10px 14px;border-radius:22px;background:linear-gradient(180deg,#0000008c,#0000);backdrop-filter:blur(6px);row-gap:4px}
 .callv.vid.v2 .vname{font-size:1.12rem;font-weight:800;letter-spacing:.2px}
 .callv.vid.v2 .vchips{display:flex;gap:6px;flex-wrap:wrap;width:100%}
-.callv.vid.v2 .vloc,.callv.vid.v2 .vper,.callv.vid.v2 .vlivec{font-size:.72rem;font-weight:600;padding:3px 9px;border-radius:99px;background:#ffffff1f;border:1px solid #ffffff22;backdrop-filter:blur(10px)}
-.callv.vid.v2 .vlivec{display:inline-block;margin-top:4px;background:color-mix(in srgb,var(--acc) 35%,#0000);animation:pulse 2.4s infinite}
-.callv.vid.v2 .vlivec[hidden],.callv.vid.v2 .vloc[hidden]{display:none}
+.callv.vid.v2 .vper{font-size:.72rem;font-weight:600;padding:3px 9px;border-radius:99px;background:#ffffff1f;border:1px solid #ffffff22;backdrop-filter:blur(10px)}
 .callv.vid.v2 .cbtns{width:min(96%,460px);margin-left:auto;margin-right:auto;display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:4px;overflow-x:auto;scrollbar-width:none;padding:8px 10px;border-radius:30px;background:#16161ccc;backdrop-filter:blur(24px) saturate(1.4);border:1px solid #ffffff17;box-shadow:0 10px 40px #000a;z-index:5}
 .callv.vid.v2 .cbtns::-webkit-scrollbar{display:none}
 .callv.vid.v2 .cbtns button{flex:0 0 auto;min-width:56px}
@@ -1973,28 +1929,6 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .callv.vid.v2 .cself{border-radius:22px;border:2px solid #ffffff38;box-shadow:0 12px 30px #000b,0 0 0 0 color-mix(in srgb,var(--acc) 60%,#0000);transition:box-shadow .35s,width .25s,height .25s,left .25s,top .25s}
 .callv.vid.v2 .vreact{right:10px;top:auto;bottom:calc(190px + env(safe-area-inset-bottom,0px));padding:6px;border-radius:24px;background:#0000004d;backdrop-filter:blur(14px);gap:6px}
 .callv.vid.v2 .vreact button{width:42px;height:42px;border-radius:50%}
-.callv.vid.v2 .ccprog{top:calc(124px + var(--safe-t,0px))}
-.callv .cgest{position:absolute!important;left:0;right:0;margin:0 auto;width:max-content;top:44%;transform:translateY(-8px);z-index:30;padding:6px 14px;border-radius:99px;background:#000c;color:#fff;font-size:.82rem;font-weight:700;font-style:normal;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
-.callv .cgest.on{opacity:1;transform:none}
-.callv .cdown{position:absolute!important;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fff;opacity:0;transition:opacity .5s;background:radial-gradient(60% 40% at 50% 30%,#f5e6c8 0%,#b9a68a 35%,#5a4f43 75%,#2a2520 100%);pointer-events:none}
-.callv .cdown.on{opacity:1}
-.callv .cdown .lamp{width:90px;height:90px;border-radius:50%;background:radial-gradient(#fff 0%,#fff6 40%,#fff0 70%);filter:blur(6px);animation:handheld 4s ease-in-out infinite alternate}
-.callv .cdown b{text-shadow:0 1px 8px #000a}
-.callv .cdown small{opacity:.8}
-.callv .cvid video.cmove{z-index:1;opacity:0}
-.callv .cvid video.cmove.on{opacity:1}
-.callv .cvid.walk{animation:mlwalk .55s ease-in-out infinite alternate}
-.callv .cvid.chest{filter:blur(14px) brightness(.55);transition:filter .6s}
-.callv .cvid.ml-hand{animation:mlhand 1.4s ease-in-out}
-.callv .cvid.ml-sit{animation:mlsit 1.5s ease-in-out}
-.callv .cvid.ml-adjust{animation:mladjust 1.3s ease-in-out}
-.callv .cvid.ml-slip{animation:mlslip 1.2s cubic-bezier(.3,1.4,.5,1)}
-@keyframes mlwalk{from{transform:translate(-1.2%,0) rotate(-.8deg) scale(1.06)}to{transform:translate(1.2%,-1.5%) rotate(.8deg) scale(1.06)}}
-@keyframes mlhand{0%{transform:none}35%{transform:translateX(7%) rotate(5deg) scale(1.05);filter:blur(2px)}60%{transform:translateX(-4%) rotate(-3deg) scale(1.04);filter:blur(1px)}100%{transform:none}}
-@keyframes mlsit{0%{transform:none}40%{transform:translateY(7%) scale(1.06)}70%{transform:translateY(-2%) scale(1.03)}100%{transform:none}}
-@keyframes mladjust{0%{transform:none}45%{transform:scale(1.1) translateY(-2%)}100%{transform:none}}
-@keyframes mlslip{0%{transform:none}25%{transform:translateY(12%) rotate(-6deg);filter:blur(3px)}55%{transform:translateY(-3%) rotate(2deg)}100%{transform:none}}
-@media (prefers-reduced-motion:reduce){.callv .cvid.walk,.callv .cvid[class*=ml-]{animation:none!important}}
 
 /* ═════ 14.3: duo ═════ */
 .duomw .duorow{margin-bottom:3px}
@@ -2029,7 +1963,6 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .callv.vid.v2 .cbtns button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
 .callv.vid.v2 #clEnd{align-self:stretch}
 .callv.vid.v2 #clEnd svg{width:46px;height:46px}
-.callv.vid.v2 .vlivec{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmore .cmrx{flex-wrap:wrap;justify-content:center}
 .cmore .cmrx button{width:42px;height:42px;font-size:1.2rem}
 
@@ -2119,6 +2052,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .lotcap { padding:11px 13px; border-radius:12px; background:var(--bg); }
 .lotcap .btn { display:block; margin-top:9px; }
 #lotGo { width:100%; min-height:48px; }
+.pfl { max-height:56vh; } .pfl .clabel { padding:12px 4px 4px; }
 .lothead { display:grid; gap:4px; }
 .lothead b { font-size:1.05rem; line-height:1.4; overflow-wrap:anywhere; }
 .lothead progress { appearance:none; -webkit-appearance:none; display:block; width:100%; height:6px; margin:8px 0; border:0; border-radius:6px; overflow:hidden; background:var(--line); }
@@ -2244,8 +2178,9 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .callv.vid.v2 .ccap { width:auto; max-width:min(calc(100% - 30px),600px); background:#10141bdc; padding:8px 13px; border-radius:14px; }
 .callv.vid.v2 .cbtns { background:#151820d9; border-radius:30px; }
 .callv.vid.v2 #clMore svg { background:transparent; }
+.callv.vid.v2.more #clMore svg { background:#fff; }
 @media(prefers-reduced-motion:reduce) {
-  .mediaAlbum,.mediaAlbum.out,.callv .cvid,.callv .cvid video.cclip.on { animation:none!important; transition:none!important; }
+  .mediaAlbum,.mediaAlbum.out,.callv .cvid { animation:none!important; transition:none!important; }
 }
 
 .studioSources {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 16px}
@@ -2315,7 +2250,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .bc-now .bc-more{flex:none;min-width:44px;justify-content:center}
 @media(max-width:600px){.bc-building{grid-template-columns:repeat(var(--cols,4),10px);gap:4px}.bc-building i{height:9px}}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.46.0">
+<link rel="stylesheet" href="worlds.css?v=17.49.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2402,8 +2337,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style>
-<link rel="stylesheet" href="bloc.css?v=17.46.0">
-<link rel="stylesheet" href="fabrica.css?v=17.46.0">
+<link rel="stylesheet" href="bloc.css?v=17.49.0">
+<link rel="stylesheet" href="fabrica.css?v=17.49.0">
 </head>
 <body>
 
@@ -2764,7 +2699,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
       <input id="stModel" type="hidden">
       <div id="stThinkWrap" hidden><label>Cât se gândește înainte să răspundă<small class="lh">Gândirea se plătește ca text scris.</small></label>
       <div class="seg" id="stThink"><button data-v="low">Puțin</button><button data-v="std">Cât are nevoie</button></div></div>
-      <details class="sadv smore" id="stMoreAi"><summary>⚙️ Mai multe reglaje <small>costuri, ElevenLabs, Worker, seif</small></summary>
+      <details class="sadv smore" id="stMoreAi"><summary>⚙️ Mai multe reglaje <small>costuri, ElevenLabs</small></summary>
       <label id="stAuxL">Modelul din fundal<small class="lh">Rezumate, planuri, verificarea pozelor.</small></label>
       <button type="button" class="mdlBtn" id="stAuxBtn" aria-labelledby="stAuxL stAuxBtn" aria-haspopup="dialog"></button>
       <label>⚡ Amestec<small class="lh">Mesajele simple le scrie modelul din fundal, mult mai ieftin. Emoția, scenele, sfaturile și pozele rămân pe modelul principal.</small></label>
@@ -2774,32 +2709,11 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
       <div class="seg" id="stCtx"><button data-v="20">20</button><button data-v="30">30</button><button data-v="60">60</button></div>
       <label for="stElKey">Cheie ElevenLabs<small class="lh">Doar pentru apelurile audio cu voce ElevenLabs.</small></label>
       <input id="stElKey" type="password" autocomplete="off" placeholder="cheia ElevenLabs">
-      <div id="stWk" hidden>
-        <details class="sadv" id="stWkConn"><summary>🔗 Conexiunea cu Worker-ul <small id="stWkConnSum"></small></summary>
-          <label for="stWkBase">Adresa Worker-ului (se termină în /v1)</label>
-          <input id="stWkBase" type="url" placeholder="https://taifas-imagini.….workers.dev/v1">
-          <label for="stWkTok">Parolă (TOKEN)</label>
-          <input id="stWkTok" type="password" autocomplete="off">
-        </details>
-      </div>
-      <details class="sadv" id="stVaultDet"><summary>🔐 Unde stau cheile <small>telefon sau Worker (seif)</small></summary>
-        <div class="seg" id="stVault"><button data-v="off">În telefon</button><button data-v="on">În Worker (seif)</button></div>
-        <div id="stVaultBox" hidden>
-          <p class="hint">Cheile (Anthropic, Runware) stau ca secrete în Worker-ul tău (v9). Telefonul ține doar adresa și parola; orice cerere trece prin Worker, care adaugă cheia.</p>
-          <label for="stVkBase">Adresa Worker-ului (v9)</label>
-          <input id="stVkBase" type="url" placeholder="https://taifas-imagini.….workers.dev/v1">
-          <label for="stVkTok">Parolă (secretul TOKEN din Worker, minimum 24 de caractere)</label>
-          <input id="stVkTok" type="password" autocomplete="off">
-          <div class="btns"><button type="button" class="btn sm" id="stVkCheck">🔎 Verifică seiful</button><button type="button" class="btn sm" id="stVkGen">🔑 Parolă nouă</button></div>
-          <div class="status" id="stVkRes"></div>
-          <div class="btns" id="stVkWipeWrap" hidden><button type="button" class="btn sm dan" id="stVkWipe">🧹 Șterge cheile din telefon</button></div>
-        </div>
-      </details>
       </details>
     </div>
 
     <div class="panel sec" data-panel="img" data-title="Poze" hidden>
-      <div class="seg" id="stImg"><button data-v="none">Oprite</button><button data-v="worker">Pornite</button></div>
+      <div class="seg" id="stImg"><button data-v="none">Oprite</button><button data-v="runware">Pornite</button></div>
       <div class="hint sneed" id="stImgNeed" hidden></div>
       <div id="stChatWrap">
         <div id="stRwMain">
@@ -2815,7 +2729,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
           <label>🎬 Clipuri video<small class="lh">Scurte, fără sunet, făcute din poza ei. Pe orice poză: ține apăsat → „🎬 Animează”.</small></label>
           <div class="seg" id="stVid"><button data-v="off">Oprit</button><button data-v="cerere">La cerere</button><button data-v="on">Și când vrea ea (rar)</button></div>
         </div>
-      <details class="sadv smore" id="stMoreImg"><summary>⚙️ Mai multe reglaje <small>cadru, clipuri, Cloudflare, teste</small></summary>
+      <details class="sadv smore" id="stMoreImg"><summary>⚙️ Mai multe reglaje <small>cadru, clipuri, test</small></summary>
         <label>🎬 Cadrul propus<small class="lh">Înainte de o poză cerută de tine vezi ce a înțeles și poți corecta.</small></label>
         <div class="seg" id="stShotPrev"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
         <label>👁️ Din ochii tăi<small class="lh">Când ești lângă ea în scenă, poza e din perspectiva ta, nu selfie.</small></label>
@@ -2831,43 +2745,9 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
           <div class="seg" id="stVidS" style="margin-top:6px"><button data-v="auto">Auto</button><button data-v="4">4 s</button><button data-v="5">5 s</button><button data-v="6">6 s</button><button data-v="7">7 s</button><button data-v="8">8 s</button></div>
           <p class="hint" id="stVidHint"></p>
         </div>
-        <div id="stRwWrap">
-          <label>Unde se fac pozele</label>
-          <div class="seg" id="stRw"><button data-v="off">Cloudflare</button><button data-v="on">⚡ Runware</button></div>
-          <p class="hint" id="stRwHint"></p>
-          <div id="stRwBox" hidden>
-            <label>Ce merge pe Runware</label>
-            <div class="seg" id="stImgRoute"><button data-v="rw">⚡ Totul</button><button data-v="mix">Doar pozele 9B</button></div>
-            <label>Rezervă pe Cloudflare<small class="lh">Când Runware nu merge sau atingi plafonul.</small></label>
-            <div class="seg" id="stCfFallback"><button data-v="off">Oprită</button><button data-v="free">Doar în cota gratuită</button></div>
-          </div>
-        </div>
-        <p class="hint" id="stWkChatHint"></p>
-      <details class="sadv" id="stCfDet"><summary>☁️ Cloudflare <small>rezerva și reglajele Worker-ului</small></summary>
-      <div id="stCfSec">
-        
-        <div class="neur" id="stNeur"></div>
-        <label>Planul tău Cloudflare Workers</label>
-        <div class="seg" id="stCfPlan"><button data-v="free">Gratuit</button><button data-v="paid">Paid · $5/lună</button></div>
-        <div id="stCapWrap" hidden>
-          <label>Limită zilnică (peste cei 10.000 de neuroni gratuiți)</label>
-          <div class="seg" id="stCfCap"><button data-v="free">Doar gratuit</button><button data-v="0.1">Max $0,10/zi</button><button data-v="none">Fără limită</button></div>
-          <p class="hint" id="stCapHint"></p>
-        </div>
-        <details class="sadv"><summary>🛠️ Reglaje Worker <small>model și mărime pentru restul pozelor</small></summary>
-          <label for="stWkModel">Model</label>
-          <select id="stWkModel"><option value="eco">eco: FLUX.2 klein 4B (ține fața, cel mai ieftin)</option><option value="ancorat">ancorat: FLUX.2 klein 9B (puțin mai fin, de ~13 ori mai scump)</option><option value="ancorat+">ancorat+: FLUX.2 dev (cel mai bun, foarte scump)</option></select>
-          <label for="stWkSize">Mărime</label>
-          <select id="stWkSize"><option value="512x768">512×768 (rapid, cel mai ieftin)</option><option value="768x1024">768×1024 (recomandat)</option><option value="1024x1536">1024×1536 (detaliat)</option></select>
-          <div class="hint" id="stWkEst"></div>
-        </details>
-      </div>
-      </details>
-      <details class="sadv" id="stTestDet"><summary>🧪 Teste și comparații</summary>
+      <details class="sadv" id="stTestDet"><summary>🧪 Test</summary>
         <div class="btns" style="margin-top:4px"><button type="button" class="btn sm" id="stRwTest">⚡ Testează Runware</button></div>
         <div class="status" id="stRwRes"></div>
-        <div class="btns" id="stImgTestWrap"><button type="button" class="btn sm" id="stImgTest">🧪 Testează pozele (Cloudflare)</button></div>
-        <div class="status" id="stImgRes"></div>
       </details>
       </details>
       </div>
@@ -2900,22 +2780,15 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     <div class="panel sec" data-panel="calls" data-title="Apeluri" hidden>
       <label>📵 Ca un om<small class="lh">Noaptea poate dormi, la volan sau în ședință respinge și te sună ea după.</small></label>
       <div class="seg" id="stCallReal"><button data-v="on">Pornit</button><button data-v="off">Răspunde mereu</button></div>
-      <label>🎬 Mișcare reală în apelul video<small class="lh">Clipuri scurte făcute cu Runware, o dată pe loc.</small></label>
-      <div class="seg" id="stCallClips"><button data-v="on">Pornit</button><button data-v="profil">Doar pe avatar</button><button data-v="off">Oprit</button></div>
-      <label>😊 Te observă prin cameră<small class="lh">Vede dacă zâmbești sau ai ieșit din cadru. Totul rămâne în telefon.</small></label>
-      <div class="seg" id="stCallWatch"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
-      <details class="sadv smore" id="stMoreCalls"><summary>⚙️ Mai multe reglaje <small>mutări, sunet, clipuri cu voce</small></summary>
-      <label>🤳 Vie în apel<small class="lh">Se mută prin casă cu telefonul și se schimbă de haine (fără să se vadă).</small></label>
-      <div class="seg" id="stCallVary"><button data-v="0">Stă pe loc</button><button data-v="1">Se mută și se schimbă</button><button data-v="2">Se mută mai mult</button></div>
-      <p class="hint">Mutarea: ~$0,10 drumul + ~$0,30 o cameră nouă, refolosită apoi. Hainele: ~$0,22. Gesturile sunt gratuite.</p>
-      <label>⚡ Clipurile de bază<small class="lh">Făcute dinainte, după primul apel video: ~$0,26 pe loc, o singură dată.</small></label>
-      <div class="seg" id="stCallPre" style="margin-top:6px"><button data-v="on">⚡ Vie din prima secundă</button><button data-v="off">Doar în apel</button></div>
-      <label>🎧 Sunetul locului<small class="lh">Cafenea, stradă, ploaie, liniștea casei, respirațiile.</small></label>
-      <div class="seg" id="stCallAmb"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
-      <p class="hint" id="stCcHint"></p>
-      <p class="hint" id="stLibHint"></p>
-      <button type="button" class="btn sm" id="stLibVoiceInspect">🎙 Verifică / importă clipurile cu voce</button>
-      <p class="hint">Replicile în engleză se pot testa aici. În apel se redau numai când textul generat coincide.</p>
+      <label>📲 Te sună și ea<small class="lh">Uneori, sau când ți-a promis în conversație. O poți opri și pe personaj, din profil.</small></label>
+      <div class="seg" id="stCallIn"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
+      <label>👁️ Te vede în apelul video<small class="lh">La fiecare replică primește un cadru din camera ta. Nu se salvează. Se schimbă și din apel.</small></label>
+      <div class="seg" id="stCallSee"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
+      <p class="hint">În apelul video vezi poza ei pentru locul în care e, îi auzi vocea și vorbiți liber. Poza de apel se face o dată pentru fiecare loc, apoi se refolosește.</p>
+      <details class="sadv smore" id="stMoreCalls"><summary>⚙️ Mai multe reglaje <small>întreruperi, curățenie</small></summary>
+      <label>✋ O poți întrerupe vorbind<small class="lh">Dacă vocea ei nu se mai aude cu căști Bluetooth, oprește-l; atingerea ecranului o întrerupe oricum.</small></label>
+      <div class="seg" id="stCallBarge"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
+      <div id="stCallOld" style="margin-top:14px" hidden><button type="button" class="btn sm" id="stCallOldDel">🧹 Șterge clipurile vechi de apel</button><p class="hint" id="stCallOldHint"></p></div>
       </details>
     </div>
 
@@ -2928,7 +2801,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
       <div class="seg" id="stVoice"><button data-v="off">Oprit</button><button data-v="tap">La 🔊</button><button data-v="auto">Automat</button></div>
       <label>🎤 Mesaje vocale de la personaj</label>
       <div class="seg" id="stVmsg"><button data-v="off">Niciodată</button><button data-v="rar">Rar</button><button data-v="des">Des</button></div>
-      <p class="hint" id="ttsHint">Fără voce reală (sau când Runware nu răspunde): vocea telefonului, gratuită. Tonul (mai grav / mai subțire) se alege din profilul fiecărui personaj → 🎙️ Vocea. Apelul video se face tot în telefon, fără cost: sunetul de fundal, adâncimea, lumina și „te vede dacă ești acolo” rulează în telefon, fără niciun serviciu plătit.</p>
+      <p class="hint" id="ttsHint">Fără voce reală (sau când Runware nu răspunde): vocea telefonului, gratuită. Tonul (mai grav / mai subțire) se alege din profilul fiecărui personaj → 🎙️ Vocea.</p>
       <div class="btns"><button class="btn sm" id="stTtsTest">🔊 Ascultă un test</button></div>
     </div>
 
@@ -3024,38 +2897,42 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </section>
-<script src="jurnal.js?v=17.46.0"></script>
-<script src="native.js?v=17.46.0"></script>
-<script src="conversation-core.js?v=17.46.0"></script>
-<script src="memory-core.js?v=17.46.0"></script>
-<script src="app.js?v=17.46.0"></script>
-<script src="app-pastrare.js?v=17.46.0"></script>
-<script src="app-modele.js?v=17.46.0"></script>
-<script src="app-poze.js?v=17.46.0"></script>
-<script src="app-fidelitate.js?v=17.46.0"></script>
-<script src="app-cerere.js?v=17.46.0"></script>
-<script src="app-grupuri.js?v=17.46.0"></script>
-<script src="app-conversatie.js?v=17.46.0"></script>
-<script src="app-studio.js?v=17.46.0"></script>
-<script src="app-mesaje.js?v=17.46.0"></script>
-<script src="app-profil.js?v=17.46.0"></script>
-<script src="app-apel.js?v=17.46.0"></script>
-<script src="app-editor.js?v=17.46.0"></script>
-<script src="app-backup.js?v=17.46.0"></script>
-<script src="app-voce.js?v=17.46.0"></script>
-<script src="app-memorie.js?v=17.46.0"></script>
-<script src="app-pornire.js?v=17.46.0"></script>
-<script src="app-clipuri.js?v=17.46.0"></script>
-<script src="app-scena.js?v=17.46.0"></script>
-<script src="app-setari.js?v=17.46.0"></script>
-<script src="factory-core.js?v=17.46.0"></script>
-<script src="worlds-core.js?v=17.46.0"></script>
-<script src="factory-life.js?v=17.46.0"></script>
-<script src="catalog-core.js?v=17.46.0"></script>
-<script src="catalog.js?v=17.46.0"></script>
-<script src="worlds.js?v=17.46.0"></script>
-<script src="backup-zip.js?v=17.46.0"></script>
-<script src="living-core.js?v=17.46.0"></script>
-<script src="pregatire.js?v=17.46.0"></script>
-<script src="community.js?v=17.46.0"></script></body>
+<script src="jurnal.js?v=17.49.0"></script>
+<script src="native.js?v=17.49.0"></script>
+<script src="conversation-core.js?v=17.49.0"></script>
+<script src="memory-core.js?v=17.49.0"></script>
+<script src="app.js?v=17.49.0"></script>
+<script src="app-pastrare.js?v=17.49.0"></script>
+<script src="app-modele.js?v=17.49.0"></script>
+<script src="app-poze.js?v=17.49.0"></script>
+<script src="app-fidelitate.js?v=17.49.0"></script>
+<script src="app-cerere.js?v=17.49.0"></script>
+<script src="app-grupuri.js?v=17.49.0"></script>
+<script src="app-conversatie.js?v=17.49.0"></script>
+<script src="app-studio.js?v=17.49.0"></script>
+<script src="app-mesaje.js?v=17.49.0"></script>
+<script src="app-profil.js?v=17.49.0"></script>
+<script src="app-apel.js?v=17.49.0"></script>
+<script src="app-editor.js?v=17.49.0"></script>
+<script src="app-backup.js?v=17.49.0"></script>
+<script src="app-voce.js?v=17.49.0"></script>
+<script src="app-memorie.js?v=17.49.0"></script>
+<script src="app-pornire.js?v=17.49.0"></script>
+<script src="app-clipuri.js?v=17.49.0"></script>
+<script src="app-scena.js?v=17.49.0"></script>
+<script src="app-logica.js?v=17.49.0"></script>
+<script src="app-credit.js?v=17.49.0"></script>
+<script src="app-scrise.js?v=17.49.0"></script>
+<script src="app-portrete.js?v=17.49.0"></script>
+<script src="app-setari.js?v=17.49.0"></script>
+<script src="factory-core.js?v=17.49.0"></script>
+<script src="worlds-core.js?v=17.49.0"></script>
+<script src="factory-life.js?v=17.49.0"></script>
+<script src="catalog-core.js?v=17.49.0"></script>
+<script src="catalog.js?v=17.49.0"></script>
+<script src="worlds.js?v=17.49.0"></script>
+<script src="backup-zip.js?v=17.49.0"></script>
+<script src="living-core.js?v=17.49.0"></script>
+<script src="pregatire.js?v=17.49.0"></script>
+<script src="community.js?v=17.49.0"></script></body>
 </html>
