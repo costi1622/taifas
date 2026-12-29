@@ -634,7 +634,7 @@ async function closeGen(c, force){
 const REF_SET_V = 4;
 const currentRefSet = c => c?.refSet?.v === REF_SET_V && c.refSet.portrait === c.photo && Array.isArray(c.refSet.e) ? c.refSet : null;
 const refOut = (c,key) => !!currentRefSet(c)?.e.some(x=>x.key === key && x.out);
-const yawOfLm = lm => { try{ return lm ? geoOf(lm).yaw : null; }catch(e){jErr(e,'yawOfLm'); return null; } };
+const yawOfLm = lm => { try{ return lm ? geoOf(lm)?.yaw ?? null : null; }catch(e){jErr(e,'yawOfLm'); return null; } };
 let refSetBusy = new Map();
 async function refSet(c){
   if(!c || !c.photo) return null;
@@ -2742,6 +2742,15 @@ function drawIdTest(c, box){
 /* 17.24.1: dacă placa video se blochează, motorul repornește o dată pe procesor, în aceeași sesiune (înainte: toate măsurătorile
    eșuau până la repornirea aplicației). tfEpoch separă cererile vechi, rămase pe motorul blocat, de cele noi. */
 let tfQ = Promise.resolve(), tfStalled = false, tfEpoch = 0, tfForce = '';
+/* 17.46: limita se numără doar cât aplicația chiar rulează. Înainte, un telefon blocat sau o altă aplicație deschisă în timpul unei măsurări
+   treceau drept „motor blocat”, iar toate măsurătorile cădeau până la repornire. */
+function tfClock(ms, end){
+  const step = Math.min(1000, Math.max(50, ms / 4)); let left = ms, last = Date.now();
+  const t = setInterval(() => { const now = Date.now(), d = now - last; last = now; if(document.hidden || d > step * 3 + 1000) return; left -= d; if(left <= 0){ clearInterval(t); end(); } }, step);
+  return () => clearInterval(t);
+}
+let tfPause = false;   // oprit doar pentru câteva secunde, pornește singur
+let tfStallN = 0;   // de câte ori s-a oprit în sesiunea asta: pe fir separat, primele trei opriri se repară singure
 const TF_TO = {face:45000, tile:20000, pose:30000, seg:30000, age:45000};
 function tfRun(what, fn, ms){
   if(tfStalled) return Promise.reject(new Error('motorul din telefon nu răspunde'));
@@ -2749,8 +2758,8 @@ function tfRun(what, fn, ms){
   const run = tfQ.then(() => new Promise((res, rej) => {
     if(ep !== tfEpoch) return rej(new Error('motorul din telefon a repornit'));
     if(tfStalled) return rej(new Error('motorul din telefon nu răspunde'));
-    let done = false; const t = setTimeout(() => { if(done) return; done = true; tfStall(what); rej(new Error('fără răspuns: ' + what)); }, ms || 30000);
-    Promise.resolve().then(fn).then(v => { if(done) return; done = true; clearTimeout(t); res(v); }, e => { if(done) return; done = true; clearTimeout(t); rej(e); });
+    let done = false; const stop = tfClock(ms || 30000, () => { if(done) return; done = true; tfStall(what); rej(new Error('fără răspuns: ' + what)); });
+    Promise.resolve().then(fn).then(v => { if(done) return; done = true; stop(); res(v); }, e => { if(done) return; done = true; stop(); rej(e); });
   }));
   tfQ = run.catch(e => jErr(e,'tfRun'));
   return run;
@@ -2766,7 +2775,11 @@ function tfStall(what){
     try{ toast('Placa video nu mai răspunde. Continui pe procesor, mai lent.', 5000); }catch(e){jErr(e,'tfStall');}
     return;
   }
-  tfStalled = true; if(firW) firStop('motorul din telefon nu răspunde');
+  const own = !!firW; tfStalled = true; if(firW) firStop('motorul din telefon nu răspunde');
+  if(own && tfStallN++ < 3){   // 17.46: firul vechi e închis, deci unul nou poate porni; până acum rămânea oprit până la repornirea aplicației
+    if(!arcOff) arcP = null; tfForce = 'wasm'; tfEpoch++;
+    tfPause = true; setTimeout(() => { tfStalled = tfPause = false; }, window.__tfWait || 20e3 * tfStallN); return;
+  }
   try{ localStorage.setItem('taifas-tfbe', JSON.stringify({be:'wasm', at:Date.now(), what})); }catch(e){jErr(e,'tfStall');}
   try{ toast('⚠️ Recunoașterea din telefon s-a blocat (placa video nu mai răspunde). Închide și redeschide aplicația: de acum merge pe procesor.', 8000); }catch(e){jErr(e,'tfStall');}
 }
@@ -3462,13 +3475,26 @@ function visualScore(value){
   const n=Number(value); return Number.isFinite(n) && n>=0 && n<=10 ? Math.round(n) : null;
 }
 function parseVisualResult(out){
+  if(refusedText(out)) throw Object.assign(new Error('Evaluatorul a refuzat să compare poza'),{refusal:true});
   const text=String(out||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
-  let raw; try{ raw=JSON.parse(text); }catch(e){ const start=text.indexOf('{'), end=text.lastIndexOf('}'); try{ if(start<0||end<=start)throw e; raw=JSON.parse(text.slice(start,end+1)); }catch(_){jErr(_,'parseVisualResult');throw new Error('JSON vizual invalid sau absent');} }
+  const raw=jsonBest(jsonPieces(text).map(jsonTry)); if(!raw){ const e=new Error('JSON vizual invalid sau absent'); jErr(e,'parseVisualResult'); throw e; }   // 17.46: ce scrie modelul după obiect nu mai strică răspunsul; unul tăiat se cere din nou
   if(!raw || typeof raw!=='object' || Array.isArray(raw)) throw new Error('JSON vizual: obiect obligatoriu');
   const j=raw.scores && typeof raw.scores==='object' ? {...raw,...raw.scores} : raw;
   if(['face','scene','framing'].some(k=>visualScore(j[k])==null)) throw new Error('JSON vizual: scoruri obligatorii lipsă');
   if(!['ok','bad','unknown'].includes(j.limbIntegrity)||!Object.hasOwn(j,'hands')) throw new Error('JSON vizual: câmpuri anatomice lipsă');
   return j;
+}
+/* 17.46: la o poză îmbrăcată, dacă evaluatorul refuză comparația între persoane, i se cere doar ce se vede în poza nouă (scena, mâinile, ce ai cerut);
+   fața o măsoară telefonul. O poză pe care o refuză și așa rămâne neverificată. */
+async function sceneCheck(c, blob, shot, signal, asked){
+  const f = await localFace(blob, c); if(f.face == null) return null;
+  try{
+    const j = await evalJSON('You check a generated photo against its scene description. Answer with JSON only.', [{role:'user', images:[await blobToB64(await toJpeg(blob, 768, .85))], text:
+`Scene: "${cleanPhotoScene(shot, {asked})}". Score 0-10: "scene" (place, activity, clothing and pose match), "framing" (the camera framing matches), "hands" (natural, five fingers; null if hidden).${asked && asked.length ? ' "asked": how well these details are visible: ' + asked.join('; ') + '; list the ones not visible in "missing".' : ''} "limbIntegrity": "bad" for extra or disconnected limbs, "ok" for coherent anatomy, "unknown" if hidden. "fix": one short English correction, or "".
+JSON: {"scene":0,"framing":0,"hands":null,${asked && asked.length ? '"asked":0,"missing":[],' : ''}"limbIntegrity":"unknown","fix":""}`}], {max:600, signal, cid:c.id, aux:true, tag:'pozeai'}, j => visualScore(j?.scene) != null && visualScore(j?.framing) != null);
+    return {face:f.face, scene:visualScore(j.scene), framing:visualScore(j.framing), hands:visualScore(j.hands), body:null, hair:null, skin:null, limbIntegrity:['ok','bad'].includes(j.limbIntegrity) ? j.limbIntegrity : 'unknown', fix:String(j.fix || '').slice(0, 300),
+      ...(asked && asked.length ? {asked:visualScore(j.asked), missing:(Array.isArray(j.missing) ? j.missing : []).map(x => String(x).slice(0, 80)).slice(0, 6)} : {}), partial:true};
+  }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'sceneCheck'); return null; }
 }
 async function checkPhoto(c, blob, shot, signal, together, asked, opt = {}){
   const attempts=[];
@@ -3478,6 +3504,7 @@ async function checkPhoto(c, blob, shot, signal, together, asked, opt = {}){
     catch(e){
       if(e.name==='AbortError') throw e;
       attempts.push({...meta,error:String(e.message||e).slice(0,160)});
+      if(e.refusal){ jErr(e,'checkPhoto'); const s=!together && !opt.chatIdentity && !opt.composition && exposureMode(shot)==='clothed' ? await sceneCheck(c,blob,shot,signal,asked) : null; if(s) return s; e.visualAttempts=attempts; throw e; }   // 17.46: a doua întrebare la fel primea același refuz, plătit
       if(i===1 || !/json|răspuns|max_tokens|thinking|model|overloaded|529/i.test(String(e.message))){ e.visualAttempts=attempts; throw e; }
     }
   }
@@ -4258,7 +4285,26 @@ async function rwReferenceManifest(refs){
     return {index:i + 1, ...await details};
   }));
 }
+/* 17.46: Runware primește repere cu laturile între 128 și 2048. Un cap mic decupat (când mărirea din telefon n-a răspuns) sau un corp
+   îngust ieșeau sub 128 și toată cererea era refuzată: poza, retușul sau clipul se pierdeau. Reperul mic se mărește; cel foarte îngust
+   primește margini în culoarea fondului lui. Unul bun pleacă neatins. */
+const RW_REF_MIN = 128, RW_REF_MAX = 2048, rwFitMemo = new WeakMap();
+async function rwRefFit0(b){
+  const u = URL.createObjectURL(b);
+  try{
+    const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight, lo = Math.min(W, H), hi = Math.max(W, H);
+    if(lo >= RW_REF_MIN && hi <= RW_REF_MAX) return b;
+    let k = hi > RW_REF_MAX ? RW_REF_MAX / hi : Math.max(1, Math.min(256 / lo, 1024 / hi));
+    const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k)), cv = document.createElement('canvas'), pad = v => v < RW_REF_MIN ? 256 : v;
+    cv.width = pad(w); cv.height = pad(h); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+    g.drawImage(im, 0, 0, 1, 1, 0, 0, 1, 1); const [r, v, a] = g.getImageData(0, 0, 1, 1).data; g.fillStyle = `rgb(${r},${v},${a})`; g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(im, Math.round((cv.width - w) / 2), Math.round((cv.height - h) / 2), w, h);
+    return await new Promise((res, rej) => cv.toBlob(x => x ? res(x) : rej(new Error('reperul nu s-a putut pregăti')), 'image/jpeg', .94));
+  } finally { URL.revokeObjectURL(u); }
+}
+function rwRefFit(b){ let p = rwFitMemo.get(b); if(!p){ p = rwRefFit0(b).catch(e => { jErr(e,'rwRefFit'); rwFitMemo.delete(b); return b; }); rwFitMemo.set(b, p); } return p; }
 async function rwRun1(prompt, refs, w, h, signal, mdl = rwKlein(), n = 1, fixedSeed, referenceJob, claimReference = false){
+  refs = await Promise.all(refs.map(rwRefFit));
   const f3 = mdl === RW_F3;
   const task = f3 ? {taskType:'imageInference', taskUUID:crypto.randomUUID(), model:RW_F3, positivePrompt:String(prompt).slice(0, 30000),
       width:w, height:h, numberResults:1, outputType:'base64Data', outputFormat:'JPG', includeCost:true, settings:{grounding:false}}

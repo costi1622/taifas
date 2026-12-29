@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.45.0';
+const APP_VER = '17.46.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -1250,16 +1250,31 @@ function repairJSON(s){
   while(stack.length) out += stack.pop();
   return out.replace(/,\s*([}\]])/g, '$1');
 }
+/* 17.46: răspunsul bun se pierdea când modelul mai scria ceva după el (o explicație, o a doua variantă). Acum se iau obiectele întregi din text;
+   dintre ele, cel mai complet (la egalitate, ultimul: varianta corectată). Doar dacă nu iese nimic se repară textul. */
+const jsonTry = t => { try{ const x = JSON.parse(t); return x && typeof x === 'object' && !Array.isArray(x) ? x : null; }catch(_){ return null; } };   // nereușita e normală aici: se încearcă altfel
+function jsonPieces(s){
+  const out = []; let from = -1, deep = 0, str = false;
+  for(let i = 0; i < s.length; i++){ const ch = s[i];
+    if(from < 0){ if(ch === '{'){ from = i; deep = 1; str = false; } continue; }
+    if(str){ if(ch === '\\') i++; else if(ch === '"') str = false; continue; }
+    if(ch === '"') str = true; else if(ch === '{') deep++; else if(ch === '}' && !--deep){ out.push(s.slice(from, i + 1)); from = -1; } }
+  return out;
+}
+const jsonBest = L => L.filter(Boolean).reduce((a, x) => !a || Object.keys(x).length >= Object.keys(a).length ? x : a, null);
+// refuz scris în cuvinte, fără niciun obiect: aceeași întrebare pusă iar primește același răspuns
+const refusedText = t => { const s = String(t || '').trim(); return !s.includes('{') && /^(?:I(?:['’]m| am)? (?:can(?:['’]t|not)|won['’]t|not able|unable|sorry)|I(?:['’]m| am) (?:sorry|unable)|Sorry|Nu pot|Îmi pare rău)/i.test(s); };
 function parseJSON(t){
-  const s = String(t).replace(/```(?:json)?/gi, ''), a = s.indexOf('{'), b = s.lastIndexOf('}');
+  const s = String(t).replace(/```(?:json)?/gi, ''), a = s.indexOf('{');
   if(a < 0) throw new Error('Răspuns neașteptat de la AI.');
-  if(b > a){ try{ return JSON.parse(s.slice(a, b + 1)); }catch(e){jErr(e,'parseJSON');} }
+  const got = jsonPieces(s).map(jsonTry); if(got[0]) return jsonBest(got);
   let src = s.slice(a);
   for(let k = 0; k < 40 && src.length > 1; k++){
-    try{ return JSON.parse(repairJSON(src)); }catch(e){jErr(e,'parseJSON');}
+    const x = jsonTry(repairJSON(src)); if(x) return x;
     const cut = Math.max(src.lastIndexOf(','), src.lastIndexOf('{', src.length - 2), src.lastIndexOf('[', src.length - 2));   // renunțăm la ultimul element neterminat
     if(cut <= 0) break; src = src.slice(0, cut);
   }
+  const late = jsonBest(got); if(late) return late;
   throw new Error('Răspunsul AI n-a ieșit complet. Mai încearcă.');
 }
 

@@ -7,7 +7,7 @@
   let timer = 0, dirty = false;
   const clean = t => String(t == null ? '' : t)
     .replace(/data:[a-z]+\/[^\s"')]+/gi, 'data:…').replace(/blob:[^\s"')]+/gi, 'blob:…')
-    .replace(/,?\s*"[\s\S]*" is not valid JSON/, ' (JSON greșit)')                    // Chrome pune în mesaj o bucată din răspunsul AI
+    .replace(/,?\s*"[\s\S]*"(?:\.\.\.)? is not valid JSON/, ' (JSON greșit)')                    // Chrome pune în mesaj o bucată din răspunsul AI
     .replace(/\b(sk|pk|rk)[-_][\w-]{6,}/gi, '‹cheie›').replace(/bearer\s+\S+/gi, 'Bearer ‹cheie›')
     .replace(/(https?:\/\/[^\s"')?#]+)[?#][^\s"')]*/gi, '$1')
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '‹email›')
@@ -17,7 +17,8 @@
   function put(msg, where, src, kind){
     const m = clean(msg) || 'fără mesaj', w = String(where || '').slice(0, 60), k = kind + '|' + w + '|' + m, now = Date.now();
     const x = rows.get(k) || {k:kind, w, m, s:src || '', n:0, t0:now, t1:now};
-    x.n++; x.t1 = now; rows.delete(k); rows.set(k, x);
+    x.n++; x.t1 = now; x.v = document.querySelector('meta[name="taifas-version"]')?.content || x.v; rows.delete(k);   // 17.46: versiunea în care s-a întâmplat ultima dată
+    rows.set(k, x);
     if(rows.size > MAX) rows.delete(rows.keys().next().value);
     dirty = true; if(!timer) timer = setTimeout(save, 2500);
   }
@@ -40,7 +41,7 @@
   document.addEventListener('visibilitychange', () => { if(document.hidden) save(); });
   const when = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
   const list = () => [...rows.values()].sort((a, b) => (b.k === 'GRAVĂ') - (a.k === 'GRAVĂ') || b.t1 - a.t1);
-  const line = x => `${when(x.t1)} · ${x.k}${x.n > 1 ? ' ×' + x.n : ''} · ${[x.w, x.s].filter(Boolean).join(' @ ') || '—'} · ${x.m}`;
+  const line = x => `${when(x.t1)} · ${x.k}${x.n > 1 ? ' ×' + x.n : ''}${x.v ? ' · v' + x.v : ''} · ${[x.w, x.s].filter(Boolean).join(' @ ') || '—'} · ${x.m}`;
   window.TaifasJurnal = {
     clean, list, save, line,
     get size(){ return rows.size; }, get grave(){ return list().filter(x => x.k === 'GRAVĂ').length; },

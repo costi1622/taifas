@@ -294,7 +294,7 @@ async function evalJSON(sys, msgs, opts = {}, good = j => !!j && typeof j === 'o
     const meta = {}, o = {...opts, meta, max:i ? 6000 : Math.max(1500, opts.max || 0), ...(i === 2 ? {aux:false, tag:'pozeai'} : {})};
     try{
       const out = await stream(sys, msgs, o);
-      if(meta.stop === 'refusal') throw Object.assign(new Error('refuz'), {refusal:true});
+      if(meta.stop === 'refusal' || refusedText(out)) throw Object.assign(new Error('refuz'), {refusal:true});
       if(!String(out || '').trim()) throw new Error('răspuns gol' + (meta.stop ? ' (' + meta.stop + ')' : ''));
       const j = parseJSON(out); if(!good(j)) throw new Error('răspuns fără câmpurile cerute'); return j;
     }catch(e){

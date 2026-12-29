@@ -524,6 +524,7 @@ async function faceWhy(c){
   const d = await refDescs(c).catch(e => (jErr(e,'faceWhy'),[])); if(d.length) return '';
   if(!await DB.get(c.photo).catch(e => (jErr(e,'faceWhy'),null))) return 'Poza de profil lipsește din telefon. Pune-o din nou din editor.';
   try{ await tfWarm(['ssd']); }catch(e){ const m = (await siteMissing()).filter(f => f.startsWith('vendor/face-api/')); if(m.length) return siteMissTxt(m); return 'Modelele de recunoaștere a feței nu s-au descărcat (' + String(e && e.message || e).slice(0, 90) + '). Verifică internetul și apasă din nou.'; }
+  if(tfPause) return 'Recunoașterea feței din telefon repornește. Apasă din nou peste un minut.';
   if(tfStalled) return 'Recunoașterea feței din telefon s-a blocat. Închide complet Taifas, redeschide-l și apasă din nou.';
   try{ const fs = await faceDescs(await DB.get(c.photo)); if(fs.length){ delete c.faceEmb; return (await refDescs(c)).length ? '' : 'Amprenta feței nu s-a putut calcula. Apasă din nou.'; } }
   catch(e){ return 'Fața nu s-a putut măsura (' + String(e && e.message || e).slice(0, 90) + '). Apasă din nou.'; }
@@ -883,7 +884,7 @@ async function vidReplace(c, u, start, sec, signal, submit = null){
   const prof = await DB.get(c.photo).catch(e => (jErr(e,'vidReplace'),null)), crs = closeOf(c), crb = crs && !refOut(c, crs.img) ? await DB.get(crs.img).catch(e => (jErr(e,'vidReplace'),null)) : null;
   const face = crb || (prof ? await cropFace(prof, await profFaceBox(c, prof).catch(e => (jErr(e,'vidReplace'),null))) : null);
   const refs = [start, face]; { const an = idAnchorOf(c); if(an){ const ab = await refCropUp(an.k, an.box).catch(e => (jErr(e,'vidReplace'),null)); if(ab) refs.push(ab); } }
-  const img = async b => 'data:image/jpeg;base64,' + await b64C(await toJpeg(b, 1024, .9));
+  const img = async b => 'data:image/jpeg;base64,' + await b64C(await rwRefFit(await toJpeg(b, 1024, .9)));
   const task = {taskType:'videoInference', taskUUID:crypto.randomUUID(), model:VID_REP, deliveryMethod:'async', includeCost:true,
     inputs:{video:u, referenceImages:await Promise.all(refs.filter(Boolean).slice(0, 3).map(img))}, resolution:'720p',
     positivePrompt:'Replace the person in the video with the person from the reference images: exactly her face (reference images 2 and 3), her hair and her body; keep the clothes, the place, the light, the camera and all the motion of the video. Everything she touches, lifts or holds in the video comes from the video, frame by frame, and stays in her hand exactly as there; reference image 1 shows only her body and clothes. One single person.'};

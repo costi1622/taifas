@@ -71,6 +71,7 @@
         const K = kitState(live), capped = rw() && rwCapLeft() < .05;
         it.audit = r.audit || 0;
         if(r.busy){ it.s = 'rand'; await sleep(2000); continue; }
+        if(tfPause){ it.s = 'rand'; await sleep(5000); continue; }   // 17.46: motorul repornește singur
         if(tfStalled){ it.s = 'rand'; halt('Recunoașterea feței s-a blocat. Închide complet Taifas, redeschide-l și apasă „Continuă”.'); }
         else if(r.face){ it.s = 'sarit'; it.why = r.face; }
         else if(K.ok) it.s = 'gata';
