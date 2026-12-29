@@ -465,8 +465,8 @@
     const c = character(member);
     if (generate) {
       if (!S.imgProv || S.imgProv === 'none') throw Error('Configurează furnizorul de imagini din setările Taifas.');
-      const result = await renderPerson(c,'Natural candid waist-up portrait at a textile factory, fully dressed in ordinary work clothes, relaxed expression, daylight.',
-        AbortSignal.timeout(240000),{kind:'chat',sceneWardrobe:true,requestedExposure:'clothed'});
+      const result = await soloAuto(c,'Natural candid waist-up portrait at a textile factory, fully dressed in ordinary work clothes, relaxed expression, daylight.',
+        {kind:'chat',tag:'poze',signal:AbortSignal.timeout(240000),words:''});
       if (!(result?.blob instanceof Blob)) throw Error('Furnizorul nu a returnat o fotografie.');
       await saveChatPhoto(result.blob,context,member.id);
       return;

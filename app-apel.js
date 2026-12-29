@@ -1046,9 +1046,13 @@ async function callOutfit(c, raw){
     const fromK = c.pics[0], from = await DB.get(fromK).catch(e => (jErr(e,'callOutfit'),null)); if(!from) throw new Error('fără cadru');
     const prof = await DB.get(c.c.photo).catch(e => (jErr(e,'callOutfit'),null)), crs = closeOf(c.c), crb = crs && !refOut(c.c, crs.img) ? await DB.get(crs.img).catch(e => (jErr(e,'callOutfit'),null)) : null;
     const pf = crb || (prof ? await cropFace(prof, await profFaceBox(c.c, prof).catch(e => (jErr(e,'callOutfit'),null))) : null);
-    const prompt = `Edit image 1: the same person in the same place, with the same framing, camera angle and light of a phone front-camera video call; she is now wearing ${out}. Keep exactly the same face (image 2), hair, body shape and expression style; realistic photo, no text, no other people.`;
-    let bl = await genImage(prompt, from, null, pf, {model:'ancorat', force:{two:true}, size:await imgSize(from), quiet:true, why:'apel'});
-    addUsage(c.c.id, imgPrice(), 'img', null, 'apel');
+    const prompt = `Edit image 1: the same person in the same place, with the same framing, camera angle and light of a phone front-camera video call; she is now wearing ${out}. Keep exactly the same face (image 2), hair, expression style and body: the same width and proportions of shoulders, arms, bust and waist next to the head as in image 1; realistic photo, no text, no other people.`;
+    const size = await imgSize(from), dress = async more => { const b = await genImage(prompt + more, from, null, pf, {model:'ancorat', force:{two:true}, size, px1:1024, px2:768, quiet:true, why:'apel'}); addUsage(c.c.id, imgPrice(), 'img', null, 'apel'); return b; };
+    let bl = await dress('');
+    try{   // 17.45: hainele noi n-au voie să lățească corpul față de cadrul din apel
+      const s0 = await frameSig(from), q = s0 ? frameRatio(await frameSig(bl), s0) : null;
+      if(q > FRAME_WIDE && call === c){ const b2 = await dress(' The figure is as narrow as in image 1 next to the head: the same shoulders, arms, ribcage and waist.'), q2 = frameRatio(await frameSig(b2), s0); if(q2 != null && q2 < q - .03) bl = b2; }
+    }catch(e){jErr(e,'callOutfit');}
     try{ const R = await finishPerson(c.c, {blob:bl, fd:(await localFace(bl, c.c)).d}, 'video call selfie', null, {kind:'avatar', tag:'apel'}); bl = R.blob; }catch(e){jErr(e,'callOutfit');}
     try{ if(bl.type === 'image/png') bl = await toJpeg(bl, 1024, .9); }catch(e){jErr(e,'callOutfit');}
     const k = await saveImg(bl), env = callEnv(c);
@@ -2694,14 +2698,14 @@ function callFrameCan(){ return S.imgProv !== 'none' && aiReady(); }
 async function callFrameMake(cc, ch, env, signal = null, o = {}){
   let w = ch && ch.where && Date.now() - (ch.where.ts || 0) < 6 * 36e5 ? ch.where : {};
   if(o.place) w = {...w, place:o.place, room:''};   // 14.2: camera în care se mută
-  const out = cc.outfitLock || w.outfit || '';
+  const out = cc.outfitLock || (w.outfit && (w.outfitSaid || !physRefOk(cc)) ? w.outfit : '');   // 17.45: fără haine spuse în conversație, cele din profil
   const place = [w.place, w.room].filter(Boolean).join(', ').slice(0, 160) || CC_PLACE[env] || CC_PLACE.casa;
-  const shot = `front camera selfie during a video call, the phone held at arm's length, head and shoulders in frame, the face large, sharp and well lit, looking straight into the camera, ${place}${out ? ', wearing ' + out : ''}${w.light ? ', ' + w.light : ''}, natural real moment, ordinary phone front camera photo`;
+  const shot = `front camera selfie during a video call, the phone held at arm's length, head and shoulders in frame, the face large, sharp and well lit, looking straight into the camera, ${place}${out ? ', wearing ' + out : physRefOk(cc) ? ', in usual clothes' : ''}${w.light ? ', ' + w.light : ''}, natural real moment, ordinary phone front camera photo`;
   const portrait = cc.photo;
   const wardrobe = cc.outfitLock || '';
   let bl = null, bd = 9;
   for(let t = 0; t < 3; t++){
-    const r = await scenePhoto(cc, shot, signal, t ? 'keep exactly the face of the reference: same face shape, eyes, nose, lips, skin and age' : '', {why:'apel'});
+    const r = !t && S.anatomyGuard !== 'off' ? await soloAuto(cc, shot, {kind:'call', tag:'apel', why:'apel', signal}) : await scenePhoto(cc, shot, signal, t ? 'keep exactly the face of the reference: same face shape, eyes, nose, lips, skin and age' : '', {why:'apel'});
     addUsage(cc.id, imgPrice(), 'img', null, 'apel');
     const d = (await localFace(r.blob, cc)).d;
     if(d == null){ if(!bl) bl = r.blob; break; }

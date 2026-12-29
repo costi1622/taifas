@@ -1123,9 +1123,12 @@ async function editPhoto(c, base, en, signal, asked, shot){
   pstage(signal, '✏️ Modifică poza', 40);
   let R = null; try{ R = c.photo ? await idRefs(c) : null; }catch(e){jErr(e,'editPhoto');}
   const st = c.stil || 'photo', size = await imgSize(base), model = S.wkChat || 'ancorat';
+  const dressed = st === 'photo' && exposureMode(shot) === 'clothed' && exposureMode(en) === 'clothed';   // 17.45: pozele îmbrăcate spun și ce rămâne la fel, corpul întâi
+  const rest = how => dressed ? `Everything the change does not mention stays exactly ${how}: the body with the same width and proportions next to the head, the clothes, the pose, the place, the light and the camera angle.` : 'Keep the same place and camera angle where possible.';
+  const rest0 = dressed ? 'Keep the same person (same face and identity). ' + rest('the same') : 'Keep the same person (same face and identity) and, where possible, the same place and camera angle.';
   const mk = fix => {
-    const p2 = `${stilLead(st)}Edit image 1. Required change, clearly visible in the result: ${en}.${fix ? ' Make sure: ' + fix + '.' : ''} Image 2 shows the face of this same person: keep that face and identity (face shape, eyes, nose, lips, skin, age). Keep the same place and camera angle where possible. ${STIL_TAG[st]}`;
-    const p1 = `${stilLead(st)}Edit this photo. Required change, clearly visible in the result: ${en}.${fix ? ' Make sure: ' + fix + '.' : ''} Keep the same person (same face and identity) and, where possible, the same place and camera angle. ${STIL_TAG[st]}`;
+    const p2 = `${stilLead(st)}Edit image 1. Required change, clearly visible in the result: ${en}.${fix ? ' Make sure: ' + fix + '.' : ''} Image 2 shows the face of this same person: keep that face and identity (face shape, eyes, nose, lips, skin, age). ${rest('as in image 1')} ${STIL_TAG[st]}`;
+    const p1 = `${stilLead(st)}Edit this photo. Required change, clearly visible in the result: ${en}.${fix ? ' Make sure: ' + fix + '.' : ''} ${rest0} ${STIL_TAG[st]}`;
     return {p2, p1};
   };
   const gen = async fix => {
@@ -1141,6 +1144,10 @@ async function editPhoto(c, base, en, signal, asked, shot){
     return x;
   };
   let a = await polish(await gen(''));
+  if(dressed && c.photo && !physChangeAsked(en).has('build')) try{   // 17.45: modificarea n-are voie să lățească corpul
+    const s0 = await frameSig(base), q = s0 ? frameRatio(await frameSig(a.blob), s0) : null;
+    if(q > 1.1){ const y = await polish(await gen('the figure is as narrow as in image 1 next to the head: the same shoulders, arms, ribcage and waist')), q2 = frameRatio(await frameSig(y.blob), s0); if(q2 != null && q2 < q - .03 && (y.fd == null || a.fd == null || y.fd <= a.fd + .05)) a = y; }
+  }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'editPhoto'); }
   if(S.imgCheck === 'off' || !aiReady()) return a;
   try{ a.check = await checkPhoto(c, a.blob, shot, signal, false, asked); }catch(e){ if(e.name === 'AbortError') throw e; return a; }
   if(!(a.check && a.check.asked != null && a.check.asked < 7)) return a;

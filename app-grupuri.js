@@ -956,20 +956,22 @@ async function gPhotoShot(g, people, gc = gchat){
     const out = await stream('You describe one photo for an image generator. Answer with the English description only.', [{role:'user', text:
 `Group chat "${g.name}" (Romanian):
 ${recent}
-Describe ONE natural, ordinary smartphone photo of ${people.map(c => c.name).join(' and ')}${people.length > 1 ? ' together' : ' (a selfie)'} that fits this conversation and what ${u} asked: place, how they stand or sit, what they wear, expression, light matching the time of day (${todEn()}). Everyone is an adult and fully clothed. Do not describe faces or bodies. No cups or drinks unless the conversation is about them. 40-70 words.`}], {max:200, aux:true, tag:'pozeai'});
+Describe ONE natural, ordinary smartphone photo of ${people.map(c => c.name).join(' and ')}${people.length > 1 ? ' together' : ' (a selfie)'} that fits this conversation and what ${u} asked: place, how they stand or sit, ${outfitAsk}, expression, light matching the time of day (${todEn()}). Everyone is an adult and fully clothed. Do not describe faces or bodies. If the conversation names other clothes, use those. No cups or drinks unless the conversation is about them. 40-70 words.`}], {max:200, aux:true, tag:'pozeai'});
     const t = String(out || '').trim(); if(t.length > 20) return t;
   }catch(e){ if(e.name === 'AbortError') throw e; }
-  return people.length > 1 ? `photo of ${people.map(c => c.name).join(' and ')} together, smiling, casual everyday clothes, natural light` : 'casual selfie, natural light, everyday clothes';
+  return people.length > 1 ? `photo of ${people.map(c => c.name).join(' and ')} together, smiling, in usual clothes, natural light` : 'casual selfie, natural light, in usual clothes';
 }
 /* 9.98: o poză cu mai multe personaje (fața fiecăreia ca reper, garanția pe fiecare față, finisarea); din grup și din viața lor */
 async function photoTogether(people, shot, signal, by, tag = 'grup', fixNote = ''){
   let blob, warn = {}; shot = requestScene(shot);   // 17.27
     const faces = [];
-    for(const c of people){ const f = c.photo ? await duoFaceOf(c).catch(e => (jErr(e,'photoTogether'),null)) : null; if(!f) continue; let id = null; try{ id = await identityOf(c); }catch(e){jErr(e,'photoTogether');} faces.push({c, f, id}); }
+    for(const c of people){ const f = c.photo ? await togetherFace(c, shot).catch(e => (jErr(e,'photoTogether'),null)) : null; if(!f) continue; let id = null; try{ id = await identityOf(c); }catch(e){jErr(e,'photoTogether');} faces.push({c, f, id}); }
     if(!faces.length) throw new Error('nu au poze de profil');
     const st = (faces[0].c.stil || 'photo'), room = useF3() ? 10 : 4;
+    if(st === 'photo') for(const x of faces) await physRefOf(x.c, signal).catch(e => { if(e && e.name === 'AbortError') throw e; jErr(e,'photoTogether'); return null; });   // 17.45
+    const usual = faces.every(x => usualFor(x.c, shot)); if(usual) shot = usualShot(shot);
     // 17.31: după fețe, locurile libere primesc corpurile; unghiurile fețelor, doar la cadrele de aproape, unde corpul nu se vede
-    const LY = await groupLayout(faces.map(x => x.c.name), faces.map(x => x.f), await Promise.all(faces.map(x => groupBody({c:x.c}, shot))), room);
+    const LY = await groupLayout(faces.map(x => x.c.name), faces.map(x => x.f), await Promise.all(faces.map(x => groupBody({c:x.c}, shot))), room, usual);
     const more = [];
     if(!LY.bodies) for(let r = 0; faces.length + more.length < 4 && r < 2; r++) for(const x of faces){
       if(faces.length + more.length >= 4) break;
@@ -977,12 +979,12 @@ async function photoTogether(people, shot, signal, by, tag = 'grup', fixNote = '
       try{ const b = await DB.get(sp.k); if(b) more.push({c:x.c, f:await cropFace(b, sp.box || null), ang:sp.ang}); }catch(e){jErr(e,'photoTogether');}
     }
     const imgs = [...LY.imgs, ...more.map(x => x.f)].slice(0, room);
-    const roles = faces.map((x, k) => { const tx = personBrief(x.c, x.id, shot); return (k < room ? `image ${k + 1} is ${x.c.name}'s face` : x.c.name) + (tx ? ' (' + idCut(tx, 260) + ')' : ''); }).join('; ')
+    const roles = faces.map((x, k) => { const tx = personBrief(x.c, x.id, shot); return (k < room ? `image ${k + 1} is ${x.c.name}'s face` : x.c.name) + (tx ? ' (' + idCut(tx, 460) + ')' : ''); }).join('; ')
       + more.map((x, k) => `; image ${faces.length + k + 1} is ${x.c.name} again, the same face from another angle (${x.ang})`).join('');   // 9.50 / 9.99
-    const prompt = `${stilLead(st)}One natural group photo of exactly ${faces.length} people together: ${shot}. ${roles}. ${LY.say ? LY.say + ' ' : ''}Each person appears exactly once, with exactly the face from her or his image; they are different people. Everyone is an adult, fully clothed, one single continuous photograph. ${MULTI_ANATOMY}${fixNote ? ' Most important: ' + fixNote : ''} ${st === 'photo' ? REQUEST_STYLE : STIL_TAG[st]}`;
+    const prompt = `${stilLead(st)}One natural group photo of exactly ${faces.length} people together: ${shot}. ${roles}. ${LY.say ? LY.say + ' ' : ''}${usual ? faces.map(x => `${x.c.name} wears: ${idCut(x.c.physRef.outfit, 200)}.`).join(' ') + ' ' : ''}Each person appears exactly once, with exactly the face from her or his image; they are different people. Everyone is an adult, fully clothed, one single continuous photograph. ${MULTI_ANATOMY}${fixNote ? ' Most important: ' + fixNote : ''} ${st === 'photo' ? REQUEST_STYLE : STIL_TAG[st]}`;
     pstage(signal, '📸 Poză cu ' + faces.map(x => x.c.name).join(', '), 60);
     if(useF3()) blob = await f3Image(prompt, imgs, '912x656', signal);
-    else blob = await genImage(prompt, imgs[0], signal, imgs[1], {model:S.wkChat || 'ancorat', force:{two:imgs.length > 1}, extra:imgs.slice(2, 4), p1:prompt, why:'grup'});
+    else blob = await genImage(prompt, imgs[0], signal, imgs[1], {model:S.wkChat || 'ancorat', force:{two:imgs.length > 1}, extra:imgs.slice(2, 4), px1:768, px2:768, pxX:1024, p1:prompt, why:'grup'});
     addUsage(by.id, imgPrice(), 'img', null, tag);
     // 9.92 (3) / 17.31: fața fiecăreia, împerecheată cu persoana ei; cea prea departe se retușează (cel mult 2)
     const low = []; let fds = [];
@@ -1000,9 +1002,8 @@ async function gPhoto(g, ph, signal, gc = gchat){
   const shot = dropInventedDrink(await gPhotoShot(g, people, gc), gc, null);   // 17.27
   let blob;
   let warn = {};
-  if(people.length === 1) await physRefOf(people[0], signal).catch(e => (jErr(e,'gPhoto'),null));
-  const gd = {shot, people:people.length, signal, cid:by.id, char:people.length === 1 ? people[0] : null, phys:people.length === 1 ? physCheck(people[0], framingOf(shot), shot) : {v:{}, props:drinkProps(shot)}};   // 17.12: și pozele din grup trec prin garda de anatomie
-  if(people.length === 1){ const r = await anatomyGuard(fix => renderPerson(people[0], shot, signal, {kind:'group', tag:'grup', ...(fix ? {fixNote:fix} : {})}), gd); blob = r.blob; warn = {faceWarn:r.faceWarn, bodyWarn:r.bodyWarn}; }   // 9.92: motorul unic
+  const gd = {shot, people:people.length, signal, cid:by.id, phys:{v:{}, props:drinkProps(shot)}};   // 17.12: și pozele din grup trec prin garda de anatomie
+  if(people.length === 1){ const r = await soloAuto(people[0], shot, {kind:'group', tag:'grup', signal, words:shot}); blob = r.blob; warn = {faceWarn:r.faceWarn, bodyWarn:r.bodyWarn, lookWarn:r.lookWarn}; }   // 9.92: motorul unic
   else ({blob, warn} = await checkedTogether(people, shot, signal, by, 'grup', {phys:gd.phys, max:1}));   // 9.98: aceeași funcție și pentru pozele din viața lor
   try{ if(blob.type === 'image/png') blob = await toJpeg(blob, 2048, .92); }catch(e){jErr(e,'gPhoto');}
   const k = await saveImg(blob);

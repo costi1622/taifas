@@ -454,7 +454,7 @@ async function makePost(c, bg){
   const SYS = `Ești ${c.name}. ${c.persona ? c.persona.slice(0, 900) : ''}`, TXT =
 `${nowNote()}${charTimeNote(c)} ${lf ? '(După programul tău, acum: ' + lf.w + '.)' : ''}${(() => { const ev = (c.evOff ? [] : (c.ev || [])).find(e => e.d === dayKey(Date.now())) || evPast(c).find(e => daysSince(new Date(e.d + 'T12:00').getTime()) === 1); return ev ? ` (${evDayLabel(ev.d)} ai: ${ev.t}${ev.h ? ', la ' + ev.h : ''}; poți posta despre asta, dacă se potrivește cu ora)` : ''; })()}${charBdayToday(c) ? ' (Azi e ziua ta de naștere.)' : ''}
 Postezi un status scurt pe rețeaua ta, ca pe Instagram sau WhatsApp: ce faci acum, ce gândești sau ce ți s-a întâmplat azi. 1-3 propoziții, la persoana I, natural, în română, poate cu un emoji. Nu te adresa direct lui ${u} și nu pomeni conversațiile voastre explicit (poate doar o aluzie subtilă).${prev ? '\nStatusurile tale recente (nu te repeta):\n' + prev : ''}${recent ? '\nCa să știi ce mai e nou, ultimele mesaje cu ' + u + ':\n' + recent : ''}
-Răspunde STRICT cu JSON: {"text":"statusul"${wantPic ? ',"poza":"one English sentence: the photo attached to the status (framing, place, activity, outfit, light), no face description"' : ''}}`;
+Răspunde STRICT cu JSON: {"text":"statusul"${wantPic ? ',"poza":"one English sentence: the photo attached to the status (framing, place, activity, ' + outfitAsk.replace(/"/g, "'") + ', light), no face description"' : ''}}`;
   const d = {wantPic, life:lf ? lf.w : ''};
   if(bg) return later('status', c.id, SYS, TXT, {max:350, tag:'statusuri'}, d);   // 8.19: din fundal, prin lot (−50%)
   return LATER.status(await stream(SYS, [{role:'user', text:TXT}], {max:350, cid:c.id, aux:true, tag:'statusuri'}), d, c.id);
@@ -469,7 +469,7 @@ LATER.status = async (out, d, cid) => {
   if(wantPic && j.poza && capLeft() >= (neurPerPhoto() || 5000)){
     try{
       const shot = String(j.poza).trim().replace(/[.\s]+$/, '');
-      let {blob:b} = await guardedAuto(c, shot, {tag:'statusuri', kind:'post', words:text});   // 9.92: motorul unic
+      let {blob:b} = await soloAuto(c, shot, {tag:'statusuri', kind:'post', words:text, strict:true});   // 9.92: motorul unic
       try{ if(b.type === 'image/png') b = await toJpeg(b, 2048, .92); }catch(e){jErr(e,'status');}
       p.img = await saveImg(b); p.scene = shot; addUsage(c.id, imgPrice(), 'img', null, 'statusuri');
     }catch(e){jErr(e,'status'); /* statusul pleacă și fără poză */ }
@@ -689,10 +689,10 @@ async function makeStory(c){
   const out = await stream(`Ești ${c.name}. ${c.persona ? c.persona.slice(0, 900) : ''}`, [{role:'user', text:
 `${nowNote()}${charTimeNote(c)} ${lf ? '(După programul tău, acum: ' + lf.w + '.)' : ''}${ev ? ` (${evDayLabel(ev.d)} ai: ${ev.t}${ev.h ? ', la ' + ev.h : ''}.)` : ''}${wx ? ' (Vremea la tine: ' + wxLine(wx) + '.)' : ''}${charBdayToday(c) ? ' (Azi e ziua ta de naștere.)' : ''}
 Postezi un story: o poză făcută chiar acum, din ce faci sau unde ești, ca pe Instagram. Alege un moment fotogenic și firesc din ziua ta${ev ? ' (poate legat de ce ai azi, dacă se potrivește cu ora)' : ''}. Textul de pe story e foarte scurt: 0-8 cuvinte, poate un emoji, în română, la persoana I, nu te adresezi lui ${u}.
-Răspunde STRICT cu JSON: {"text":"textul de pe story (poate fi gol)","poza":"one English sentence: framing (selfie / mirror selfie / photo taken by a friend / scenery with you in it), exact place and what is around, your pose and what your hands do (empty hands unless the story is about an object; no cups or drinks unless the text is about them), outfit, light matching the time and weather; no face description"}`}], {max:300, cid:c.id, aux:true, tag:'stories'});
+Răspunde STRICT cu JSON: {"text":"textul de pe story (poate fi gol)","poza":"one English sentence: framing (selfie / mirror selfie / photo taken by a friend / scenery with you in it), exact place and what is around, your pose and what your hands do (empty hands unless the story is about an object; no cups or drinks unless the text is about them), ${outfitAsk.replace(/"/g, "'")}, light matching the time and weather; no face description"}`}], {max:300, cid:c.id, aux:true, tag:'stories'});
   const j = parseJSON(out), shot = giftDetail(c, String(j.poza || '').trim().replace(/[.\s]+$/, ''), null);
   if(shot.length < 10) throw new Error('story-ul n-a ieșit');
-  let {blob:b} = await guardedAuto(c, shot, {tag:'stories', kind:'story', words:String(j.text || '')});   // 9.92: motorul unic
+  let {blob:b} = await soloAuto(c, shot, {tag:'stories', kind:'story', words:String(j.text || ''), strict:true});   // 9.92: motorul unic
   try{ if(b.type === 'image/png') b = await toJpeg(b, 2048, .92); }catch(e){jErr(e,'makeStory');}
   const p = {id:uid(), cid:c.id, ts:Date.now(), text:faraLiniute(String(j.text || '').trim()).slice(0, 80), life:lf ? lf.w : '', img:await saveImg(b), scene:shot, story:1};
   addUsage(c.id, imgPrice(), 'img', null, 'stories');
@@ -989,7 +989,7 @@ async function socLifeSweep(){
 ${d(b)}
 Cum se cunosc: ${relBetween(a, b)}${nw ? '; relația acum: ' + nw.t : ''}.
 ${lg ? 'Ce s-a întâmplat recent între ele:\n' + lg + '\n' : ''}Scrie ce s-a mai întâmplat între ele în ultima zi: un episod mic, concret, de zi cu zi (s-au văzut, și-au scris, o glumă, o mică ceartă, un plan, un ajutor), potrivit cu relația și cu ce s-a întâmplat înainte. 1-2 propoziții, la trecut, la persoana a III-a, cu numele lor. Pe ${u} îl pot pomeni doar în treacăt (de exemplu că au vorbit despre el), fără să-i pună vorbe în gură.
-"impreuna": true dacă în episod s-au văzut față în față. "poza": dacă s-au văzut, descrierea în engleză a unei poze obișnuite făcute cu telefonul atunci, cu amândouă (locul, cum stau, ce poartă, lumina), 30-60 de cuvinte, fără fețe și trupuri; altfel "".
+"impreuna": true dacă în episod s-au văzut față în față. "poza": dacă s-au văzut, descrierea în engleză a unei poze obișnuite făcute cu telefonul atunci, cu amândouă (locul, cum stau, lumina; la haine scrii doar „in their usual clothes”, iar afară pe frig „in their usual clothes with coats over them”, dacă episodul nu cere altceva), 30-60 de cuvinte, fără fețe și trupuri; altfel "".
 JSON: {"t":"…","impreuna":false,"poza":""}`, {max:420, tag:'fundal'}, {b:b.id});
     n++;
   }

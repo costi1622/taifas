@@ -479,12 +479,12 @@ async function bodyLineup(blobs){
 }
 /* locurile de reper: întâi fețele, apoi corpurile. Modelul obișnuit primește 4 imagini: la 2 persoane, fiecare corp are imaginea lui;
    la 3, corpurile stau pe o singură imagine; la 4, fețele ocupă tot și corpurile rămân descrise în cuvinte. */
-async function groupLayout(names, faces, bodies, max = 4){
+async function groupLayout(names, faces, bodies, max = 4, usual = false){
   const imgs = faces.slice(0, max), free = max - imgs.length, has = bodies.map((b, i) => b ? i : -1).filter(i => i >= 0); let say = '';
   if(has.length && free > 0){
     if(has.length <= free){ say = has.map(i => { imgs.push(bodies[i]); return `Image ${imgs.length} shows ${names[i]}'s real body, head hidden on purpose.`; }).join(' '); }
     else { const L = await bodyLineup(has.map(i => bodies[i])); imgs.push(L); say = `Image ${imgs.length} shows the real bodies, heads hidden on purpose, from left to right: ${has.map(i => names[i]).join(', ')}.`; }
-    say += ' Each person keeps her or his own real proportions from there: bust, waist, hips, build and shoulders. The clothes and poses come only from the scene.';
+    say += ' Each person keeps her or his own real proportions from there: bust, waist, hips, build and shoulders, next to the head size. ' + (usual ? 'Each person wears exactly the clothes from her or his own body image. The poses come only from the scene.' : 'The clothes and poses come only from the scene.');
   }
   return {imgs, say, bodies:has.length && free > 0 ? has.length : 0};
 }
@@ -500,7 +500,7 @@ async function groupRefs(list, shot){
   if(!out.length) return null;
   try{ return {img:await bodyLineup(out.map(x => x.b)), list:out.map(({name, hint}) => ({name, hint}))}; }catch(e){ jErr(e,'groupRefs'); return null; }
 }
-const groupAsk = g => `Image 2 shows the real bodies of the people expected in the photo, heads hidden on purpose, from left to right: ${g.list.map(p => `${p.name} (${p.hint})`).join('; ')}. Recognise each of them in image 1 by face, hair and age. "bodies": one item per person from that list, comparing her or his body in image 1 with the real one, relative to the shoulder width and head size, judging the shape under the clothes and allowing for pose and distance: for bust, build and hips say "same", "smaller"/"slimmer"/"narrower" or "larger"/"heavier"/"wider" for a difference you can clearly see, "much ..." for a big one, "hidden" when a garment, person, object or crop hides it. Generated group photos tend to give everyone the same average figure: look for that. This does not change the anatomy verdict.\n`;
+const groupAsk = g => `Image 2 shows the real bodies of the people expected in the photo, heads hidden on purpose, from left to right: ${g.list.map(p => `${p.name} (${p.hint})`).join('; ')}. Recognise each of them in image 1 by face, hair and age. "bodies": one item per person from that list, comparing her or his body in image 1 with the real one, relative to the head size (heads in image 2 are hidden, but their size is visible), judging the shape under the clothes and allowing for pose and distance: for bust, build and hips say "same", "smaller"/"slimmer"/"narrower" or "larger"/"heavier"/"wider" for a difference you can clearly see, "much ..." for a big one, "hidden" when a garment, person, object or crop hides it. Generated group photos tend to give everyone the same figure: the slim ones get broader shoulders, arms and waist, the full ones get average. Look for both. This does not change the anatomy verdict.\n`;
 function groupRead(g, j){
   const diff = [], seen = {}; if(!g || !Array.isArray(j?.bodies)) return {diff, seen};
   for(const b of j.bodies){ const p = g.list.find(x => pnorm(x.name) === pnorm(b?.name || '')); if(!p) continue;
@@ -560,7 +560,7 @@ async function checkedTogether(people, shot, signal, by, tag, o = {}){
 function fidKeep(c, x, tried){
   if(!c || charById(c.id) !== c || !x || typeof x !== 'object' || x instanceof Blob) return;
   for(const y of tried) if(y && y.fidE && y.fidE !== x.fidE && c.fid) c.fid = c.fid.filter(e => e !== y.fidE);
-  const e = x.fidE || fidLog(c, x, {kind:'chat'}); if(!e) return; x.fidE = e;
+  const e = x.fidE || fidLog(c, x, {kind:x.logKind || 'chat'}); if(!e) return; x.fidE = e;
   if(x.fd != null) e.fd = r3n(x.fd);
   if(x.bodyCmp != null) e.bc = x.bodyCmp; else delete e.bc;
   if(x.faceFar != null || x.bodyFar?.length || x.faceSoft?.length) e.w = 1; else delete e.w;

@@ -1938,6 +1938,7 @@ async function renderPerson(c, shot, signal, opt = {}){
   const r = await makeScenePhoto(c, shot, signal, opt);
   const result = await finishPerson(c, r, shot, signal, opt);
   if(result && Object.hasOwn(opt,'chatBodyRef')) result.chatBodyRef = opt.chatBodyRef;
+  if(result && opt.logKind) result.logKind = opt.logKind;   // 17.45
   return result;
 }
 const warnLine = m => { const a = [m.duoId && m.duoNm ? m.duoNm.map((n, i) => m.duoId[i] != null ? `${n.split(' ')[0]} ${m.duoId[i]}%` : '').filter(Boolean).join(' · ') : m.faceWarn != null ? 'fața ' + m.faceWarn + '%' : '', m.bodyWarn != null ? 'corpul ' + m.bodyWarn + '%' : ''].filter(Boolean), l = Array.isArray(m.lookWarn) ? m.lookWarn : [];   // 10.0: și ce diferă la măsurătoarea de culori și proporții
@@ -3014,6 +3015,15 @@ async function duoFaceOf(c){
   let id = null; try{ id = await identityOf(c); }catch(e){jErr(e,'duoFaceOf');}
   return await cropFace(prof, await profFaceBox(c, prof).catch(e => (jErr(e,'duoFaceOf'),null)) || (id && !id.none ? id : null));
 }
+/* 17.45: fața pentru pozele cu mai mulți: aceeași ca la pozele singure (decupaj din poza de profil, pe fond neutru, mărit dacă e mic).
+   Înainte pleca portretul generat din fișă sau un decupaj cu tot cu decor. */
+async function togetherFace(c, shot){
+  const prof = c.photo ? await DB.get(c.photo).catch(e => (jErr(e,'togetherFace'),null)) : null; if(!prof) return null;
+  if((c.stil || 'photo') !== 'photo' || exposureMode(shot) !== 'clothed') return duoFaceOf(c);
+  let id = null; try{ id = await identityOf(c); }catch(e){jErr(e,'togetherFace');}
+  const fr = framingOf('full body, standing');
+  try{ return await sceneFace(await canonicalSceneHead(c, prof, id, fr, 0, true), [c.photo, fr.k, false, 0].join('|'), c.photo) || await duoFaceOf(c); }catch(e){ jErr(e,'togetherFace'); return duoFaceOf(c); }
+}
 async function duoFaces(blob, A, B){
   const faces = (await faceDescs(blob).catch(e => (jErr(e,'duoFaces'),[]))).filter(f => f && f.d && f.box).sort((a, b) => (b.box.w * b.box.h) - (a.box.w * a.box.h)).slice(0, 2);
   const [ra, rb] = await Promise.all([refDescs(A).catch(e => (jErr(e,'duoFaces'),[])), refDescs(B).catch(e => (jErr(e,'duoFaces'),[]))]);
@@ -3027,19 +3037,20 @@ const duoWorst = F => F && F.n === 2 && F.dA != null && F.dB != null ? Math.max(
 async function duoBothPhoto(c0, who, shot, signal, asked, fixNote = ''){
   const A = duoChar(c0, who), B = duoChar(c0, 1 - who);
   let idA = null, idB = null; try{ [idA, idB] = await Promise.all([identityOf(A).catch(e => (jErr(e,'duoBothPhoto'),null)), identityOf(B).catch(e => (jErr(e,'duoBothPhoto'),null))]); }catch(e){jErr(e,'duoBothPhoto');}
-  const [fA, fB] = await Promise.all([duoFaceOf(A), duoFaceOf(B)]);
+  const [fA, fB] = await Promise.all([togetherFace(A, shot), togetherFace(B, shot)]);
   const bodyOf = async c => (c.photoFull && await DB.get(c.photoFull).catch(e => (jErr(e,'bodyOf'),null))) || await DB.get(c.photo).catch(e => (jErr(e,'bodyOf'),null));
   const [gA, gB] = [await groupBody({c:A}, shot), await groupBody({c:B}, shot)], [bA, bB] = [gA || await bodyOf(A), gB || await bodyOf(B)];   // 17.31: corpul real, decupat, fără cap
   if(!fA || !fB) throw new Error('lipsește poza de profil a uneia dintre ele');
   const nA = A.name, nB = B.name, pA = personBrief(A, idA, shot), pB = personBrief(B, idB, shot); shot = requestScene(shot);
+  const usual = !!(bA && bB) && !c0.outfitLock && exposureMode(shot) === 'clothed' && (USUAL_SAID.test(shot) || !CLOTHES_SAID.test(shot));   // 17.45: fără haine cerute = hainele fiecăreia din poza ei
   const prompt = `${togetherFraming(shot)}. ${shot}. Exactly two people in this photo, ${nA} and ${nB}, together in the scene described above. Follow the requested mood and composition. Respect the stated ages and keep both characters clothed.
 Image 1 is a close-up of ${nA}'s face; image 2 is a close-up of ${nB}'s face; image 3 shows ${nA}'s ${gA ? 'real body, head hidden on purpose' : 'whole appearance'}; image 4 shows ${nB}'s ${gB ? 'real body, head hidden on purpose' : 'whole appearance'}. Each keeps her or his own real proportions from there: bust, waist, hips, build and shoulders.
 ${nA}: ${pA || 'exactly as in images 1 and 3'}.
 ${nB}: ${pB || 'exactly as in images 2 and 4'}.
-They are two different people: keep each one's face, facial features, skin tone, hair and body type exactly as in her own references; do not blend, average or swap their features. One single continuous photograph of the two of them. ${MULTI_ANATOMY}${fixNote ? ' Most important: ' + fixNote : ''} The location, clothing, poses and light come only from the scene description. ${REQUEST_STYLE}`;
+They are two different people: keep each one's face, facial features, skin tone, hair and body type exactly as in her own references; do not blend, average or swap their features. One single continuous photograph of the two of them. ${MULTI_ANATOMY}${fixNote ? ' Most important: ' + fixNote : ''} ${usual ? `${nA} wears exactly the clothes from image 3 and ${nB} exactly the clothes from image 4: the same garments, sleeve length, colors and patterns. The location, poses and light come only from the scene description.` : 'The location, clothing, poses and light come only from the scene description.'} ${REQUEST_STYLE}`;
   const one = async () => {
     if(useF3()) return await f3Image(prompt, [fA, fB, bA, bB].filter(Boolean), S.wkSize, signal, 'quiet');
-    return await genImage(prompt, fA, signal, fB, {model:'ancorat', force:{two:true}, px1:768, px2:768, extra:[bA, bB].filter(Boolean), quiet:true, why:'duo'});
+    return await genImage(prompt, fA, signal, fB, {model:'ancorat', force:{two:true}, px1:768, px2:768, pxX:1024, extra:[bA, bB].filter(Boolean), quiet:true, why:'duo'});
   };
   pstage(signal, '📸 Face poza cu amândouă', 92);
   const n = rwReady() && fixBudget() ? 2 : 1;
@@ -4045,7 +4056,7 @@ function rwSize(size){ return String(size || S.wkSize || '768x1024').split('x').
 async function runwareInputImages(ref, ref2, opt){
   // aceleași repere ca pe Worker: 2 repere = fața (image) + poza de profil (image_1) + unghiurile; reper unic = poza de profil
   const two = opt.force ? !!opt.force.two && !!ref : !!(ref && ref2), refs = [];
-  if(two){ refs.push(await toJpegC(ref, opt.px1 || 512, .92)); if(ref2) refs.push(await toJpegC(ref2, opt.px2 || 512, .92)); for(const x of (opt.extra || []).slice(0, 2)) refs.push(await toJpegC(x, 768, .94)); }
+  if(two){ refs.push(await toJpegC(ref, opt.px1 || 512, .92)); if(ref2) refs.push(await toJpegC(ref2, opt.px2 || 512, .92)); for(const x of (opt.extra || []).slice(0, 2)) refs.push(await toJpegC(x, opt.pxX || 768, .94)); }
   else { const one = opt.one || (ref2 || ref); if(one) refs.push(await toJpegC(one, (opt.force && opt.force.px) || 1024, .92)); }
   return {two,refs};
 }
