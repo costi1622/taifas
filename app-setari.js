@@ -476,7 +476,7 @@ function bind(){
       confirmSheet(`Golești conversația curentă cu ${c.name}? Mesajele și pozele din ea dispar.`, 'Golește', async () => {
         const tid = c.thread || 'main', ch = await DB.get(chatKey(c.id, tid));
         if(busy && live && live.c === c && (live.ch.tid || 'main') === tid){ live.ch.dead = true; busy.abort(); }
-        if(ch) for(const m of ch.msgs) await purgeMsg(m, c);
+        if(ch) for(const m of ch.msgs) await purgeMsg(m, c); await lgForget(c);
         const nc = newChat(); nc.tid = tid; nc.scene = ch?.scene || ''; if(c.greet) nc.msgs.push(greetMsg(c));
         c.unread = 0; await saveChat(c, nc); renderHome();
       });

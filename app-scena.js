@@ -3,8 +3,8 @@
    (unele în engleză, unele opuse) și, dacă mesajul tău nu numea pe cineva, cu indicația „Nu ți s-a adresat direct: poți răspunde altcuiva”.
    Rezultatul: nu-ți răspundea nimeni, iar replicile își făceau ecou („ora fixă”, „dulapurile”).
    Acum: un singur apel vede conversația și scrie toată runda: ce s-a spus de fapt, cine îți răspunde, ce aduce nou fiecare mesaj.
-   Dacă nu iese (JSON greșit, serviciu căzut), rămâne drumul vechi din app-grupuri.js. S.talk = 'vechi' îl oprește. */
-const gSceneOn = g => !!g && S.talk !== 'vechi' && aiReady();
+   Dacă nu iese (JSON greșit, serviciu căzut), rămâne drumul vechi din app-grupuri.js. */
+const gSceneOn = g => !!g && aiReady();   // 17.56: nu mai ține de felul de a vorbi ales pentru conversațiile private; din cauza lui, grupurile rămâneau pe drumul vechi
 const SCENE_CAST = 10;
 const SCENE_CORE = u => `- Pornești de la ultimul mesaj: ce a spus de fapt și ce așteaptă omul acela. Dacă l-a scris ${u}, primul mesaj îi răspunde LUI, la ce a spus (acceptă, se scuză, protestează, glumește, întreabă), nu altcuiva și nu despre altceva.
 - Fiecare mesaj aduce ceva: un răspuns, o informație, o obiecție, o hotărâre, o glumă pe un lucru concret. Un mesaj care doar aprobă, repetă cu alte cuvinte sau comentează cuvintele celeilalte nu se scrie. Un singur mesaj bun e mai bine decât trei de umplutură.
@@ -15,10 +15,10 @@ const SCENE_CORE = u => `- Pornești de la ultimul mesaj: ce a spus de fapt și 
 - Fiecare vorbește altfel: după mesaj trebuie să se ghicească cine l-a scris. Lungimi diferite: unul de câteva cuvinte, altul de două-trei propoziții.
 - Nu contraziceți ce s-a spus deja în conversație. Un om sau un lucru nou se lămurește în câteva cuvinte. Nu inventați promisiuni sau fapte ale lui ${u}.`;
 
-function sceneCast(g, gc, ms, mentioned){   // la blocuri mari: cine contează acum
+function sceneCast(g, gc, ms, mentioned, first = []){   // la blocuri mari: cine contează acum
   if(ms.length <= SCENE_CAST) return ms;
   const spoke = new Set(gc.msgs.slice(-14).map(m => m.cid).filter(Boolean)), rows = natRank(g, gc, ms), rank = rows ? rows.map(r => r.c) : ms;
-  return [...new Set([...mentioned, ...rank.filter(c => spoke.has(c.id)), ...rank])].slice(0, SCENE_CAST);
+  return [...new Set([...mentioned, ...first, ...rank.filter(c => spoke.has(c.id)), ...rank])].slice(0, SCENE_CAST);
 }
 const sceneVoice = c => { const v = c.voce && voiceFit(c) ? c.voce : null; return v ? [v.r && 'Ritm: ' + v.r, v.v && 'Vorbe de-ale lui, rar: ' + v.v, v.n && 'N-ar scrie niciodată: ' + v.n].filter(Boolean).join('. ') : ''; };
 const sceneWho = (c, g, long) => [`### ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}`, c.persona && `Cine e: ${briefOf(c, long)}`, c.speech && `Cum vorbește: ${String(c.speech).slice(0, 320)}`, sceneVoice(c).slice(0, 420), `Relația cu ${S.userName.trim() || 'utilizatorul'}: ${relOf(c).name}.`,
@@ -45,11 +45,12 @@ function gSceneTurn(g, gc, cast, o){
   const u = S.userName.trim() || 'utilizatorul', gi = giSettings(g), x = o.x || {}, care = c => { const v = gMeOf(gc, c).care; return v >= 70 ? 'ține mult la ' + u : v >= 45 ? 'simpatie' : v >= 25 ? 'amabilitate, cu puțină rezervă' : 'răceală'; };
   const priv = cast.filter(c => c.grpNote && (c.grpNote.mood || c.grpNote.carry)).map(c => `- ${c.name}: ${[c.grpNote.mood, c.grpNote.carry].filter(Boolean).join('; ')}`), rels = gRelLines(gc, cast);
   const re = gc.msgs.slice(-8).filter(q => q.reacts && Object.keys(q.reacts).length).map(q => `„${plain(q.text || '[poză]').slice(0, 50)}” (${gName(q)}): ${Object.entries(q.reacts).map(([id, e]) => (id === 'me' ? u : (charById(id) || {}).name) + ' ' + e).join(', ')}`);
-  const where = [g.communityKey && window.TaifasCommunity?.context?.(g), g.factoryKey && window.TaifasFabrica?.context?.(g)].filter(Boolean).join(' ').slice(0, 1100), names = o.mentioned.map(c => c.name).join(', '), max = o.n;
+  const where = [g.communityKey && window.TaifasCommunity?.context?.(g, {quiet:true, no:t => motifOf(t).length > 0}), g.factoryKey && window.TaifasFabrica?.context?.(g)].filter(Boolean).join(' ').slice(0, 1100), names = o.mentioned.map(c => c.name).join(', '), max = o.n;
   const ask = o.only ? `Scrie UN SINGUR mesaj, de la ${o.only.name}, pentru momentul ăsta. ${u} a respins varianta: „${o.regen}”. Alt conținut sau alt unghi, nu o reformulare.`
     : o.user ? `${u} tocmai a scris în grup${o.toAll ? ', pentru toți' : names ? `, pentru ${names}` : ''}: „${plain(o.user).slice(0, 700)}”${x.bomb ? ' (e o veste mare: aproape toți reacționează)' : ''}\nScrie răspunsul grupului: ${names ? `${names} îi răspunde prima lui ${u}; ` : ''}${o.toAll ? `cel puțin doi oameni îi răspund lui ${u}, fiecare cu altceva; întâi cei despre care e vorba; ` : ''}cel mult ${max} mesaje, câte are nevoie momentul. Dacă ${u} cere cuiva sau tuturor să facă ceva acum (un joc, o rundă, „fiecare să…”), cei numiți chiar fac, fiecare rândul lui, chiar dacă trec de ${max}.`
     : `${u} doar citește. Scrie următoarele ${Math.max(1, max - 1)}-${max} mesaje dintre ele. Dacă ultimul schimb mai are ceva nelămurit, îl duc la capăt. Dacă s-a lămurit sau se învârte pe loc, cineva aduce un lucru concret și nou, din viața proprie sau din jur (o întâmplare de azi, o problemă practică, o veste), iar ceilalți reacționează la el. Nu-i cer nimic lui ${u}.`;
   return [`--- Acum: ${new Date().toLocaleString('ro-RO', {weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'})}.`,
+    lgNote(g, gc, o.only ? [o.only] : cast), motifNote(gc, o.only ? [o.only] : cast),   // 17.56
     where && `Fundal (se pomenește doar dacă are legătură): ${where}`, `Față de ${u}: ${cast.map(c => c.name + ', ' + care(c)).join('; ')}.`, rels && `Între ele acum: ${rels}`, gc.dyn && `Dinamica: ${String(gc.dyn).slice(0, 500)}`,
     priv.length && `Doar se simte în ton, nu se spune (din discuțiile private cu ${u}):\n${priv.join('\n')}`, !o.only && groupFirNote(gc, cast, {f:o.fir}), gi.interaction < 40 && `Îi răspund mai ales lui ${u}, rar între ele.`, gi.initiative < 40 && 'Nu aduc subiecte noi de capul lor.',
     (gc.rules || []).length && `Reguli puse de ${u}, respectate mereu: ${gc.rules.map(r => r.t).join('; ')}`, gc.subj && `Subiectul nou cerut de ${u}: ${gc.subj}`, re.length && `Reacții recente: ${re.join(' | ')}`,
@@ -64,7 +65,11 @@ function sceneLines(j, g, gc, cast, o){
   let lines = (Array.isArray(j?.messages) ? j.messages : []).map(m => ({c:find(m && m.name), text:String(m && m.text || '').trim(), re:clipOne(m && m.re, 80), toMe:toMe(m && m.to), adds:clipOne(m && m.adds, 80), min:Math.max(1, +(m && m.min) || 1), pro:String(m && m.pro || '')})).filter(l => l.c && l.text && (!o.only || l.c === o.only)).slice(0, o.only ? 1 : o.cap || 10);
   if(!lines.length) return {lines, why:'n-ai scris niciun mesaj de la personajele din listă.'};
   const prev = gc.msgs.filter(m => m.role !== 'sys' && !m.err && m.text).slice(-10).map(m => m.text), seen = [...prev], keep = [], slips = [], allW = t => new Set(pnorm(plain(t)).split(/\s+/).filter(Boolean));   // cu tot cu cuvintele mici: aceeași frază, nu același subiect
-  for(const l of lines){ const sl = o.only ? '' : groupSlip(o.fir, l.c, l.text, o); if(sl){ slips.push(sl); continue; }
+  const round = new Set();
+  for(const l of lines){ const sl = o.only ? '' : groupSlip(o.fir, l.c, l.text, o) || lgSlip(g, gc, l.c, l.text); if(sl){ slips.push(sl); continue; }
+    const free = motifHis(gc.msgs || []), tired = [...new Set([...motifFor(gc, l.c), ...[...round].filter(i => !free.has(i))])], tr = motifTrim(l.text, tired); l.text = tr.t;   // 17.56: ceaiul, cozonacul, gheața de pe scări
+    if(tr.only && !o.only && lines.length > 1){ slips.push(`${lgNm(l.c)} a revenit la ${motifOf(l.text).filter(i => tired.includes(i)).map(i => MOTIF[i][0]).join(' și ')}`); continue; }
+    for(const i of motifOf(l.text)) round.add(i);
     const w = allW(l.text), same = seen.some(t => { const q = allW(t); if(w.size < 5 || q.size < 5) return pnorm(t) === pnorm(l.text); let n = 0; for(const a of w) if(q.has(a)) n++; return n / w.size >= .7 && n / q.size >= .5; }); if(same || (!l.toMe && wornIn(l.text) >= 2)) continue; keep.push(l); seen.push(l.text); }
   const echo = lines.length - keep.length; let why = '';
   if(!keep.length) why = (slips.length ? slips.slice(0, 2).join('; ') + '. ' : 'toate mesajele repetau ce s-a spus deja. ') + 'Scrie altceva, concret.';
@@ -80,8 +85,8 @@ function sceneLines(j, g, gc, cast, o){
   return {lines, why, echo};
 }
 async function gScene(g, gc, ms, o = {}){
-  const x = o.x || {}, mentioned = (o.mentioned || []).filter(c => ms.includes(c)), all = gMembers(g), cast = sceneCast(g, gc, o.only && !ms.includes(o.only) ? [...ms, o.only] : ms, o.only ? [o.only, ...mentioned] : mentioned), T = gTone(g), last = [...gc.msgs].reverse().find(m => m.role !== 'sys' && !m.err);
-  const user = o.user || (o.only && last && last.role === 'user' ? last.text : ''), n = o.only ? 1 : o.n || (user ? x.bomb ? 5 : o.toAll ? Math.max(3, Math.min(5, T.max + 1)) : T.max : 4);
+  const x = o.x || {}, mentioned = (o.mentioned || []).filter(c => ms.includes(c)), all = gMembers(g), first = o.only ? [] : lgPick(g, o.user).filter(c => ms.includes(c)), cast = sceneCast(g, gc, o.only && !ms.includes(o.only) ? [...ms, o.only] : ms, o.only ? [o.only, ...mentioned] : mentioned, first), T = gTone(g), last = [...gc.msgs].reverse().find(m => m.role !== 'sys' && !m.err);
+  const user = o.user || (o.only && last && last.role === 'user' ? last.text : ''), n = o.only ? 1 : first.length > 1 && user ? Math.min(6, Math.max(T.max, first.length)) : o.n || (user ? x.bomb ? 5 : o.toAll ? Math.max(3, Math.min(5, T.max + 1)) : T.max : 4);
   const q = {...o, mentioned, user, n, worn:sceneWorn(gc, user, all.map(c => c.name)), x, fir:groupFir(gc, cast)}, sys = gSceneSys(g, gc, cast, all), hist = gTranscript(gc);
   let best = null;
   for(let i = 0; i < (o.session ? 1 : 2); i++){
@@ -100,7 +105,7 @@ async function gScene(g, gc, ms, o = {}){
 function sceneReport(){
   const gc = gchat, h = t => new Date(t).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit', second:'2-digit'}); if(!gc) return;
   const via = {scena:'scenă', director:'drumul vechi', 'local-diversity':'local', checkpoint:'reluare'}, m = gc.msgs.filter(x => x.role !== 'sys' && x.text && !x.err).slice(-24).map(x => ({ts:x.ts || 0, t:`[${h(x.ts)}] ${gName(x)}: ${plain(x.text)}`})), l = (gc.scLog || []).map(x => ({ts:x.ts, t:`   ↳ ${via[x.via] || x.via}${x.sens ? ' · înțeles: ' + x.sens : ''}${x.adds.length ? ' · aduc: ' + x.adds.join(' | ') : ''}${x.fir ? ' · fir: ' + x.fir : ''}${x.why ? ' · respins: ' + x.why : ''}`}));
-  const from = m.length ? m[0].ts : 0, txt = `GRUP ${APP_VER} · ${grp.name} · fel de a vorbi: ${S.talk || 'nou'}\n` + [...m, ...l.filter(x => x.ts >= from)].sort((a, b) => a.ts - b.ts).map(x => x.t).join('\n');
+  const from = m.length ? m[0].ts : 0, txt = `GRUP ${APP_VER} · ${grp.name}\n` + lgRuns(grp).map(r => `evidență · ${r.t}: ${Object.entries(r.st).map(([id, x]) => `${(charById(id) || {}).name || '?'} ${LG_S[x.s]}`).join(', ') || 'încă nimeni'}\n`).join('') + [...m, ...l.filter(x => x.ts >= from)].sort((a, b) => a.ts - b.ts).map(x => x.t).join('\n');
   const p = navigator.clipboard?.writeText(txt); (p || Promise.reject(new Error('fără clipboard'))).then(() => toast('Raport copiat.', 2500), e => { jErr(e, 'sceneReport'); toast('Nu s-a putut copia.'); });
   return txt;
 }

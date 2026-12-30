@@ -391,7 +391,7 @@ function giftSheet(){
     const um = {id:uid(), role:'user', text:note, gift:{e, n}, ts:Date.now()};
     chat.msgs.push(um);
     c.gifts = (c.gifts || []).concat({e, n, ts:Date.now()}).slice(-30); giftClassify(c, c.gifts[c.gifts.length - 1]);
-    addMoment(c, `${e} I-ai dăruit ${n}`, 'gift');
+    addMoment(c, `${e} I-ai dăruit ${n}`, 'gift'); lgLoad().then(() => { lgFact(c, `a primit de la ${S.userName.trim() || 'utilizator'} în dar: ${n}`); lgSave(); });   // 17.56
     fxBurst(e, 12);
     await saveChat(); renderMsgs(true);
     relBump(c, 5);

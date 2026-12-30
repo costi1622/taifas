@@ -1288,7 +1288,7 @@ function moreMenu(){
     ['⬇', 'Exportă conversația (.txt)', exportTxt],
     ['🧹', 'Golește conversația asta', () => confirmSheet('Golești conversația curentă cu ' + cur.name + '? Mesajele și pozele din ea dispar.', 'Golește', async () => {
       if(busy && live && live.ch === chat) busy.abort();
-      chat.dead = true;
+      chat.dead = true; await lgForget(cur);
       for(const m of chat.msgs) await purgeMsg(m, cur);
       const tid = chat.tid, scene = chat.scene;
       chat = newChat(); chat.tid = tid; chat.scene = scene; if(cur.greet) chat.msgs.push(greetMsg(cur));

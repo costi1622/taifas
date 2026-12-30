@@ -435,12 +435,13 @@ function groupMenu(){
     ['👥', 'Editează grupul (membri, nume, ton: ' + gTone(grp).n + ')', () => setTimeout(() => groupEditSheet(grp), 60)],
     ['🕸️', 'Relațiile: între ele și față de tine', () => setTimeout(() => gRelSheet(), 60)],
     ['📌', 'Regulile grupului' + ((gchat && gchat.rules || []).length ? ' · ' + gchat.rules.length : ''), () => setTimeout(() => gRulesSheet(), 60)],   // 9.67
+    ['🔗', 'Cine ce știe: din privat, din grup, între ele', () => setTimeout(() => lgSheet(), 60)],   // 17.56
     ['🧠', 'Memoria grupului', () => setTimeout(gMemMenu, 60)],
     gSpect && gSpect.g === grp ? ['⏹', 'Oprește modul spectator', () => gSpectStop()] : ['👀', 'Mod spectator (te uiți cum vorbesc între ele)', () => gSpectStart(grp)],
     ...(gchat && gchat.giCheckpoint && !gSpect ? [['▶', 'Reia sesiunea întreruptă', () => gSpectStart(grp, true)]] : []),   // 17.21: doar când există una
     ...(gchat && gchat.msgs.some(m => m.role === 'ai') ? [['📋', 'Discuția n-are sens? Copiază raportul', sceneReport]] : []),   // 17.44
     ['🔎', 'Diagnostic', () => setTimeout(gDiagMenu, 60)],
-    ['🧹', 'Golește conversația grupului', () => confirmSheet('Golești conversația grupului?', 'Golește', async () => { gSpectStop(true); if(gbusy) gbusy.abort(); const old = gchat; old.dead = true; gchat = {msgs:[], lifeAt:Date.now(), rel:old.rel, dyn:old.dyn, lifeDay:old.lifeDay}; await gSave(); gPurgeImgs(old.msgs); renderGroup(true); }), 'dan'],
+    ['🧹', 'Golește conversația grupului', () => confirmSheet('Golești conversația grupului?', 'Golește', async () => { gSpectStop(true); if(gbusy) gbusy.abort(); const old = gchat; old.dead = true; await lgLoad(); for(const r of LG.runs) if(r.gid === grp.id) r.off = 1; await lgSave(true); gchat = {msgs:[], lifeAt:Date.now(), rel:old.rel, dyn:old.dyn, lifeDay:old.lifeDay}; await gSave(); gPurgeImgs(old.msgs); renderGroup(true); }), 'dan'],
     ['🗑️', 'Șterge grupul', () => confirmSheet('Ștergi grupul „' + grp.name + '”? Personajele rămân.', 'Șterge', async () => { gSpectStop(true); if(gbusy) gbusy.abort(); if(gchat){ gchat.dead = true; gPurgeImgs(gchat.msgs); } await DB.del('grp:' + grp.id).catch(e => jErr(e,'groupMenu')); const groupPhoto=grp.photo; groups = groups.filter(x => x !== grp); await saveGroups(); if(groupPhoto) await delImg(groupPhoto).catch(e => jErr(e,'groupMenu')); grp = null; gchat = null; goHome(); }), 'dan'],
   ]);
 }
@@ -734,6 +735,7 @@ function gTurn(c, g, gc = gchat, x = {}){
     gc && gc.subj && `## Subiectul nou din grup\n${gc.subj} (intrați în el firesc, fiecare cu părerea ei)`,
     recent && `## Reacții recente\n${recent}`,
     x.regen && `## Altă variantă\n${u} a cerut o altă replică în locul celei de mai jos. Scrie alta, pentru același moment din conversație: alt conținut sau alt unghi, nu o reformulare.\nVarianta respinsă: „${x.regen}”`,
+    lgNote(g, gc, [c]) && `## Ce s-a întâmplat până acum\n${lgNote(g, gc, [c])}`, motifNote(gc, [c]) && `## Fără\n${motifNote(gc, [c])}`,   // 17.56
     groupFirNote(gc, [c]) && `## Firul discuției\n${groupFirNote(gc, [c])}`,   // 17.55
     x.followup && `## Continuare directă\n${x.followup} tocmai ți s-a adresat. Răspunde-i firesc la ultima replică, fără să repeți salutul sau ideile deja spuse.`,
     `Nu presupune prezența fizică împreună dacă scena nu o stabilește. Evită repetarea salutului și a ideilor celorlalte.`,
@@ -790,7 +792,9 @@ async function gRespond(text, more, forcePhoto, x = {}){
   const session=x.session; const budget=session?session.left:(x.spect?12:Infinity);
   const ac = new AbortController(); gbusy = ac; ac.typing = []; ac.g = g;
   if(gBusyP.know[g.id]){ ac.typing = ms.slice(0, 1); renderGroup(); await gBusyP.know[g.id].catch(e => jErr(e,'gRespond')); }   // 9.58: întâi află cum se cunosc
-  if(!x.spect){ const pp = gPrivSync(g).catch(e => jErr(e,'gRespond')); if(gBusyP.priv[g.id]){ ac.typing = ms.slice(0, 1); renderGroup(); } await pp; }   // 9.61: dacă tocmai ai vorbit cu una în privat (fără schimbări: doar o citire locală)
+  await lgLoad(); if(!x.spect){ const prev = gBusyP.priv[g.id]; ac.typing = ms.slice(0, 1); renderGroup(); if(prev) await Promise.race([prev, sleep(25e3)]).catch(e => jErr(e,'gRespond')); await Promise.race([gPrivSync(g), sleep(25e3)]).catch(e => jErr(e,'gRespond')); }
+  if(g.communityRoster && text && !x.spect){ const first = lgPick(g, text), rest = ms.filter(c => !first.includes(c)); if(first.some(c => !ms.includes(c))){ ms.splice(0, ms.length, ...first, ...rest.slice(0, Math.max(0, ms.length - first.length))); g.members = ms.map(c => c.id); } }   // 17.56: „cine n-a primit?”: intră în rundă cei care chiar n-au primit
+   // 9.61: dacă tocmai ai vorbit cu una în privat (fără schimbări: doar o citire locală)
   const lastU = [...gc.msgs].reverse().find(m => m.role === 'user');
   const push = msg => { gc.msgs.push(msg); if(!gViewing(g) && msg.role === 'ai'){ g.unread = (g.unread || 0) + 1; } };   // 9.48: răspunsurile ajung în grupul lor, chiar dacă ai ieșit
   const photoAsk = forcePhoto || (!!text && PHOTO_ASK.test(text) && S.imgProv !== 'none');
@@ -859,7 +863,7 @@ async function gRespond(text, more, forcePhoto, x = {}){
         const waitMs = p ? Math.min(2600, 500 + parts[p].length * 45) : Math.max(0, typeMs({text:parts[p]}) - (Date.now() - t0));
         await gWait(waitMs, ac, g);
         if(gc.dead || ac.signal.aborted || (session && gSpect!==session)) break;
-        const msg = {id:uid(), role:'ai', cid:c.id, name:c.name, text:parts[p], ts:Date.now()}; if(p === 0 && re) msg.re = re; if(p === 0 && x.task) msg.task = x.task; if(p === 0 && x.spect) msg.spect = true; if(session ? /haiku/i.test(session.stats.context?.model||'') : eco) msg.eco = true;
+        const msg = {id:uid(), role:'ai', cid:c.id, name:c.name, text:parts[p], ts:Date.now()}; motifSee(c, msg.text, msg.ts); if(p === 0 && re) msg.re = re; if(p === 0 && x.task) msg.task = x.task; if(p === 0 && x.spect) msg.spect = true; if(session ? /haiku/i.test(session.stats.context?.model||'') : eco) msg.eco = true;
         if(session && p===0){session.left--;session.failure=null;} push(msg); emObserve(gc,msg,ms,g); await gSave(g, gc); if(grp === g) renderGroup();
         if(!x.spect && gDmPromise(g, c, parts[p], gUserLast(gc))) (ac.dmBy = ac.dmBy || new Set()).add(c.id);   // 17.11: orice formă („ți-am scris pe privat”, „îți dau mesaj”…) → mesajul chiar ajunge   // 9.58: „îți scriu în privat” → chiar îți scrie
         if(navigator.vibrate && !document.hidden) try{ navigator.vibrate(8); }catch(e){jErr(e,'gRespond');}
@@ -1026,13 +1030,14 @@ Relațiile dintre ele până acum: ${relNow}
 Ultimele mesaje:
 ${recent}
 Față de ${u} acum: ${meNow}
-Scrie JSON, cu "rel" PRIMUL: {"rel":[{"a":"numele exact al primului personaj","b":"numele exact al celui de-al doilea personaj","t":"relația lor ca oameni, 2-5 cuvinte (niciodată subiectul discuției)","s":0}],"me":[{"name":"numele exact","care":0,"help":0,"why":"de ce, max 8 cuvinte"}],"dyn":"dinamica actualizată, max 80 de cuvinte: ce rol are fiecare în grup (cine bârfește, cine mediază, cine e tăcută…), cine cu cine se înțelege sau se ciondănește, glumele interne; păstrează ce era valabil","recap":"ce s-a vorbit recent în grup, max 50 de cuvinte, la persoana a III-a","facts":["lucruri noi și durabile despre ${u}, spuse de ${u} în grup (max 3, câte o propoziție scurtă), sau []"]}
+Scrie JSON, cu "rel" PRIMUL: {"rel":[{"a":"numele exact al primului personaj","b":"numele exact al celui de-al doilea personaj","t":"relația lor ca oameni, 2-5 cuvinte (niciodată subiectul discuției)","s":0}],"me":[{"name":"numele exact","care":0,"help":0,"why":"de ce, max 8 cuvinte"}],"dyn":"dinamica actualizată, max 80 de cuvinte: ce rol are fiecare în grup (cine bârfește, cine mediază, cine e tăcută…), cine cu cine se înțelege sau se ciondănește, glumele interne; păstrează ce era valabil","recap":"ce s-a vorbit recent în grup, max 50 de cuvinte, la persoana a III-a","facts":["lucruri noi și durabile despre ${u}, spuse de ${u} în grup (max 3, câte o propoziție scurtă), sau []"],${LG_TALK(u)}}
 Exemple pentru "t": cele mai bune prietene, se tachinează, rivale, supărate una pe alta, se împacă.
 La "me": pentru fiecare personaj nefixat, cât ține la ${u} („care”) și cât e gata să-l ajute („help”), 0-100, pornind de la valorile de acum; schimbă cu cel mult 8 puncte și doar dacă mesajele arată asta (a fost ajutat sau rănit, l-a apărat, l-a ignorat).
 La "rel": returnează un ARRAY JSON, cu câte un obiect pentru fiecare pereche (${pairs.map(([a, b]) => a.name + ' + ' + b.name).join('; ')}); "s" de la -2 (ceartă) la 2 (foarte apropiate); schimb-o doar dacă mesajele chiar arată asta, altfel păstreaz-o.`, 1400 + pairs.length * 60);   // 9.58: 800 tăia JSON-ul exact la relații (erau ultimele)
   if(gc.dead) return;
   if(j.dyn) gc.dyn = faraLiniute(String(j.dyn)).slice(0, 700);
   if(j.recap){ gc.recap = faraLiniute(String(j.recap)).slice(0, 500); g.recap = gc.recap; g.recapAt = Date.now(); }
+  await lgLoad(); lgTalk(ms, j.privat);   // 17.56
   const nRel = gRelUpdate(g, gc, ms, j.rel || j.relationships || j.relations || j.relatii || j['relații'] || (j.data && (j.data.rel || j.data.relationships)) || []);
   gMeUpdate(gc, ms, j.me || j.toMe || j.user || []);   // 9.59
   const fs = (Array.isArray(j.facts) ? j.facts : []).map(x => faraLiniute(String(x || '').trim())).filter(x => x.length > 4).slice(0, 3);
@@ -1074,9 +1079,6 @@ JSON: {"pairs":[{"a":"nume exact","b":"nume exact","how":"","t":"","s":1}]}`, 30
   })();
   try{ return await gBusyP.know[g.id]; } finally { delete gBusyP.know[g.id]; }
 }
-/* 9.61: legătura privat → grup. Pentru fiecare personaj din grup al cărui chat privat cu tine s-a schimbat de la ultima citire,
-   Haiku citește ultimele mesaje private și notează (c.grpNote): cum e acum cu tine, ce ți-a zis despre celelalte din grup,
-   o aluzie firească pe care o poate face și ce rămâne între voi. Nota intră doar în rândul ei (`gTurn`), nu la celelalte. */
 async function gPrivRead(c){
   const tid = c.thread || 'main', mem = live && live.c && live.c.id === c.id && live.ch && (live.ch.tid || 'main') === tid ? live.ch : (cur && cur.id === c.id && chat && (chat.tid || 'main') === tid ? chat : null);
   const ch = mem || (await DB.get(chatKey(c.id, tid)).catch(e => (jErr(e,'gPrivRead'),null))) || {msgs:[]};
@@ -1084,45 +1086,10 @@ async function gPrivRead(c){
 }
 // 9.61: lucrul în curs pe grup stă aici, nu pe obiectul grupului (o promisiune nu se poate salva în baza de date: salvarea grupurilor eșua)
 const gBusyP = {priv:{}, know:{}};
-async function gPrivSync(g, force){
-  if(liv(g)) return 0; // Nu exporta conversațiile private în comunitate / fabrică.
+async function gPrivSync(g){   // 17.56: citirea e în app-legaturi.js, pentru toate grupurile, cu evidența comună
   if(gBusyP.priv[g.id]) return gBusyP.priv[g.id];   // marcat imediat (înainte de orice citire), ca un răspuns din grup să-l poată aștepta
-  gBusyP.priv[g.id] = gPrivWork(g, force);
+  gBusyP.priv[g.id] = lgSync(g);
   try{ return await gBusyP.priv[g.id]; } finally { delete gBusyP.priv[g.id]; }
-}
-async function gPrivWork(g, force){
-  const ms = gMembers(g); if(!ms.length || !aiReady()) return 0;
-  const u = S.userName.trim() || 'utilizatorul', todo = [];
-  for(const c of ms){ const msgs = await gPrivRead(c); if(!msgs.length) continue; const lastTs = msgs[msgs.length - 1].ts || 0;
-    if(!force && c.grpNote && (c.grpNote.upTo || 0) >= lastTs) continue;
-    if(!force && c.grpNote && Date.now() - (c.grpNote.at || 0) < 5 * 60e3) continue;   // cel mult o dată la 5 minute pe personaj
-    todo.push({c, msgs:msgs.slice(-16), lastTs}); }
-  if(!todo.length) return 0;
-  {
-    const j = await crAskJSON('Citești conversații private dintr-o poveste și notezi ce contează pentru un grup de chat. Răspunzi DOAR cu JSON valid, în română.',
-`${u} are câte o conversație privată cu fiecare dintre aceste personaje. Ele sunt și împreună într-un grup de chat: ${ms.map(c => c.name).join(', ')}.
-${todo.map(x => `### Conversația privată dintre ${x.c.name} și ${u} (ultimele mesaje)
-${x.msgs.map(m => spk(m, u, x.c.name) + ': ' + plain(m.text).replace(/\s+/g, ' ').slice(0, 300)).join('\n')}`).join('\n\n')}
-Pentru fiecare dintre: ${todo.map(x => x.c.name).join(', ')}, scrie:
-- "mood": cum e ea acum cu ${u}, după conversația privată (max 12 cuvinte; ex. „caldă și complice după seara de ieri”, „ușor supărată că n-a răspuns”);
-- "others": ce i-a spus ea lui ${u} în privat despre celelalte din grup (max 2, doar dacă chiar a zis ceva; altfel []);
-- "carry": un singur lucru din privat la care poate face aluzie firesc în grup, fără să-l dezvăluie (max 15 cuvinte, sau "");
-- "secrets": ce s-a spus între ei doi și NU trebuie să afle grupul (max 3, scurt; sau []).
-JSON: {"chars":[{"name":"","mood":"","others":[{"name":"","t":""}],"carry":"","secrets":[]}]}`, 300 + todo.length * 220);
-    const find = n => { const a = pnorm(n || ''), f = a.split(' ')[0]; return todo.find(x => pnorm(x.c.name) === a) || todo.find(x => pnorm(x.c.name.split(' ')[0]) === f); };
-    const cl = v => faraLiniute(String(v || '')).replace(/[„”"]/g, '').trim();
-    let n = 0;
-    for(const r of Array.isArray(j.chars) ? j.chars : []){
-      const x = find(r && r.name); if(!x) continue;
-      x.c.grpNote = {mood:cl(r.mood).slice(0, 120), carry:cl(r.carry).slice(0, 140),
-        others:(Array.isArray(r.others) ? r.others : []).map(o => ({name:cl(o && o.name).slice(0, 40), t:cl(o && o.t).slice(0, 120)})).filter(o => o.name && o.t && ms.some(c => c !== x.c && pnorm(c.name.split(' ')[0]) === pnorm(o.name.split(' ')[0]))).slice(0, 2),
-        secrets:(Array.isArray(r.secrets) ? r.secrets : []).map(t => cl(t).slice(0, 120)).filter(Boolean).slice(0, 3), at:Date.now(), upTo:x.lastTs};
-      n++;
-    }
-    for(const x of todo) if(!x.c.grpNote || x.c.grpNote.upTo !== x.lastTs) x.c.grpNote = {...(x.c.grpNote || {}), at:Date.now(), upTo:x.lastTs};   // fără răspuns pentru ea: nu mai cerem până se schimbă ceva
-    await saveChars();
-    return n;
-  }
 }
 // 9.48 (5): relațiile: se actualizează din ce vorbesc; o schimbare clară apare ca rând în grup
 function gRelUpdate(g, gc, ms, arr){
@@ -1378,7 +1345,7 @@ async function gGossip(g, c, o = {}){
   if(!o.promise && !o.force && Date.now() - (g.dmAt || 0) < 3 * 36e5) return false;
   g.dmAt = Date.now(); await saveGroups();
   const u = S.userName.trim() || 'utilizatorul', recent = (grp === g ? gchat : (await DB.get('grp:' + g.id)) || {msgs:[]}).msgs.slice(-14).map(gLine).filter(Boolean).join('\n');
-  const pv = live && live.c && live.c.id === c.id && live.ch && (live.ch.tid || 'main') === (c.thread || 'main') ? live.ch : cur && cur.id === c.id && chat && (chat.tid || 'main') === (c.thread || 'main') ? chat : await loadChat(c, c.thread || 'main'), seen = (pv.msgs || []).filter(m => !m.err && !m.pending && m.text).slice(-6).map(m => `${m.role === 'user' ? u : c.name}: ${plain(stripMood(stripReact(m.text))).replace(/\s+/g, ' ').slice(0, 220)}`).join('\n'), pf = firNote(c, pv, (pv.msgs || []).length, {pro:true});   // 17.55: știe și ce ați vorbit în privat
+  const pv = live && live.c && live.c.id === c.id && live.ch && (live.ch.tid || 'main') === (c.thread || 'main') ? live.ch : cur && cur.id === c.id && chat && (chat.tid || 'main') === (c.thread || 'main') ? chat : await loadChat(c, c.thread || 'main'), seen = (pv.msgs || []).filter(m => !m.err && !m.pending && m.text).slice(-6).map(m => `${m.role === 'user' ? u : c.name}: ${plain(stripMood(stripReact(m.text))).replace(/\s+/g, ' ').slice(0, 220)}`).join('\n'), pf = [firNote(c, pv, (pv.msgs || []).length, {pro:true}), await lgPriv(c, pv).catch(e => (jErr(e,'gGossip'), '')), motifPrivNote(c, pv)].filter(Boolean).join('\n');   // 17.55: știe și ce ați vorbit în privat
   const out = await stream(`Ești ${c.name}. ${c.persona || ''}\nCum vorbești: ${c.speech || 'natural'}. Rămâi în personaj; nu spui că ești un AI.`, [{role:'user', text:
 `Ce s-a vorbit recent în grupul „${g.name}”:
 ${recent}
@@ -1427,22 +1394,22 @@ async function gLife(g, opts = {}){
   if(open){ gbusy = ac; ac.typing = ms.slice(0, 2); renderGroup(); }
   const msgs = gc.msgs.filter(m => m.role !== 'sys'), last = msgs[msgs.length - 1];
   const base = Math.max(last ? (last.ts || Date.now() - gap) : Date.now() - gap, fx ? Date.now() - Math.max(20, fx.mins) * 60e3 : 0), mins = Math.max(5, Math.round((Date.now() - base) / 60000) - 1);   // fabrica: doar din orele de program
-  let n = 0; const fir = groupFir(gc, ms), fNote = groupFirNote(gc, ms, {f:fir});   // 17.55
+  let n = 0; const fir = groupFir(gc, ms), fNote = [groupFirNote(gc, ms, {f:fir}), await lgLoad().then(() => lgNote(g, gc, ms)), motifNote(gc, ms)].filter(Boolean).join('\n');   // 17.55, 17.56
   try{
     const out = await stream('Scrii continuarea realistă a unui chat de grup între personaje. Răspunzi DOAR cu JSON valid, în română.', [{role:'user', text:
 `Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}. Canon: ${g.masterPrompt || ''}\nPersonajele:
 ${ms.map(c => `- ${c.name}: ${briefOf(c, 220)}${c.speech ? ' Vorbește: ' + c.speech : ''}`).join('\n')}
 ${giPrompt(g)}\n${fx ? fx.note + '\n' : ''}${gc.dyn ? 'Dinamica grupului: ' + gc.dyn + '\n' : ''}${msgs.length ? 'Ultimele mesaje:\n' + gc.msgs.slice(-12).map(gLine).filter(Boolean).join('\n') : 'Grupul e nou, încă nu și-a scris nimeni.'}
 ${u} a lipsit ${gapText(gap)} (acum e ${new Date().toLocaleString('ro-RO', {weekday:'long', hour:'2-digit', minute:'2-digit'})}). Între timp personajele și-au scris între ele, fără ${u}: ${gTone(g).life} mesaje scurte, ca într-un grup real.${(gc.rules || []).length ? ' Regulile grupului, stabilite de ' + u + ', le respectă: ' + gc.rules.map(r => r.t).join('; ') + '.' : ''}${gTone(g).sys ? ' ' + gTone(g).sys : ''}${gRelLines(gc, ms) ? ' Relațiile dintre ele: ' + gRelLines(gc, ms) + '.' : ''} Vorbesc UNA CU ALTA, fiecare în stilul ei. E o conversație cu un subiect concret, cu început și sfârșit, nu replici separate.\n${SCENE_CORE(u)}\n${fNote}${(gc.lifeSum || []).length ? `\nÎn pauzele dinainte au vorbit deja despre: ${gc.lifeSum.join('; ')}. Acum e alt subiect sau o urmare cu ceva nou.` : ''}\nPoate o pomenesc pe ${u} sau îl strigă la final. Să participe cel puțin două. Nu scrie mesaje de la ${u}.
-JSON: {"summary":"pe scurt, un rând: ce au vorbit cât ai lipsit","messages":[{"name":"","text":"","min":30}]}  ("name" = exact unul dintre: ${ms.map(c => c.name).join(', ')}; "min" = câte minute după ultimul mesaj, crescător, între 1 și ${mins})`}], {max:1800, signal:ac.signal, cid:ms[0].id, tag:'grup', aux:true});   // 9.60: „cât ai lipsit” pe Haiku
+JSON: {"summary":"pe scurt, un rând: ce au vorbit cât ai lipsit","messages":[{"name":"","text":"","min":30}],${LG_TALK(u)}}  ("name" = exact unul dintre: ${ms.map(c => c.name).join(', ')}; "min" = câte minute după ultimul mesaj, crescător, între 1 și ${mins})`}], {max:1800, signal:ac.signal, cid:ms[0].id, tag:'grup', aux:true});   // 9.60: „cât ai lipsit” pe Haiku
     const j = parseJSON(out) || {};
     const arr = sceneLines(j, g, gc, ms, {mentioned:[], worn:sceneWorn(gc, '', ms.map(c => c.name)), fir, cap:12}).lines.map(x => ({...x, text:faraLiniute(stripMood(stripReact(x.text))).replace(/\[[^\]\n]{1,80}\]/g, '').trim()})).filter(x => x.text);   // 17.55: fără ecou și fără anunțuri repetate
-    if(!arr.length) throw new Error('răspuns gol');
+    if(!arr.length) throw new Error('răspuns gol'); lgTalk(ms, j.privat);
     const d = dayKey(Date.now());
     gc.lifeDay = {d, n:(gc.lifeDay && gc.lifeDay.d === d ? gc.lifeDay.n : 0) + 1}; gc.lifeAt = Date.now(); delete gc.lifeErr; delete gc.fir; if(j.summary) gc.lifeSum = [...(gc.lifeSum || []), faraLiniute(String(j.summary)).slice(0, 120)].slice(-4);
     gc.msgs.push({id:uid(), role:'sys', text:'🌙 Cât ai lipsit' + (j.summary ? ' · ' + faraLiniute(String(j.summary)).slice(0, 160) : ''), ts:base + 1});
     let prevT = base + 2;
-    for(const x of arr){ const ts = Math.min(Date.now() - 60e3, Math.max(prevT + 1, base + x.min * 60e3)); prevT = ts; gc.msgs.push({id:uid(), role:'ai', cid:x.c.id, name:x.c.name, text:x.text, ts, away:true}); }
+    for(const x of arr){ const ts = Math.min(Date.now() - 60e3, Math.max(prevT + 1, base + x.min * 60e3)); prevT = ts; motifSee(x.c, x.text, ts); gc.msgs.push({id:uid(), role:'ai', cid:x.c.id, name:x.c.name, text:x.text, ts, away:true}); }
     gc.dynN = (gc.dynN || 0) + 2; n = arr.length;
     const lm = gc.msgs[gc.msgs.length - 1];
     g.lastAt = Date.now(); g.last = gName(lm) + ': ' + plain(lm.text).slice(0, 80);

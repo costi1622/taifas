@@ -2086,8 +2086,8 @@ async function reply(target, opts = {}){
     if(m.note) ctx.push({role:'user', text:m.note});
     // ora și ziua merg doar în ultimul mesaj al tău (nu în promptul de sistem, ca să rămână în cache)
     const lastU = [...ctx].reverse().find(x => x.role === 'user');
-    const inCall = opts.tag === 'apel' || !!call, fir = firNote(c, ch, idx, opts), think = (talkNew(c) || (duoOn(c) && S.talk !== 'vechi')) && !inCall && !opts.sched;   // 17.47: firul discuției + rândul ascuns (nu în apel: acolo contează viteza)
-    const nou = talkNew(c), ar = [nou ? talkNote(c, ch, idx, um, opts) : antiRepeat(ch, idx), fir, think ? gandAsk(opts, c) : ''].filter(Boolean).join('\n');   // 17.35
+    const inCall = opts.tag === 'apel' || !!call, fir = firNote(c, ch, idx, opts), think = !inCall && !opts.sched, lgN = await lgPriv(c, ch).catch(e => (jErr(e,'lgPriv'), ''));   // 17.56: rândul ascuns nu mai ține de stilul ales; ce s-a întâmplat în grup ajunge și în privat   // 17.47: firul discuției + rândul ascuns (nu în apel: acolo contează viteza)
+    const nou = talkNew(c), ar = [nou ? talkNote(c, ch, idx, um, opts) : antiRepeat(ch, idx), lgN, motifPrivNote(c, ch), fir, think ? gandAsk(opts, c) : ''].filter(Boolean).join('\n');   // 17.35
     if(lastU){
       // punctul de cache: ultimul mesaj al personajului dinaintea mesajului tău nou (istoricul de până acolo nu se mai schimbă)
       const li = ctx.lastIndexOf(lastU);
@@ -2170,6 +2170,7 @@ async function reply(target, opts = {}){
         const mt = {}, y = firCut(await stream(sysFor(c, ch), ctx, {max:LEN[S.len].max, signal:busy.signal, cid:c.id, meta:mt, tag:opts.tag, conv:!solo, hist, uc:proCache ? 'singurC' : ''}), true).t;
         lastU[k] = old; if(y.trim()){ full = y; Object.assign(meta, {model:mt.model, stop:mt.stop}); m.fir.r = why; }
       }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'firSlip'); }
+      if(!inCall && modeOf(ch) === 'chat' && !m.rec && !window.TaifasCommunity?.privateContext(c)) full = motifTrim(full, motifPriv(c, ch).filter(i => (LG.m[c.id][i] || []).length >= 3)).t;   // 17.56
       if(!m.fir.g && !m.fir.n && !m.fir.r) delete m.fir;
     }
     if(opts.pro || opts.sched) proCount(ch, m);   // 9.96
@@ -2186,7 +2187,7 @@ async function reply(target, opts = {}){
       noteRewrite(why, {min:cAt0 ? Math.round((Date.now() - cAt0) / 6e4) : null, ttl:cTtl0 || '', eco:ch.msgs.slice(Math.max(0, idx - 8), idx).filter(x => x.eco).length, cw:meta.u.cw, cr:meta.u.cr});
     }
     if(!eco){ ch._lastFrom = ch._from; ch._lastSum = ch.summary || ''; ch._sig = sig; ch._sigN = sigN; }
-    m.text = faraLiniute(full.trim());
+    m.text = faraLiniute(full.trim()); motifSee(c, plain(stripMood(stripReact(m.text))), m.ts); lgSave();
     { const sw = [...full.matchAll(SHOW_RE)].pop(); if(sw) m.showIdx = +sw[1]; }   // 9.23: [arăt: N] din apelul video (eticheta se scoate din text)
     { const sk = [...full.matchAll(STK_RE)].pop(); if(sk){ const x = (c.stickers || []).find(z => z.l.toLowerCase() === sk[1].trim().toLowerCase()); if(x) m._stk = x; } }
     delete m.corr; delete m.face; delete m.tr; delete m.trOn;   // o variantă nouă nu păstrează corecturile/traducerea celei vechi

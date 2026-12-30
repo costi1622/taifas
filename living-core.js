@@ -132,7 +132,7 @@
     if(prof.household === 'Cu familia') free.push('Petrece timp cu familia');
     if(prof.status === 'widowed') free.push('Răsfoiește un album cu fotografii vechi');
     if(!wx.rain && h >= 16 && h < 19.5 && (prof.occ === 'retired' || has('walk'))) free.push(prof.age >= 60 ? 'Stă pe bancă în fața blocului' : 'La plimbare');
-    free.push('Face ordine prin casă', 'Bea un ceai', 'Se odihnește');
+    free.push('Se odihnește', 'Răsfoiește o revistă', 'Stă cu telefonul în mână', 'Își face planul pe mâine', 'Caută ceva prin casă', 'Citește știrile');
     const text = pickR(r, free);
     const away = /(La plimbare|pe bancă)/.test(text);
     return out(text, !away, away ? 'plecat' : 'liber', 'free');

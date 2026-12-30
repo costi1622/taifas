@@ -28,7 +28,7 @@ async function prewWrite(o){
   const {c} = o, ch = cur === c && chat && (chat.tid || 'main') === o.tid ? chat : await loadChat(c, o.tid), key = prewKey(ch); if(!key) return null;
   const u = S.userName.trim() || 'utilizatorul', d = new Date(o.at), lf = lifeNow(c, o.at), when = `${fmtD({weekday:'long', day:'numeric', month:'long'}, d)}, ora ${fmtD({hour:'2-digit', minute:'2-digit'}, d)}`;
   const why = o.sched ? `e momentul la care i-ai promis lui ${u} că îi scrii${o.note ? ' („' + o.note + '”)' : ''}` : proNote(c, o.st).replace(/^\([^:]*: au trecut [^.]*\. Acum e [^.]*\. /, '').replace(/\)$/, '');
-  const ctx = contextUpTo(ch.msgs.length, ch).slice(-16).map(x => ({role:x.role, text:x.text})), n = firNote(c, ch, ch.msgs.length, {pro:true});
+  const ctx = contextUpTo(ch.msgs.length, ch).slice(-16).map(x => ({role:x.role, text:x.text})), n = [firNote(c, ch, ch.msgs.length, {pro:true}), await lgPriv(c, ch).catch(e => (jErr(e,'lgPriv'), '')), motifPrivNote(c, ch)].filter(Boolean).join('\n');
   ctx.push({role:'user', text:`(Notă de regie, nu o menționa: mesajul pleacă ${when}. ${lf ? `După programul tău, atunci ești: ${lf.w}. ` : ''}${why}. Scrie un singur mesaj scurt, ca pe telefon, din momentul acela, fără poze și fără etichete.)${n ? '\n' + n : ''}\n${gandAsk({pro:true})}`});
   const out = firCut(await stream(systemFor(c, ch), ctx, {max:500, cid:c.id, tag:'fundal'}), true).t, text = faraLiniute(stripMood(stripReact(out)).replace(AI_VOICE, '').replace(/\[[^\]\n]*\]/g, '')).trim();
   return text.length > 1 ? {id:o.id, cid:c.id, tid:o.tid, at:o.at, key, text, name:c.name, body:prewClip(text), sched:o.sched || '', made:Date.now()} : null;
