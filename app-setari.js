@@ -657,7 +657,7 @@ function bind(){
   // editor
   $('#edSource').onclick = e => {
     const button = e.target.closest('[data-studio]'); if(!button || !ed) return;
-    if(button.dataset.studio === 'import'){ $('#stCardFile').click(); return; }
+    if(button.dataset.studio === 'import'){ fisaOpen(); return; }
     studioSource(button.dataset.studio);
     if(ed.source === 'surprise') surpriseSheet();
     storeStudioDraft();
@@ -755,7 +755,8 @@ function bind(){
   $('#fMe').onchange = e => { setMePhoto(e.target.files[0]); e.target.value = ''; };
   $('#stMeDel').onclick = async () => { if(S.userPhoto) await delImg(S.userPhoto).catch(e => jErr(e,'bind')); S.userPhoto = ''; S.userPhys = ''; S.userBox = null; saveSettings(); drawMe(); };
   $('#stCardImp').onclick = () => $('#stCardFile').click();
-  $('#stCardFile').onchange = e => { if(e.target.files[0]) importCard(e.target.files[0]); e.target.value = ''; };
+  $('#stCardFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) fisaFile(f); };
+  $('#edJson').onclick = () => fisaOpen();
   $('#stRwTest').onclick = rwTest;
   $('#stImport').onclick = bkImportAsk;
   $('#stImpFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importFiles(f); };

@@ -1109,7 +1109,7 @@ async function openEditorInit(id){
   ed = {id:c ? c.id : null, photoBlob:null, photoKey:c ? c.photo : null, fromChat:!$('#vChat').hidden || !$('#vProf').hidden};
   $('#edTitle').textContent = c ? c.name : 'Personaj nou';
   edModeSet(S.edAdv === 'on'); $('#edPresetStatus').textContent = 'Nu suprascrie câmpurile deja completate.';
-  $('#edStart').hidden = !!c; ed.preset = '';   // 9.79: „Creează rapid” doar la un personaj nou, în pasul 1 (derulează cu formularul)
+  $('#edJson').hidden = !!c; $('#edStart').hidden = !!c; ed.preset = '';   // 9.79: „Creează rapid” doar la un personaj nou, în pasul 1 (derulează cu formularul)
   $$('#edPersonalityPresets button').forEach(b => b.classList.remove('on')); $$('#edLookPresets button').forEach(b => b.classList.toggle('on', (c?.stil || 'photo') === b.dataset.look));
   $('#edOutfit').value = c?.outfitLock || ''; $('#edStrict').checked = c ? !!c.strictIdentity : true;
   $('#edPrepareRefs').checked = !c && S.preKit !== 'off';
