@@ -53,7 +53,7 @@ function obDraw(note){
   }
   const on = (id, f) => { const b = $('#' + id); if(b) b.onclick = f; };
   on('obPrev', () => obBack());
-  on('obPaste', async () => { try{ const t = obKeyClean(await navigator.clipboard.readText()); if(!t) return toast('Nu e nimic copiat.'); $('#obKeyIn').value = t; $('#obNext').focus(); }catch(e){ jErr(e, 'obPaste'); $('#obKeyIn').focus(); toast('Ține apăsat în căsuță și alege „Lipește”.', 3500); } });
+  on('obPaste', async () => { try{ const t = obKeyClean(await navigator.clipboard.readText()); if(cheiPune(t)){ obStep = 'gata'; obDraw(); return; } if(!t) return toast('Nu e nimic copiat.'); $('#obKeyIn').value = t; $('#obNext').focus(); }catch(e){ jErr(e, 'obPaste'); $('#obKeyIn').focus(); toast('Ține apăsat în căsuță și alege „Lipește”.', 3500); } });
   on('obGo', obEnd); on('obMake', () => { obEnd(); openEditor(); });
   on('obSkip', () => { obStep = obStep === 'nume' ? 'chat' : 'gata'; obDraw(); });
   on('obNext', obStep === 'nume' ? async () => { S.userName = $('#obName').value.trim(); await saveSettings(); obStep = 'chat'; obDraw(); } : () => obCheck(obStep));
@@ -63,6 +63,7 @@ function obDraw(note){
 async function obCheck(step){
   if(obBusy) return; const v = obKeyClean($('#obKeyIn').value), r = $('#obRes'), b = $('#obNext'), say = (t, c) => { if(r.isConnected){ r.className = 'status ' + (c || ''); r.innerHTML = t; } };
   if(!v) return say('Lipește întâi cheia.', 'err');
+  if(cheiPune(v)){ obStep = 'gata'; obDraw(); return; }   // 17.53: toate cheile, copiate din Chrome
   if(step === 'chat' && !/^sk-ant-/.test(v)) return say('Asta nu pare o cheie Anthropic: ele încep cu „sk-ant-”.', 'err');
   if(step === 'poze' && /^sk-ant-/.test(v)) return say('Asta e cheia Anthropic. Aici e nevoie de cea Runware.', 'err');
   const old = {...S}, t0 = b.textContent; obBusy = true; b.disabled = true; say('<span class="spin"></span> ' + (step === 'chat' ? 'Verific cheia…' : 'Fac poza de probă…'));

@@ -14,7 +14,7 @@ let setPanel = null, setPanelPushed = false;
 let updLast = 0, updBusy = false;
 const verNum = v => String(v || '').split('.').reduce((n, x) => n * 1000 + (+x || 0), 0);
 async function latestVer(){
-  if(APK){ const v = await APK.versiuneNoua(); return verNum(v) > verNum(APP_VER) ? v : APP_VER; }   // 17.23: din Releases, nu din fișierele APK-ului
+  if(APK){ const v = await APK.versiuneNoua(); return verNum(v) > verNum(APP_VER) ? v : APP_VER; }   // 17.53: de pe pagina de GitHub, prin Site.java
   // 17.3: sursa unică e version.json (câțiva octeți), nu app.js (~2 MB) descărcat la fiecare verificare
   try{
     const r = await fetch('version.json?u=' + Date.now(), {cache: 'no-store'});
@@ -38,11 +38,12 @@ function updProgress(t, p, err){
   const b = bar.querySelector('button'); if(b) b.onclick = () => applyUpdate();
   requestAnimationFrame(() => bar.classList.add('on'));
 }
+const updReload = () => location.replace(location.pathname + '?upd=' + Date.now());
 async function applyUpdate(target){
   if(updBusy) return; updBusy = true;
-  if(APK){   // descarcă APK-ul nou; Android cere confirmarea instalării, iar datele rămân
+  if(APK){   // 17.53: se descarcă doar fișierele schimbate; aplicația Android nu se reinstalează
     updProgress('Se descarcă versiunea nouă…', 1);
-    APK.actualizeaza(d => { if(d.er){ updBusy = false; updProgress('Actualizarea nu a reușit (' + d.er + '). Datele tale sunt neatinse.', 0, true); } else { updProgress(d.gata ? 'Confirmă instalarea pe ecranul telefonului.' : 'Se descarcă versiunea nouă… ' + d.p + '%', d.p); if(d.gata){ updBusy = false; setTimeout(() => $('#updBar')?.classList.remove('on'), 6000); } } });
+    APK.actualizeaza(d => { if(d.er){ updBusy = false; updProgress('Actualizarea nu a reușit (' + d.er + '). Datele tale sunt neatinse.', 0, true); } else { updProgress(d.gata ? 'Se repornește…' : 'Se descarcă versiunea nouă… ' + d.p + '%', d.p); if(d.gata){ updBusy = false; try{ sessionStorage.setItem('taifasUpd', JSON.stringify({to:d.v || target, from:APP_VER, at:Date.now()})); }catch(e){jErr(e,'applyUpdate');} setTimeout(updReload, 400); } } });
     return;
   }
   try{
@@ -429,7 +430,8 @@ function bind(){
   $$('#nav [data-tab]').forEach(b => b.onclick = () => { if(homeTab === b.dataset.tab){ $('#homeScroll').scrollTo({top:0, behavior:'smooth'}); return; } homeTab = b.dataset.tab; renderHome(); $('#homeScroll').scrollTop = 0; const sc = $('#homeScroll'); sc.classList.remove('tabin'); void sc.offsetWidth; sc.classList.add('tabin'); });
   $('#obStart').onclick = () => obOpen(); $('#stGuide').onclick = () => { obOpen('chat'); };   // 17.38
   $('#obImport').onclick = bkImportAsk;   // 17.34
-  if(APK) $('#obImpHint').textContent = 'Vii din Taifas din Chrome? Acolo: Setări → Backup → descarcă, apoi alege fișierul aici. Cheile API nu intră în backup, deci le scrii din nou.';
+  if(APK){ $('#obImport').textContent = 'Adu tot din Chrome'; $('#obImpHint').textContent = 'În Taifas din Chrome: Setări → Backup → „Mută-te în aplicația Android”. Aici alegi fișierul făcut acolo.'; }   // 17.53
+  { const b = $('#stMuta'); b.closest('.mutbox').hidden = !mutareOk(); b.onclick = mutareSheet; }
   $$('#stMode button').forEach(b => b.onclick = () => applyMode(b.dataset.v));
   $('#stFind').addEventListener('input', e => runFind(e.target.value));
   $('#stFindRes').addEventListener('click', e => { const b = e.target.closest('[data-fi]'); if(b) goFind(+b.dataset.fi); });
@@ -840,13 +842,13 @@ async function init(){
   setTimeout(dmqKick, 2500);   // 17.11: mesajele private promise înainte să închizi aplicația ajung acum
   if(S.lock && S.lock !== 'off') showLock();   // întâi blocarea: scurtătura se deschide abia după deblocare
   if(!aiReady() && !chars.length) show('vWelcome', false);
-  else if(!aiReady()) obOpen('chat', 'Personajele și conversațiile sunt aici. Cheile nu intră în backup, deci mai trebuie scrise o dată.');
+  else if(!aiReady()) obOpen('chat', 'Personajele și conversațiile sunt aici. Mai trebuie cheile, care nu intră în backup.' + (APK ? ' Dacă le-ai copiat din Chrome, apasă „Lipește”.' : ''));
   else if(!aiReady()) openSettings();
   else if(go) whenUnlocked(() => runShortcut(go));
   // 8.4: ecranul modern revine; logo-ul stă exact unde îl lasă ecranul Android (centru, ~22% din lățime), deci trecerea nu se vede
   requestAnimationFrame(() => requestAnimationFrame(() => { const sp = $('#splash'); if(!sp) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 220); }));   // 11.7: imediat ce Acasă e gata (înainte: 1,3 s fix)
   navigator.storage?.persist?.().catch(e => jErr(e,'init'));
-  if(APK){ APK.laGo = g => whenUnlocked(() => runShortcut(g)); const g = APK.goInAsteptare(); if(g) APK.laGo(g); if(S.pushOn) pushResched(); }   // 17.23: atingerea unei notificări; după o restaurare, orele se pun din nou în telefon
+  if(APK){ APK.laGo = g => whenUnlocked(() => runShortcut(g)); const g = APK.goInAsteptare(); if(g) APK.laGo(g); if(S.pushOn) pushResched(); apkStart().catch(e => jErr(e,'init')); }   // 17.23: atingerea unei notificări; după o restaurare, orele se pun din nou în telefon
   setTimeout(() => prewDeliver().catch(e => jErr(e,'init')), 900); setTimeout(() => pushInit().catch(e => jErr(e,'init')), 8000);   // 17.48
   setTimeout(runDueSched, 1500);
   setInterval(runDueSched, 30e3);

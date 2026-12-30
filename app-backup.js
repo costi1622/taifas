@@ -10,7 +10,7 @@
 const BK_GAP = {folder:20 * 36e5, dl:7 * 864e5}, BK_CAP = {folder:120e6, dl:3.5e9, out:3.5e9}, BK_KEEP = 14 * 864e5, BK_MANY = 30;
 const BK_NAME = /^Taifas-(?:auto|nou)-[\w-]+\.zip$/;
 let bkSt = null, bkStT = null, bkNow = '';
-const bkFolders = () => typeof window.showDirectoryPicker === 'function';
+const bkFolders = () => !APK && typeof window.showDirectoryPicker === 'function';
 const bkSink = k => bkSt[k] = bkSt[k] || {pieces:[], at:0};
 async function bkLoad(){ if(!bkSt) bkStT = bkStT || DB.get('bk:state').then(v => { bkSt = v && typeof v === 'object' ? v : {}; bkSt.tag = bkSt.tag || uid().slice(-4); }); await bkStT; return bkSt; }
 const bkSave = () => DB.set('bk:state', bkSt);

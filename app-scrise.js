@@ -68,7 +68,7 @@ async function prewDeliver(now = Date.now()){
 }
 document.addEventListener('visibilitychange', () => {
   clearTimeout(prewT);
-  if(document.hidden) prewT = setTimeout(() => { if(document.hidden) prewPrepare().catch(e => jErr(e, 'prewPrepare')); }, window.__prewMs ?? PREW_HIDE);
+  if(document.hidden) prewT = setTimeout(() => { if(document.hidden) prewPrepare().catch(e => jErr(e, 'prewPrepare')); }, window.__prewMs ?? (APK ? 8e3 : PREW_HIDE));   // în aplicația Android, mai repede (vezi lucruSpate)
   else prewDeliver().catch(e => jErr(e, 'prewDeliver'));
 });
 
@@ -98,7 +98,9 @@ function pushResched(){
   for(const c of chars) for(const x of c.sched || []) if(x.at > Date.now()) pushAt('s:' + x.id, x.at, c.name, '💬 Ți-a scris un mesaj', 'c:' + c.id);
   prewLoad().then(L => L.forEach(w => { if(w.at > Date.now()) pushAt(w.id, w.at, w.name, w.body, 'c:' + w.cid); })).catch(e => jErr(e, 'pushResched'));
 }
-function pushAt(id, at, title, body, go){ if(APK && S.pushOn) APK.notifPune(id, at, title, body, go); }   // în Chrome, service worker-ul citește singur mesajele pregătite
+function pushAt(id, at, title, body, go){
+  if(!APK || !S.pushOn) return; const ascuns = S.lock && S.lock !== 'off';   // cu blocarea pornită, conținutul nu apare pe ecranul blocat
+  APK.notifPune(id, at, title, ascuns ? '💬 Ți-a scris un mesaj' : body, go); if(/^c:/.test(go)) apkPoza(charById(go.slice(2))).catch(e => jErr(e, 'pushAt')); }   // în Chrome, service worker-ul citește singur mesajele pregătite
 function pushCancel(id){ if(APK) APK.notifScoate(id); }
 function pushPro(c, ch){   // urmează treptele (8h/24h/72h); după ultima nu mai sună degeaba
   if(!APK || S.pro !== 'on' || !c) return; const st = ch ? proState(ch) : {due:Date.now() + PRO_H * 36e5};

@@ -12,7 +12,7 @@
   // on… ca proprietăți, peste EventTarget
   const cuOn = (cls, tipuri) => { for (const t of tipuri) { const k = Symbol(t); Object.defineProperty(cls.prototype, 'on' + t, {configurable: true, get() { return this[k]?.f || null; }, set(f) { if (this[k]) { this.removeEventListener(t, this[k].w); this[k] = null; } if (typeof f === 'function') { const w = e => f.call(this, e); this[k] = {f, w}; this.addEventListener(t, w); } }}); } };
 
-  // service worker-ul nu are rost: fișierele sunt în APK
+  // service worker-ul nu are rost: fișierele vin din aplicație (Site.java)
   try { delete Navigator.prototype.serviceWorker; } catch (e) {jErr(e,'pornire');}
 
   /* ───── vocea telefonului ───── */
@@ -102,7 +102,7 @@
   pune(navigator, 'share', async d => { const n = []; for (const f of d.files || []) { const nume = f.name || 'fisier'; await duce(f, nume); n.push(nume); } N.trimite(JSON.stringify(n), d.title || '', [d.text, d.url].filter(Boolean).join('\n')); });
 
   /* ───── mărunte ───── */
-  pune(navigator, 'clipboard', {writeText: async t => { N.copiaza(String(t)); }, readText: async () => { throw new DOMException('Indisponibil', 'NotAllowedError'); }});
+  pune(navigator, 'clipboard', {writeText: async t => { N.copiaza(String(t)); }, readText: async () => { const t = N.lipeste ? N.lipeste() : ''; if (!t) throw new DOMException('Nu e nimic copiat', 'NotAllowedError'); return t; }});
   let trezi = 0;
   class Treaz extends EventTarget { constructor() { super(); this.released = false; this.type = 'screen'; } async release() { if (this.released) return; this.released = true; if (--trezi <= 0) { trezi = 0; N.ecranAprins(false); } emite(this, 'release'); } }
   cuOn(Treaz, ['release']);
@@ -121,7 +121,8 @@
   let urm = null; H.upd = d => { if (urm) urm(d); };
   let go = null; H.go = g => { if (window.__taifas && api.laGo) api.laGo(g); else go = g; };
   const api = window.TAIFAS_APK = {
-    ver: info.ver || '', repo: info.repo || '', laGo: null, goInAsteptare: () => { const g = go; go = null; return g; },
+    ver: info.ver || '', repo: info.repo || '', coaja: +info.coaja || 0,
+    pornit: () => { if (N.pornit) N.pornit(); }, lucru: da => { if (N.lucru) N.lucru(!!da); }, notifPoza: (g, b) => N.notifPoza ? N.notifPoza(String(g), b) : false, laGo: null, goInAsteptare: () => { const g = go; go = null; return g; },
     minimizeaza: () => N.minimizeaza(),
     notifCere: () => new Promise(ok => { nCerere = ok; N.notifCere(); }), notifPermis: () => { try { return !!JSON.parse(N.info()).notif; } catch (e) {jErr(e,'notifPermis'); return false; } },
     notifPune: (id, la, titlu, text, g) => N.notifPune(String(id), la, String(titlu || 'Taifas'), String(text || ''), String(g || 'last')), notifScoate: id => N.notifScoate(String(id)), notifScoateTot: () => N.notifScoateTot(),
