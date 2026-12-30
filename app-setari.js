@@ -393,29 +393,41 @@ async function importAll(file){
       return [[key, value]];
     });
     restoreConfirm(j.date, decoded, settings, {});
-  }catch(e){ toast('Fișier invalid: ' + e.message, 5000); }
+  }catch(e){ jErr(e, 'importAll'); rstSay('Nu pot citi fișierul: ' + e.message + '.', 0, 0, true); }
 }
+const zipLazy = (r, n, type) => ({__lazy:true, r, n, type:type || '', size:r.size(n)});   // se citește abia după confirmare, în DB.replaceAll
 async function importZip(file){
-  toast('Citesc backup-ul…', 60000);
+  rstSay('Deschid fișierul…');
   const r = await TaifasZip.reader(file);
   const man = JSON.parse(await r.text('manifest.json') || 'null');
   if(!man || man.app !== 'taifas2' || !r.has('data.json')) throw new Error('Arhiva nu e un backup Taifas.');
-  const {decoded, settings} = await bkDecode(JSON.parse(await r.text('data.json')), async f => { const b = await r.blob(f.__file, f.type); if(!b) throw new Error('Lipsește un fișier din arhivă: ' + f.__file); return b; });
+  rstSay('Citesc conversațiile…');
+  const {decoded, settings} = await bkDecode(JSON.parse(await r.text('data.json')), async f => { if(!r.has(f.__file)) throw new Error('Lipsește un fișier din arhivă: ' + f.__file); return zipLazy(r, f.__file, f.type); });
   const ls = JSON.parse(await r.text('localstorage.json') || '{}');
-  toast('', 1);
+  rstHide();
   restoreConfirm(man.date, decoded, settings, ls && typeof ls === 'object' ? ls : {});
 }
+/* 17.54: ecranul restaurării. Spune mereu unde a ajuns, ca o citire lungă să nu pară blocaj. */
+function rstSay(t, n, all, err){
+  let b = $('#rst'); if(!b){ b = document.createElement('div'); b.id = 'rst'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+  const p = all ? Math.round(n / all * 100) : null;
+  if(err || !b.querySelector('.rstT') || b.classList.contains('err')){ b.classList.toggle('err', !!err); b.innerHTML = `<div><h2>${err ? 'Restaurarea s-a oprit' : 'Restaurez backup-ul'}</h2><p class="rstT"></p><i class="rstP"><i></i></i>${err ? '<button type="button" class="btn pri">Închide</button>' : '<p class="hint">Ține aplicația deschisă până se termină.</p>'}</div>`; if(err) b.querySelector('button').onclick = rstHide; }
+  b.querySelector('.rstT').textContent = t; const bar = b.querySelector('.rstP'); bar.hidden = p == null || !!err; bar.firstChild.style.width = (p || 0) + '%';
+}
+function rstHide(){ const b = $('#rst'); if(b) b.remove(); }
 function restoreConfirm(date, decoded, settings, ls, note = ''){
   const restored = {...settings};
   for(const key of SECRET_SETTINGS) delete restored[key];
-  const extra = Object.keys(ls).filter(k => BK_LS.test(k));
-  confirmSheet('Restaurezi backup-ul din ' + String(date || '').slice(0, 10) + '? Datele actuale se înlocuiesc (cheile tale rămân).' + (extra.length ? ' Include Viața la Bloc și Fabrica.' : '') + note, 'Restaurează', async () => {
+  const extra = Object.keys(ls).filter(k => BK_LS.test(k)), poze = decoded.filter(x => x[1] && x[1].__lazy).length, oct = decoded.reduce((a, x) => a + (x[1] && x[1].__lazy ? x[1].size : 0), 0), cine = (decoded.find(x => x[0] === 'chars') || [])[1];
+  confirmSheet('Restaurezi backup-ul din ' + String(date || '').slice(0, 10) + '?' + (Array.isArray(cine) ? ` Are ${cine.length} ${cine.length === 1 ? 'personaj' : 'personaje'}${poze ? `, ${poze} ${poze === 1 ? 'fișier' : 'fișiere'} cu poze și clipuri (${mbTxt(oct)})` : ''}.` : '') + (chars.length ? ' Datele actuale se înlocuiesc (cheile tale rămân).' : '') + (extra.length ? ' Include Viața la Bloc și Fabrica.' : '') + note, 'Restaurează', async () => {
     const keep = Object.fromEntries(SECRET_SETTINGS.map(key => [key, S[key]]));
     try {
       const mine = []; for(const k of ['bk:dir', 'bk:state']){ const v = await DB.get(k); if(v) mine.push([k, v]); }   // 17.34: folderul ales și evidența lui rămân
-      await DB.replaceAll([...decoded, ...mine, ['settings', {...restored, ...keep}]]);
+      let last = 0; rstSay('Pregătesc…'); const wl = await navigator.wakeLock?.request('screen').catch(e => (jErr(e,'restoreConfirm'), null));
+      const R = await jobRun('restaurarea', () => DB.replaceAll([...decoded, ...mine, ['settings', {...restored, ...keep}]], (n, all) => { const t = Date.now(); if(n === all || t - last > 120){ last = t; rstSay(n === all ? 'Pun totul la loc…' : `Poze și clipuri: ${n} din ${all}`, n, all); } })).finally(() => wl?.release?.().catch(e => jErr(e,'restoreConfirm')));
+      if(R && R.bad) try{ sessionStorage.setItem('taifasRst', R.bad === 1 ? 'O poză era deteriorată în backup și lipsește.' : R.bad + ' poze erau deteriorate în backup și lipsesc.'); }catch(e){jErr(e,'restoreConfirm');}
     }
-    catch(e){jErr(e,'restoreConfirm'); toast('Restaurarea a eșuat. Datele actuale au fost păstrate.', 4500); return; }
+    catch(e){jErr(e,'restoreConfirm'); rstSay((e.name === 'QuotaExceededError' ? 'Nu mai e loc în telefon. Eliberează spațiu și încearcă din nou.' : 'Motiv: ' + String(e.message || e).slice(0, 160) + '.') + (chars.length ? ' Datele tale de acum sunt neatinse.' : ' Alege din nou fișierul: continuă de unde a rămas.'), 0, 0, true); return; }
     try{ for(const k of extra) localStorage.setItem(k, String(ls[k])); }catch(e){ toast('Viața la Bloc / Fabrica nu au putut fi restaurate: ' + e.message, 5000); }
     location.reload();
   });
@@ -876,6 +888,7 @@ async function init(){
   if($('#stSocMap')) $('#stSocMap').onclick = () => socMapSheet();   // 9.98 (12)
   setTimeout(() => checkUpdate(false), 8000);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(() => checkUpdate(false), 3000); });
+  try{ const t = sessionStorage.getItem('taifasRst'); if(t){ sessionStorage.removeItem('taifasRst'); setTimeout(() => toast('⚠️ ' + t, 8000), 2000); } }catch(e){jErr(e,'init');}
   if(justUpd) setTimeout(() => toast('Actualizat la ' + APP_VER + ' ✓'), 1500);
 }
 init();

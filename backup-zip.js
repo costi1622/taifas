@@ -42,13 +42,24 @@
       }
     };
   }
-  async function isZip(file){ const b = new Uint8Array(await file.slice(0, 4).arrayBuffer()); return b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04; }
+  /* 17.54: în aplicația Android, fiecare citire din fișierul ales trece prin sistem și costă zeci de milisecunde. De aceea pozele se citesc în
+     bucăți mari, în ordinea din arhivă, nu una câte una. O citire care nu răspunde se reîncearcă, apoi se spune. */
+  const BUCATA = 8 * 1048576, ASTEPT = 45000;
+  async function citeste(file, a, b){
+    for(let t = 0; ; t++){
+      let T = 0;
+      try{ return await Promise.race([file.slice(a, b).arrayBuffer(), new Promise((_, rej) => { T = setTimeout(() => rej(new Error('telefonul nu răspunde la citirea fișierului')), root.__zipAstept || ASTEPT); })]); }
+      catch(e){ if(t >= 2) throw e; await new Promise(r => setTimeout(r, 500 * (t + 1))); }
+      finally{ clearTimeout(T); }
+    }
+  }
+  async function isZip(file){ const b = new Uint8Array(await citeste(file, 0, 4)); return b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04; }
   async function reader(file){
-    const tailLen = Math.min(file.size, 65557), tail = new DataView(await file.slice(file.size - tailLen).arrayBuffer());
+    const tailLen = Math.min(file.size, 65557), tail = new DataView(await citeste(file, file.size - tailLen, file.size));
     let eocd = -1; for(let i = tailLen - 22; i >= 0; i--) if(tail.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
     if(eocd < 0) throw new Error('Arhiva nu e un ZIP valid.');
     const count = tail.getUint16(eocd + 10, true), cdSize = tail.getUint32(eocd + 12, true), cdOff = tail.getUint32(eocd + 16, true);
-    const cd = new DataView(await file.slice(cdOff, cdOff + cdSize).arrayBuffer()), dec = new TextDecoder(), entries = new Map();
+    const cd = new DataView(await citeste(file, cdOff, cdOff + cdSize)), dec = new TextDecoder(), entries = new Map();
     let p = 0;
     for(let n = 0; n < count; n++){
       if(cd.getUint32(p, true) !== 0x02014b50) throw new Error('Arhivă deteriorată.');
@@ -60,12 +71,27 @@
     async function blob(name, type){
       const e = entries.get(name); if(!e) return null;
       if(e.method !== 0) throw new Error('Fișier comprimat în arhivă (nu e un backup Taifas).');
-      const h = new DataView(await file.slice(e.off, e.off + 30).arrayBuffer());
+      const h = new DataView(await citeste(file, e.off, e.off + 30));
       if(h.getUint32(0, true) !== 0x04034b50) throw new Error('Arhivă deteriorată.');
       const start = e.off + 30 + h.getUint16(26, true) + h.getUint16(28, true);
       return file.slice(start, start + e.size, type || '');
     }
-    return {names:[...entries.keys()], has:n => entries.has(n), size:n => entries.get(n)?.size || 0, blob, async text(n){ const b = await blob(n); return b ? b.text() : null; },
+    /* lista = [{n, …}]; pune(element, octeți | null dacă fișierul e deteriorat) primește pozele pe rând, în ordinea din arhivă */
+    async function bulk(lista, pune){
+      const L = lista.map(x => ({x, e:entries.get(x.n)})).filter(o => o.e).sort((p, q) => p.e.off - q.e.off);
+      for(let i = 0; i < L.length;){
+        const from = L[i].e.off, full = o => o.e.off + 30 + 3 * o.x.n.length + 64 + o.e.size; let j = i + 1, to = full(L[i]);
+        while(j < L.length && full(L[j]) - from <= BUCATA && L[j].e.off - to < 1048576) to = Math.max(to, full(L[j++]));
+        const buf = await citeste(file, from, Math.min(file.size, to));
+        for(; i < j; i++){
+          const {x, e} = L[i]; if(e.method !== 0) throw new Error('Fișier comprimat în arhivă (nu e un backup Taifas).');
+          const at = e.off - from, h = new DataView(buf, at, 30); if(h.getUint32(0, true) !== 0x04034b50) throw new Error('Arhivă deteriorată.');
+          const s = 30 + h.getUint16(26, true) + h.getUint16(28, true), bytes = at + s + e.size <= buf.byteLength ? new Uint8Array(buf, at + s, e.size) : new Uint8Array(await citeste(file, e.off + s, e.off + s + e.size));
+          await pune(x, bytes.length === e.size && crc32(bytes) === e.crc ? bytes : null);
+        }
+      }
+    }
+    return {names:[...entries.keys()], bulk, has:n => entries.has(n), size:n => entries.get(n)?.size || 0, blob, async text(n){ const b = await blob(n); return b ? new TextDecoder().decode(await citeste(b, 0, b.size)) : null; },
       async verify(n){ const e = entries.get(n), b = await blob(n); return !!b && crc32(new Uint8Array(await b.arrayBuffer())) === e.crc; }};
   }
   const api = {writer, reader, isZip, crc32};

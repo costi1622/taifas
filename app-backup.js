@@ -277,7 +277,7 @@ async function bkFromFolder(){
 async function importFiles(files){
   files = [...files]; if(!files.length) return;
   try{
-    toast('Citesc backup-ul…', 60000);
+    rstSay('Deschid fișierul…');
     const src = []; let bad = 0;
     for(const f of files){
       try{
@@ -285,7 +285,7 @@ async function importFiles(files){
         const r = await TaifasZip.reader(f), man = JSON.parse(await r.text('manifest.json') || 'null');
         if(man?.app !== 'taifas2') throw new Error('nu e backup Taifas');
         src.push({f, r, man, at:Date.parse(man.date) || 0});
-      }catch(e){ if(files.length === 1){ toast('', 1); return await importAll(f); } bad++; jErr(e, 'importFiles'); }
+      }catch(e){ if(files.length === 1) return await importAll(f); bad++; jErr(e, 'importFiles'); }
     }
     if(src.length === 1 && src[0].man.format !== 3)return await importAll(src[0].f);
     if(!src.length) throw new Error('niciun fișier ales nu e un backup Taifas.');
@@ -295,14 +295,14 @@ async function importFiles(files){
       if(s.man.format === 3) for(const id of bkIds(s.r)){ if(!where.has(id)) where.set(id, [s.r, 'p/' + encodeURIComponent(id)]); }
       else{ s.data = bkOldRefs(JSON.parse(await s.r.text('data.json')), s.r, where); }
     }
-    toast('', 1);
+    rstHide();
     if(bad) toast(bad === 1 ? 'Un fișier nu e backup Taifas și l-am sărit.' : bad + ' fișiere nu sunt backup Taifas și le-am sărit.', 5000);
-    const go = s => bkRestore(s, where).catch(e => { jErr(e, 'bkRestore'); toast('Restaurarea nu a pornit: ' + e.message, 6000); });
+    const go = s => bkRestore(s, where).catch(e => { jErr(e, 'bkRestore'); rstSay('Nu pot citi fișierul: ' + e.message + '.', 0, 0, true); });
     if(src.length === 1) return await go(src[0]);
     const day = s => new Date(s.at).toLocaleString('ro-RO', {day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'});
     openSheet('<h4>Din ce moment restaurezi?</h4>' + src.slice(0, 20).map((s, i) => `<button class="opt" data-k="${i}"><i>${i ? '🕘' : '✓'}</i>${esc(day(s) + (i ? '' : ' (cel mai nou)') + (s.man.chars ? `, ${s.man.chars} personaje` : ''))}</button>`).join(''));
     $$('.sheet .opt').forEach(b => b.onclick = () => { closeSheet(); go(src[+b.dataset.k]); });
-  }catch(e){ toast('Restaurarea nu a pornit: ' + e.message, 6000); }
+  }catch(e){ jErr(e, 'importFiles'); rstSay('Nu pot citi fișierul: ' + e.message + '.', 0, 0, true); }
 }
 function bkOldRefs(data, r, where){
   const ref = (k, f) => { const id = k + '@' + r.size(f.__file); if(r.has(f.__file) && !where.has(id)) where.set(id, [r, f.__file]); return {__pic:id, type:f.type || ''}; };
@@ -313,7 +313,7 @@ function bkOldRefs(data, r, where){
   return data;
 }
 async function bkRestore(s, where){
-  toast('Pregătesc restaurarea…', 60000);
+  rstSay('Citesc conversațiile…');
   let data = s.data;
   if(!data){
     const gz = s.r.has('data.json.gz'), n = gz ? 'data.json.gz' : 'data.json';
@@ -323,12 +323,12 @@ async function bkRestore(s, where){
   }
   let miss = 0;
   const {decoded, settings} = await bkDecode(data, async (f, key) => {
-    const at = where.get(f.__pic); if(at) return at[0].blob(at[1], f.type);
+    const at = where.get(f.__pic); if(at) return zipLazy(at[0], at[1], f.type);
     const here = key.startsWith('img:') ? await DB.get(key).catch(e => (jErr(e, 'bkRestore'), null)) : null;   // poza e încă în telefon
     if(here instanceof Blob && picId(key, here) === f.__pic) return here;
     miss++; return null;
   });
-  const ls = JSON.parse(await s.r.text('localstorage.json') || '{}'); toast('', 1);
+  const ls = JSON.parse(await s.r.text('localstorage.json') || '{}'); rstHide();
   restoreConfirm(s.man.date, decoded, settings, ls && typeof ls === 'object' ? ls : {}, miss ? ` ⚠️ ${miss === 1 ? 'O poză nu e' : miss + ' poze nu sunt'} în fișierele alese. Dacă mai ai fișiere „Taifas-auto” sau „Taifas-nou”, renunță și alege-le pe toate.` : '');
 }
 /* Verifică structura și pune pozele la loc. pic(trimitere, cheie) → Blob, sau null dacă lipsește. */

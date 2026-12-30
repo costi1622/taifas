@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.53.0';
+const APP_VER = '17.54.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -54,18 +54,31 @@ const DB = {
     tx.oncomplete = () => resolve(rows);
   }); },
   clear(){ return this._req('readwrite', s => s.clear()); },
-  replaceAll(rows){
+  /* Înlocuiește toate datele. 17.54: pozele din arhivă vin ca trimiteri {__lazy, r, n, type} și se scriu pe rând, în bucăți, cu progres;
+     abia apoi, într-o singură tranzacție, se schimbă personajele și conversațiile și se șterge ce nu mai e. Până atunci datele vechi rămân întregi.
+     Dacă se întrerupe la prima restaurare, data viitoare continuă de unde a rămas. */
+  replaceAll(rows, step = () => {}){
     if(this.restoreTask) return Promise.reject(Error('O restaurare este deja în curs.'));
-    const task = new Promise((resolve,reject)=>{
-      const tx = this.db.transaction('kv','readwrite');
-      tx.oncomplete = () => { this.pf.clear(); resolve(); };
-      tx.onabort = () => reject(tx.error || Error('Restaurarea a fost anulată.'));
-      const store = tx.objectStore('kv');
+    const tx = fn => new Promise((ok, nu) => { const t = this.db.transaction('kv', 'readwrite'); t.oncomplete = () => ok(); t.onabort = () => nu(this.quota(t.error) || Error('Restaurarea a fost anulată.')); try{ fn(t.objectStore('kv')); }catch(e){ try{ t.abort(); }catch(x){ jErr(x, 'replaceAll'); } nu(e); } });
+    const read = fn => new Promise((ok, nu) => { const q = fn(this.db.transaction('kv', 'readonly').objectStore('kv')); q.onsuccess = () => ok(q.result); q.onerror = () => nu(q.error); });
+    const task = (async () => {
+      const keep = new Set(rows.map(r => r[0])), had = new Set(await read(s => s.getAllKeys())), gol = !((await read(s => s.get('chars'))) || []).length, fin = [], noi = []; let bad = 0;
+      const byR = new Map(), want = [], pend = (l, put) => { want.push(l); const L = byR.get(l.r) || []; L.push({n:l.n, type:l.type, put}); byR.set(l.r, L); };
+      for(const [k, v] of rows){
+        if(v && v.__lazy){ if(had.has(k)){ const o = await read(s => s.get(k)); if(o instanceof Blob && o.size === v.size) continue; pend(v, b => { fin.push([k, b]); }); } else pend(v, b => [k, b]); }
+        else if(v && Array.isArray(v.images) && v.images.some(x => x && x.__lazy)){ const im = v.images.slice(); fin.push([k, {...v, images:im}]); im.forEach((x, i) => { if(x && x.__lazy) pend(x, b => { im[i] = b; }); }); }
+        else fin.push([k, v]);
+      }
+      const total = want.length; let n = 0, lot = [], oct = 0; step(0, total);
+      const flush = async () => { if(!lot.length) return; const L = lot; lot = []; oct = 0; await tx(s => { for(const [k, b] of L) s.put(b, k); }); for(const [k] of L) noi.push(k); };
       try{
-        store.clear();
-        for(const [key,value] of rows) store.put(value,key);
-      }catch(error){ tx.abort(); reject(error); }
-    });
+        for(const [r, L] of byR) await r.bulk(L, async (x, bytes) => { step(++n, total); if(!bytes){ bad++; return; } const p = x.put(new Blob([bytes], {type:x.type || ''})); if(p){ lot.push(p); oct += bytes.length; if(lot.length >= 40 || oct > 16e6) await flush(); } });
+        await flush(); step(total, total);
+        for(const f of fin) if(f[1] && Array.isArray(f[1].images)) f[1].images = f[1].images.filter(x => !(x && x.__lazy));
+        await tx(s => { for(const k of had) if(!keep.has(k)) s.delete(k); for(const [k, v] of fin) s.put(v, k); });
+      }catch(e){ if(!gol) await tx(s => { for(const k of noi) s.delete(k); }).catch(x => jErr(x, 'replaceAll')); throw e; }
+      this.pf.clear(); return {bad, total};
+    })();
     this.restoreTask = task;
     task.catch(_je => {jErr(_je,'replaceAll'); if(this.restoreTask === task) this.restoreTask = null; });
     return task;
