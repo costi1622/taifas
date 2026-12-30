@@ -742,11 +742,12 @@ async function openCharacterAlbum(c){
 }
 function openMessageMedia(c, ch, m, kind){
   if(!c || !ch || !m?.img) return;
-  const items = characterMedia([{tid:ch.tid, msgs:[m]}], [], c.id);
-  const item = items.find(x => x.kind === kind);
-  if(item) showCharacterAlbum(c, items, item);
+  // 17.51: toate pozele conversației, în ordinea lor, ca să poți trece de la una la alta; Înapoi duce direct în conversație
+  const items = characterMedia([{tid:ch.tid, msgs:ch.msgs || [m]}], [], c.id).reverse(), key = kind === 'video' ? m.vid : m.img;
+  const item = items.find(x => x.kind === kind && x.key === key && x.mid === m.id) || items.find(x => x.kind === kind && x.key === key) || characterMedia([{tid:ch.tid, msgs:[m]}], [], c.id).find(x => x.kind === kind);
+  if(item) showCharacterAlbum(c, items.includes(item) ? items : [item], item, true);
 }
-function showCharacterAlbum(c, items, initial){
+function showCharacterAlbum(c, items, initial, direct){
   closeAlbum();
   const root = document.createElement('div');
   albumEl = root;
@@ -769,27 +770,41 @@ function showCharacterAlbum(c, items, initial){
     if(offset + page.length < matching.length) grid.insertAdjacentHTML('beforeend', '<button class="btn" data-media-more>Încarcă mai multe</button>');
     hydrate(grid);
   };
-  const closePreview = () => { preview.hidden = true; preview.replaceChildren(); selected = null; };
-  root.closePreview = () => { if(!selected) return false; closePreview(); return true; };
-  const showMedia = async it => {
-    selected = it;
-    const heading = it.kind === 'video' ? 'Clip' : 'Fotografie';
-    preview.innerHTML = `<header><button type="button" class="ib" data-prevback aria-label="Înapoi la album">‹</button><b>${heading}</b></header>
+  const closePreview = () => { if(direct){ selected = null; closeAlbum(); return; } preview.hidden = true; preview.replaceChildren(); selected = null; };
+  root.closePreview = () => { if(!selected || direct) return false; closePreview(); return true; };
+  const near = (it, d) => { const L = items.filter(x => x.kind === 'photo'), i = L.indexOf(it); return i < 0 ? null : L[i + d] || null; };
+  const showMedia = async (it, dir = 0) => {
+    selected = it; const foto = it.kind === 'photo', L = foto ? items.filter(x => x.kind === 'photo') : [], clean = foto && dir && preview.classList.contains('curat');
+    const heading = foto ? 'Fotografie' + (L.length > 1 ? `<small>${L.indexOf(it) + 1} din ${L.length}</small>` : '') : 'Clip';
+    preview.classList.toggle('foto', foto); preview.classList.toggle('curat', !!clean);
+    preview.innerHTML = `<header><button type="button" class="ib" data-prevback aria-label="${direct ? 'Înapoi la conversație' : 'Înapoi la album'}">‹</button><b>${heading}</b>${foto && it.mid && !direct ? '<button type="button" class="btn sm" data-origin>Vezi mesajul</button>' : ''}</header>
       <div class="mediaCanvas">${it.kind === 'video' ? '<video controls playsinline preload="metadata"></video>' : `<img data-k="${esc(it.key)}" alt="Fotografie">`}</div>
-      <footer>${it.mid ? '<button type="button" class="btn" data-origin>Vezi mesajul</button>' : ''} <button type="button" class="btn" data-media-save>Salvează</button>${it.kept ? ' <button type="button" class="btn" data-kept-del>Șterge</button>' : ''}
+      <footer>${foto ? vzBar(c, it) : `${it.mid ? '<button type="button" class="btn" data-origin>Vezi mesajul</button>' : ''} <button type="button" class="btn" data-media-save>Salvează</button>`}
       ${it.m ? `<details><summary>Detalii</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%">${esc(it.kind === 'video' ? (vidInfo(it.m) || 'Fidelitate neverificată.') : [warnLine(it.m), photoDetails62(it.m), it.m.scene].filter(Boolean).join('\n') || 'Fără detalii de generare.')}</p>${photoReferenceThumbs(it.m)}</details>` : ''}</footer>`;
     preview.hidden = false;
-    preview.querySelector('[data-prevback]').focus({preventScroll:true});
-    if(it.kind === 'photo'){ hydrate(preview); return; }
+    if(!dir) preview.querySelector('[data-prevback]').focus({preventScroll:true});
+    if(foto){
+      const stage = preview.querySelector('.mediaCanvas'), Z = pozaGest(stage, stage.querySelector('img'), {can:d => !!near(it, d), onSwipe:d => showMedia(near(it, d), d), onClose:closePreview, onTap:() => preview.classList.toggle('curat')});
+      hydrate(preview); if(dir) Z.slide(dir); vzCompare(c, it, preview, Z);
+      for(const d of [1, -1]){ const n = near(it, d); if(n) imgUrl(n.key).catch(e => jErr(e, 'showMedia')); }   // vecinele, gata de deschis
+      return;
+    }
     const video = preview.querySelector('video');
     const url = it.key.startsWith('u:') ? it.key.slice(2) : await imgUrl(it.key);
     if(selected !== it || !video.isConnected) return;
     if(url) video.src = url; else video.replaceWith(Object.assign(document.createElement('p'),{textContent:'Clipul nu mai este disponibil.'}));
   };
+  const tools = vzTools(c, root);
+  root.vzAdded = (m, src) => {   // 17.52: varianta nouă apare lângă cea din care a pornit
+    const i = items.findIndex(x => x.kind === 'photo' && x.mid === m.id && x.key === src), old = items[i]; for(const x of items) if(x.mid === m.id && x.kind === 'photo') x.m = null;
+    const it = {poster:m.img, key:m.img, kind:'photo', ts:m.ts || 0, tid:old?.tid || chat?.tid || 'main', mid:m.id, m}; items.splice(i < 0 ? items.length : direct ? i + 1 : i, 0, it); if(!direct) render(activeFilter);
+    if(selected && selected.mid === m.id) showMedia(it, 1); };
   root.onclick = e => {
     const button = e.target.closest('button');
     if(!button) return;
     if(button.hasAttribute('data-alx')) closeAlbum();
+    else if(button.hasAttribute('data-rep') && selected) tools.repair(selected).catch(x => jErr(x, 'repair'));
+    else if(button.hasAttribute('data-alta') && selected) tools.other(selected).catch(x => jErr(x, 'other'));
     else if(button.hasAttribute('data-moments')) openAlbum(c);
     else if(button.dataset.filter) render(button.dataset.filter);
     else if(button.hasAttribute('data-media-more')) render(activeFilter, true);

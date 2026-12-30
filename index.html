@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.50.0">
+<meta name="taifas-version" content="17.52.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos. */
@@ -831,7 +831,7 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 /* vizualizator */
 .viewer{touch-action:none;overflow:hidden;background:#000}
 .viewer .vbg{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(34px) brightness(.45) saturate(1.2);transition:background-image .2s}
-.viewer .vimg{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;object-fit:contain;transform-origin:0 0;will-change:transform;user-select:none;-webkit-user-drag:none}
+.viewer .vimg{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;object-fit:contain;transform-origin:0 0;will-change:transform;pointer-events:none;user-select:none;-webkit-user-drag:none}
 .viewer .vtop{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:calc(10px + var(--safe-t)) 12px 10px;background:linear-gradient(#0009,transparent);z-index:2;color:#fff}
 .viewer .vtop .ib{background:#0006;color:#fff}
 .viewer .vcount{font-size:.85rem;font-weight:700;padding:5px 11px;background:#0006;border-radius:99px}
@@ -2160,6 +2160,31 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .mediaTile span { position:absolute; bottom:8px; right:8px; padding:5px 8px; border-radius:20px; background:#101318dd; color:#fff; }
 .mediaEmpty { grid-column:1/-1; color:var(--tx2); padding:24px 4px; }
 .mediaPreview { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; background:#101215; color:#fff; }
+.mediaPreview.foto { background:#000; }
+.mediaPreview.foto .mediaCanvas { position:absolute; inset:0; touch-action:none; background:rgba(0,0,0,calc(1 - var(--trag,0) * .7)); cursor:zoom-in; }
+.mediaPreview.foto .mediaCanvas.zoomed { cursor:grab; }
+.mediaPreview.foto .mediaCanvas img { transform-origin:0 0; will-change:transform; user-select:none; -webkit-user-drag:none; -webkit-touch-callout:none; pointer-events:none; }
+.mediaPreview.foto > header, .mediaPreview.foto > footer { position:absolute; left:0; right:0; z-index:2; transition:opacity .18s, visibility .18s; }
+.mediaPreview.foto > header { top:0; background:linear-gradient(#000b,transparent); border:0; }
+.mediaPreview.foto > footer { bottom:0; background:linear-gradient(transparent,#000c 26px); padding-top:30px; }
+.mediaPreview.foto > footer:has(details[open]) { background:#17191df2; }
+.mediaPreview.curat > header, .mediaPreview.curat > footer, .viewer.curat .vtop, .viewer.curat .vbar, .viewer.curat .vcap, .viewer.curat .vnav { opacity:0; visibility:hidden; }
+.albumv ~ .scrim { z-index:58; }   /* ferestrele deschise din album stăteau sub el */
+.vzbar { display:flex; gap:8px; }
+.vzbar .btn { flex:1 1 0; min-width:0; padding:11px 4px; font-size:.86rem; touch-action:manipulation; -webkit-touch-callout:none; user-select:none; }
+.vzbar [data-cmp][aria-pressed="true"] { background:#fff; color:#111; border-color:#fff; }
+.mediaPreview header b { flex:1; min-width:0; }
+.mediaPreview header .btn { background:#30343d; color:#fff; border-color:#555c68; }
+.vzlay { position:absolute; inset:0; overflow:hidden; background:#000; opacity:0; visibility:hidden; pointer-events:none; }
+.vzlay.on { opacity:1; visibility:visible; }
+.mediaPreview.foto .mediaCanvas .vzlay img { position:absolute; max-width:none; object-fit:fill; will-change:auto; }
+.vztag { position:absolute; left:50%; top:calc(64px + var(--safe-t)); transform:translateX(-50%); z-index:3; margin:0; padding:6px 13px; border-radius:99px; background:#000b; color:#fff; font-size:.82rem; white-space:nowrap; pointer-events:none; }
+.mediaPreview.curat .vztag { opacity:0; }
+.vzwork { position:absolute; left:14px; right:14px; bottom:calc(128px + var(--safe-b)); z-index:6; display:flex; align-items:center; gap:10px; padding:10px 10px 10px 14px; border-radius:16px; background:#17191df2; color:#fff; font-size:.88rem; }
+.vzwork [role=status] { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mediaAlbum.lucru [data-rep], .mediaAlbum.lucru [data-alta] { opacity:.45; pointer-events:none; }
+.vzmenu { padding:0 6px 8px; } .vzmenu .opt { padding:11px 12px; } .vzmenu .opt b, .vzmenu .opt small { display:block; } .vzmenu .opt b { font-weight:600; } .vzmenu .opt small { color:var(--tx3); font-size:.8rem; margin-top:1px; } .vzmenu .hint { padding:6px 12px 0; margin:0; }
+.mediaPreview header b small { margin-left:8px; font-weight:500; font-size:.78rem; color:#c9ccd3; }
 .mediaPreview header { background:#17191d; }
 .mediaPreview header .ib { color:#fff; }
 .mediaCanvas { flex:1; min-height:0; display:grid; place-items:center; overflow:hidden; }
@@ -2255,7 +2280,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .bc-now .bc-more{flex:none;min-width:44px;justify-content:center}
 @media(max-width:600px){.bc-building{grid-template-columns:repeat(var(--cols,4),10px);gap:4px}.bc-building i{height:9px}}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.50.0">
+<link rel="stylesheet" href="worlds.css?v=17.52.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2342,8 +2367,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style>
-<link rel="stylesheet" href="bloc.css?v=17.50.0">
-<link rel="stylesheet" href="fabrica.css?v=17.50.0">
+<link rel="stylesheet" href="bloc.css?v=17.52.0">
+<link rel="stylesheet" href="fabrica.css?v=17.52.0">
 </head>
 <body>
 
@@ -2903,43 +2928,44 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </section>
-<script src="jurnal.js?v=17.50.0"></script>
-<script src="native.js?v=17.50.0"></script>
-<script src="conversation-core.js?v=17.50.0"></script>
-<script src="memory-core.js?v=17.50.0"></script>
-<script src="app.js?v=17.50.0"></script>
-<script src="app-pastrare.js?v=17.50.0"></script>
-<script src="app-modele.js?v=17.50.0"></script>
-<script src="app-poze.js?v=17.50.0"></script>
-<script src="app-fidelitate.js?v=17.50.0"></script>
-<script src="app-cerere.js?v=17.50.0"></script>
-<script src="app-grupuri.js?v=17.50.0"></script>
-<script src="app-conversatie.js?v=17.50.0"></script>
-<script src="app-studio.js?v=17.50.0"></script>
-<script src="app-mesaje.js?v=17.50.0"></script>
-<script src="app-profil.js?v=17.50.0"></script>
-<script src="app-apel.js?v=17.50.0"></script>
-<script src="app-editor.js?v=17.50.0"></script>
-<script src="app-backup.js?v=17.50.0"></script>
-<script src="app-voce.js?v=17.50.0"></script>
-<script src="app-memorie.js?v=17.50.0"></script>
-<script src="app-pornire.js?v=17.50.0"></script>
-<script src="app-clipuri.js?v=17.50.0"></script>
-<script src="app-scena.js?v=17.50.0"></script>
-<script src="app-logica.js?v=17.50.0"></script>
-<script src="app-credit.js?v=17.50.0"></script>
-<script src="app-scrise.js?v=17.50.0"></script>
-<script src="app-portrete.js?v=17.50.0"></script>
-<script src="app-import.js?v=17.50.0"></script>
-<script src="app-setari.js?v=17.50.0"></script>
-<script src="factory-core.js?v=17.50.0"></script>
-<script src="worlds-core.js?v=17.50.0"></script>
-<script src="factory-life.js?v=17.50.0"></script>
-<script src="catalog-core.js?v=17.50.0"></script>
-<script src="catalog.js?v=17.50.0"></script>
-<script src="worlds.js?v=17.50.0"></script>
-<script src="backup-zip.js?v=17.50.0"></script>
-<script src="living-core.js?v=17.50.0"></script>
-<script src="pregatire.js?v=17.50.0"></script>
-<script src="community.js?v=17.50.0"></script></body>
+<script src="jurnal.js?v=17.52.0"></script>
+<script src="native.js?v=17.52.0"></script>
+<script src="conversation-core.js?v=17.52.0"></script>
+<script src="memory-core.js?v=17.52.0"></script>
+<script src="app.js?v=17.52.0"></script>
+<script src="app-pastrare.js?v=17.52.0"></script>
+<script src="app-modele.js?v=17.52.0"></script>
+<script src="app-poze.js?v=17.52.0"></script>
+<script src="app-fidelitate.js?v=17.52.0"></script>
+<script src="app-cerere.js?v=17.52.0"></script>
+<script src="app-grupuri.js?v=17.52.0"></script>
+<script src="app-conversatie.js?v=17.52.0"></script>
+<script src="app-studio.js?v=17.52.0"></script>
+<script src="app-mesaje.js?v=17.52.0"></script>
+<script src="app-profil.js?v=17.52.0"></script>
+<script src="app-apel.js?v=17.52.0"></script>
+<script src="app-editor.js?v=17.52.0"></script>
+<script src="app-backup.js?v=17.52.0"></script>
+<script src="app-voce.js?v=17.52.0"></script>
+<script src="app-memorie.js?v=17.52.0"></script>
+<script src="app-pornire.js?v=17.52.0"></script>
+<script src="app-clipuri.js?v=17.52.0"></script>
+<script src="app-scena.js?v=17.52.0"></script>
+<script src="app-logica.js?v=17.52.0"></script>
+<script src="app-credit.js?v=17.52.0"></script>
+<script src="app-scrise.js?v=17.52.0"></script>
+<script src="app-portrete.js?v=17.52.0"></script>
+<script src="app-import.js?v=17.52.0"></script>
+<script src="app-vizor.js?v=17.52.0"></script>
+<script src="app-setari.js?v=17.52.0"></script>
+<script src="factory-core.js?v=17.52.0"></script>
+<script src="worlds-core.js?v=17.52.0"></script>
+<script src="factory-life.js?v=17.52.0"></script>
+<script src="catalog-core.js?v=17.52.0"></script>
+<script src="catalog.js?v=17.52.0"></script>
+<script src="worlds.js?v=17.52.0"></script>
+<script src="backup-zip.js?v=17.52.0"></script>
+<script src="living-core.js?v=17.52.0"></script>
+<script src="pregatire.js?v=17.52.0"></script>
+<script src="community.js?v=17.52.0"></script></body>
 </html>

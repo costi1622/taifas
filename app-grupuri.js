@@ -39,7 +39,7 @@ function back(){
 window.addEventListener('popstate', () => {
   if(call){ endCall(); return; }   // 8.5: Înapoi închide apelul
   if(stv){ closeStories(); history.pushState(history.state, ''); return; }   // 8.8: Înapoi închide story-ul
-  if(albumEl && !$('.viewer')){ if(!albumEl.closePreview?.()) closeAlbum(); history.pushState(history.state, ''); return; }
+  if(albumEl && !$('.viewer,.scrim')){ if(!albumEl.closePreview?.()) closeAlbum(); history.pushState(history.state, ''); return; }
   if(phoneEl && !$('.viewer')){ closePhone(); history.pushState(history.state, ''); return; }
   // intrarea-gardă de la pornire: Înapoi închide ce e deschis; abia pe Acasă, fără nimic deschis, iese din aplicație
   if(history.state && history.state.root){

@@ -1378,21 +1378,18 @@ async function viewImg(k, list, meta, vopt = {}){
     <div class="vbar"><button class="btn" id="vwFace" hidden>👤 Față</button><button class="btn" id="vwSave">⬇ Salvează</button>${canShareFiles() ? '<button class="btn" id="vwShare">↗️ Trimite</button>' : ''}<button class="btn" id="vwRef" hidden>📌 Reper</button><button class="btn" id="vwRe" hidden>🎲 Alta</button></div>`;
   document.body.appendChild(v);
   const img = v.querySelector('.vimg'), bg = v.querySelector('.vbg');
-  let sc = 1, tx = 0, ty = 0;
-  const apply = (anim) => { img.style.transition = anim ? 'transform .25s ease' : 'none'; img.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
-  const fit = () => { const r = img.getBoundingClientRect(); return r; };
+  let Z = null;
   async function load(i, dir){
     idx = (i + list.length) % list.length;
     const raw = /^(blob|data):/.test(String(list[idx]));   // 9.24: și variante încă nesalvate (adrese blob:)
     const u = raw ? list[idx] : await imgUrl(list[idx]); if(!u) return;
     v.querySelector('#vwSave').hidden = raw; const shb = v.querySelector('#vwShare'); if(shb) shb.hidden = raw;
     const fb = vopt.face && vopt.face[list[idx]]; v.querySelector('#vwFace').hidden = !fb; v.querySelector('#vwFace').textContent = '👤 Față';
-    img.style.transition = 'none'; img.style.opacity = '0';
+    img.style.opacity = '0';
     img.src = u; bg.style.backgroundImage = `url("${u}")`;
-    sc = 1; tx = dir ? dir * 60 : 0; ty = 0; apply();
+    Z.reset();
     await img.decode?.().catch(e => jErr(e,'load'));
-    // centrăm: originea transformării e colțul stânga-sus al imaginii afișate
-    requestAnimationFrame(() => { img.style.transition = 'transform .25s ease, opacity .2s'; img.style.opacity = '1'; tx = 0; apply(true); });
+    if(dir) Z.slide(dir); img.style.opacity = '1';
     v.querySelector('.vcount').textContent = list.length > 1 ? `${idx + 1} / ${list.length}` : '';
     const mt = meta[list[idx]];
     // 7.4: doar data și ora; scena (textul pentru generator) rămâne în apăsare lungă → „Ce scenă a ales”
@@ -1420,61 +1417,11 @@ async function viewImg(k, list, meta, vopt = {}){
   const sh = v.querySelector('#vwShare'); if(sh) sh.onclick = () => shareImage(list[idx]);
   // 9.24: „👤 Față”: mărește direct pe față (și înapoi la poza întreagă)
   v.querySelector('#vwFace').onclick = () => {
-    const fb = vopt.face && vopt.face[list[idx]], btn = v.querySelector('#vwFace'); if(!fb) return;
-    if(sc > 1){ sc = 1; tx = 0; ty = 0; apply(true); btn.textContent = '👤 Față'; return; }
-    sc = 1; tx = 0; ty = 0; apply();
-    const r = img.getBoundingClientRect(), ns = Math.max(1.5, Math.min(5, .55 * Math.min(innerWidth / (fb.w * r.width), innerHeight / (fb.h * r.height))));
-    const fx = (fb.x + fb.w / 2) * r.width, fy = (fb.y + fb.h / 2) * r.height;
-    sc = ns; tx = innerWidth / 2 - r.left - fx * ns; ty = innerHeight / 2 - r.top - fy * ns; apply(true); btn.textContent = '🧍 Tot corpul';
+    const fb = vopt.face && vopt.face[list[idx]]; if(!fb) return;
+    if(Z.sc > 1.01) Z.reset(260); else Z.toBox(fb); faceTxt();
   };
-  // gesturi: ciupit = zoom, tras = mutare (cu zoom) / glisare între poze (fără zoom), tras în jos = închide, dublu-tap = zoom 2,5×
-  const pts = new Map(); let start = null, lastTap = 0;
-  // poziția de bază (fără transformare) a imaginii; valabilă cât timp tx/ty sunt cele aplicate în DOM
-  const base = () => { const r = img.getBoundingClientRect(); return {l:r.left - tx, t:r.top - ty}; };
-  const zoomFrom = (st, b, ns, cx, cy) => {
-    ns = Math.max(1, Math.min(5, ns));
-    const ox = (cx - (b.l + st.tx)) / st.sc, oy = (cy - (b.t + st.ty)) / st.sc;     // punctul de sub degete, în coordonatele imaginii
-    sc = ns; tx = cx - b.l - ox * ns; ty = cy - b.t - oy * ns;
-    if(sc === 1){ tx = 0; ty = 0; }
-  };
-  img.addEventListener('pointerdown', e => {
-    img.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
-    if(pts.size === 1){
-      const now = Date.now();
-      if(now - lastTap < 280){ zoomFrom({sc, tx, ty}, base(), sc > 1 ? 1 : 2.5, e.clientX, e.clientY); apply(true); lastTap = 0; start = null; return; }
-      lastTap = now;
-      start = {x:e.clientX, y:e.clientY, tx, ty, sc};
-    } else if(pts.size === 2){
-      const [a, b] = [...pts.values()];
-      start = {pinch:true, d:Math.hypot(a.x - b.x, a.y - b.y), sc, cx:(a.x + b.x) / 2, cy:(a.y + b.y) / 2, tx, ty, b:base()};
-    }
-  });
-  img.addEventListener('pointermove', e => {
-    if(!pts.has(e.pointerId) || !start) return;
-    pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
-    if(start.pinch && pts.size >= 2){
-      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-      zoomFrom(start, start.b, start.sc * d / start.d, start.cx, start.cy); apply();
-    } else if(!start.pinch){
-      const dx = e.clientX - start.x, dy = e.clientY - start.y;
-      if(sc > 1){ tx = start.tx + dx; ty = start.ty + dy; }
-      else if(Math.abs(dx) > Math.abs(dy)){ tx = dx; ty = 0; }
-      else { ty = Math.max(0, dy); tx = 0; v.style.background = `rgba(0,0,0,${Math.max(.3, 1 - ty / 400)})`; }
-      apply();
-    }
-  });
-  const end = e => {
-    pts.delete(e.pointerId);
-    if(!start) return;
-    if(start.pinch){ if(pts.size < 2){ start = null; if(sc <= 1.02){ sc = 1; tx = 0; ty = 0; apply(true); } } return; }
-    const dx = e.clientX - start.x, dy = e.clientY - start.y; start = null;
-    v.style.background = '';
-    if(sc > 1) return;
-    if(Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) && list.length > 1){ load(idx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); return; }
-    if(dy > 120){ close(); return; }
-    tx = 0; ty = 0; apply(true);
-  };
-  img.addEventListener('pointerup', end); img.addEventListener('pointercancel', end);
+  const faceTxt = () => { v.querySelector('#vwFace').textContent = Z.sc > 1.01 ? '🧍 Tot corpul' : '👤 Față'; };
+  Z = pozaGest(v, img, {can:() => list.length > 1, onSwipe:d => { stopShow(); load(idx + d, d); }, onClose:() => close(), onTap:() => v.classList.toggle('curat'), onZoom:faceTxt});   // 17.51: aceleași gesturi peste tot
   load(idx);
 }
 
