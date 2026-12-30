@@ -2086,8 +2086,8 @@ async function reply(target, opts = {}){
     if(m.note) ctx.push({role:'user', text:m.note});
     // ora și ziua merg doar în ultimul mesaj al tău (nu în promptul de sistem, ca să rămână în cache)
     const lastU = [...ctx].reverse().find(x => x.role === 'user');
-    const inCall = opts.tag === 'apel' || !!call, fir = firNote(c, ch, idx, opts), think = talkNew(c) && !inCall && !opts.sched;   // 17.47: firul discuției + rândul ascuns (nu în apel: acolo contează viteza)
-    const nou = talkNew(c), ar = [nou ? talkNote(c, ch, idx, um, opts) : antiRepeat(ch, idx), fir, think ? gandAsk(opts) : ''].filter(Boolean).join('\n');   // 17.35
+    const inCall = opts.tag === 'apel' || !!call, fir = firNote(c, ch, idx, opts), think = (talkNew(c) || (duoOn(c) && S.talk !== 'vechi')) && !inCall && !opts.sched;   // 17.47: firul discuției + rândul ascuns (nu în apel: acolo contează viteza)
+    const nou = talkNew(c), ar = [nou ? talkNote(c, ch, idx, um, opts) : antiRepeat(ch, idx), fir, think ? gandAsk(opts, c) : ''].filter(Boolean).join('\n');   // 17.35
     if(lastU){
       // punctul de cache: ultimul mesaj al personajului dinaintea mesajului tău nou (istoricul de până acolo nu se mai schimbă)
       const li = ctx.lastIndexOf(lastU);
@@ -2165,7 +2165,7 @@ async function reply(target, opts = {}){
       const cut = think ? firCut(full, true) : {g:'', t:full}; let why = !cut.t.trim() && cut.g ? 'gol' : pace && !m.rec ? firSlip(c, ch, idx, cut.t) : '';
       full = cut.t; m.fir = {g:cut.g.slice(0, 260), n:fir.slice(0, 420)};
       if(why && lastU && !busy.signal.aborted) try{
-        const k = lastU._tail != null ? '_tail' : 'text', old = lastU[k], bare = old.replace(gandAsk(opts), '');
+        const k = lastU._tail != null ? '_tail' : 'text', old = lastU[k], bare = old.replace(gandAsk(opts, c), '');
         lastU[k] = bare + (why === 'gol' ? '\n\n(Scrie doar mesajul.)' : `\n\n(O primă variantă, „${plain(stripMood(full)).replace(/\s+/g, ' ').slice(0, 220)}”, n-a fost trimisă: ${why}. Scrie alt mesaj, care răspunde la ultimul lui mesaj.)`);
         const mt = {}, y = firCut(await stream(sysFor(c, ch), ctx, {max:LEN[S.len].max, signal:busy.signal, cid:c.id, meta:mt, tag:opts.tag, conv:!solo, hist, uc:proCache ? 'singurC' : ''}), true).t;
         lastU[k] = old; if(y.trim()){ full = y; Object.assign(meta, {model:mt.model, stop:mt.stop}); m.fir.r = why; }

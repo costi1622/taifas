@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.54.0';
+const APP_VER = '17.55.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
