@@ -84,8 +84,8 @@ const SKIN_SPOTS = /freckl|spot|blemish|acne|pimple|pockmark|redness|rosacea|sca
 // silueta în prima frază: motorul dă greutate mai ales primelor cuvinte
 const LEAD = {build:['', 'very slim', 'slim', '', 'full-figured', 'heavy, plus-size'], hips:['', 'narrow hips', '', '', 'wide hips', 'very wide hips'], bust:['', 'a small bust', '', 'a large bust', 'a very large, heavy bust', 'an extremely large, heavy bust']};
 function bodyLevels(c, id, scene){
-  const P = physRefOk(c) ? c.physRef.v : levelsFromText(writtenBody(c, id)), skip = physChangeAsked(scene), man = personWords(c, id).noun === 'man';
-  return {build:skip.has('build') ? 0 : P.build || 0, hips:skip.has('hips') ? 0 : P.hips || 0, bust:skip.has('bust') || man ? 0 : bustRefOk(c) ? c.bustRef.lvl : P.bust || 0};
+  const K = bodyKnown(c, id), skip = physChangeAsked(scene), man = personWords(c, id).noun === 'man';   // 17.59
+  return {build:skip.has('build') ? 0 : K.build, hips:skip.has('hips') ? 0 : K.hips, bust:skip.has('bust') || man ? 0 : K.bust};
 }
 function leadWords(c, id, scene, fr){
   if(!c || looksYoung(c) || fr && fr.faceOnly) return {adj:'', with:''};
@@ -108,12 +108,12 @@ function faceWords(c, id, scene){
 }
 function bodyWords(c, id, scene, fr){
   if(!c || looksYoung(c) || fr && fr.faceOnly) return '';
-  const P = physRefOk(c) ? c.physRef.v : {}, skip = physChangeAsked(scene), out = [];
+  const P = bodyKnown(c, id, true), skip = physChangeAsked(scene), out = [];
   if(!skip.has('build') && P.build) out.push(PHYS.build.w[P.build]);
   if(!skip.has('hips') && P.hips && !(fr && fr.k === 'close')) out.push(PHYS.hips.w[P.hips]);
-  const b = skip.has('bust') || personWords(c, id).noun === 'man' ? 0 : bustRefOk(c) ? c.bustRef.lvl : P.bust || 0;
-  if(b) out.push(BUST_WORDS[b] + (bustRefOk(c) && c.bustRef.note ? ' (' + c.bustRef.note + ')' : ''));
-  if(!P.build && !skip.has('build')){ const t = writtenBody(c, id); if(t) out.push(idCut(t, 200)); }
+  const b = skip.has('bust') || personWords(c, id).noun === 'man' ? 0 : P.bust;
+  if(b) out.push(BUST_WORDS[b] + (bustRefOk(c) && P.src.bust === 'măsurat' && c.bustRef.note ? ' (' + c.bustRef.note + ')' : ''));
+  if(!P.build && !skip.has('build') && bodyAdult(c) && !Object.keys(bodyOwnOf(c)).length){ const t = writtenBody(c, id); if(t) out.push(idCut(t, 200)); }
   return out.join('; ');
 }
 // ce ai scris tu la „Cum arată” și trăsăturile obligatorii: au prioritate peste orice
@@ -166,7 +166,7 @@ function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
   const wear = usual ? ` ${S1} wear${W.s} exactly the clothes from image 2: ${idCut(c.physRef.outfit, 320)}. The same garments, sleeve length, colors and patterns.` : c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
   const out = [
     `Photo of a ${[age ? age + '-year-old' : '', lead.adj].filter(Boolean).join(' ')} ${W.noun}${lead.with}, the same person as in image 1.`.replace(/ {2,}/g, ' '),
-    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build, head-to-shoulder ratio and proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes follow its outline.${opt.chatBodyRef?.seated ? ` In image 2 ${W.she || 'the person'} is seated; only the build and the proportions come from it, not the position. In this photo ${W.she || 'the person'} stands upright on both feet, with straight legs.` : ''}` : body ? `Body: ${body}.` : '',
+    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build, head-to-shoulder ratio and proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. Clothes follow its outline and volume.${opt.chatBodyRef?.seated ? ` In image 2 ${W.she || 'the person'} is seated; only the build and the proportions come from it, not the position. In this photo ${W.she || 'the person'} stands upright on both feet, with straight legs.` : ''}` : body ? `Body: ${body}.` : '',
     `The face, skin tone and hair are identical to image 1.${looks}${hair}${wear || !CLOTHES_SAID.test(scene) ? '' : ' The outfit is the one in the scene.'}`,
     [face && 'Face: ' + face, eyes && upFirst(eyes)].filter(Boolean).join('. '),
     own && 'Always true: ' + own,
@@ -280,7 +280,8 @@ async function bodyOnNeutral(blob, key){
 }
 async function profileBodyRef(c){
   const b = c && c.photo ? await DB.get(c.photo).catch(e => (jErr(e,'profileBodyRef'),null)) : null;
-  return b ? {blob:await headHide(await bodyOnNeutral(b, 'n:' + c.photo), 'hn:' + c.photo), pose:'full', full2:null, profile:true} : null;
+  if(!b) return null; const raw = await bodyOnNeutral(b, 'n:' + c.photo);
+  return {blob:await headHide(raw, 'hn:' + c.photo), raw, pose:'full', full2:null, profile:true};
 }
 
 /* ── întrebările cu imagini puse lui Claude ── */
@@ -443,8 +444,18 @@ async function sendRequest(c, shot, signal, fix, opt, id, fr, R){
   const second = imgs[1] || null;
   const extra = imgs.slice(2);
   const o = {model:R.model, p1:alone, one:R.face, why:opt.why || 'chat', size:opt.size, px1:1024, px2:1024, multi:opt.multi || (opt.chatIdentity && pairOn(c) ? 2 : 0), extra, force:{two:!!second, px:1024}};
+  /* 17.59: două feluri de a cere aceeași poză, alese după siluetă și față; după o corecție de corp, amândouă pornesc de la omul întreg */
+  const pair = !opt.multi && !!opt.chatIdentity && pairOn(c), plan = second && !opt.multi && opt.chatIdentity && wholeOk(c, R, fr, opt) ? wayPlan(fix, pair) : null;
+  if(plan && plan.includes('w')){
+    const W = personWords(c, id), wt = wholeText(text, !(opt.usualOutfit && c.physRef && c.physRef.outfit) && CLOTHES_SAID.test(requestScene(shot, opt, c.name, W.noun)));
+    const ask = way => genImage(way === 'w' ? wt : text, way === 'w' ? R.body.raw : R.face, signal, way === 'w' ? R.face : second, {...o, multi:0});
+    const same = plan.length === 2 && plan[0] === plan[1], got = same ? (await (async () => { const x = await genImage(wt, R.body.raw, signal, R.face, {...o, multi:2}); return (Array.isArray(x) ? x : [x]).map(b => ({i:0, b})); })()) : await twoWays(plan.map(w => () => ask(w)));
+    const p = got.length > 1 ? await pairPick(c, got.map(x => x.b), shot, body, signal) : {blob:got[0].b, all:null, n:0}, way = plan[got[p.n].i];
+    if(got.length > 1){ addUsage(c.id, imgPrice(), 'img', null, 'poze'); if(!same && p.fig && p.fig.best >= 0) wayNote(way); }
+    return {prompt:way === 'w' ? wt : text, blob:p.blob, fd:p.fd ?? undefined, ...(p.all ? {pair:p.all} : {}), engine:'creator', refs:way === 'w' ? 'omul întreg + ' + refs.replace(/ \+ corp: [^+]*(?= \+|$)/, '') : refs, sref:!!place};
+  }
   let blob = await genImage(second ? text : alone, R.face, signal, second, o);
-  if(Array.isArray(blob) && !opt.multi){ const p = await pairPick(c, blob, shot); if(blob.length > 1) addUsage(c.id, imgPrice(), 'img', null, 'poze'); return {prompt:second ? text : alone, blob:p.blob, fd:p.fd ?? undefined, pair:p.all, engine:'creator', refs, sref:!!place}; }   // 17.57
+  if(Array.isArray(blob) && !opt.multi){ const p = await pairPick(c, blob, shot, body, signal); if(blob.length > 1) addUsage(c.id, imgPrice(), 'img', null, 'poze'); return {prompt:second ? text : alone, blob:p.blob, fd:p.fd ?? undefined, pair:p.all, engine:'creator', refs, sref:!!place}; }   // 17.57
   if(Array.isArray(blob)) return {prompt:text, blob:blob[0], blobs:blob, engine:'creator', refs, sref:!!place};
   let tried = false;
   if(!opt.bounded && !opt.publishDirect && !idBoostOn(c, opt)){

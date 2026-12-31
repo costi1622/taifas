@@ -1070,7 +1070,7 @@ async function bodyRefFor(c, shot, opt = {}){
   if(dressed && (opt.chatIdentity ? opt.chatBodyRef?.source === 'profile' || !Object.hasOwn(opt,'chatBodyRef') && profileBodyWins(c,framingOf(shot).k) : profileBodyWins(c,framingOf(shot).k))){ const p = await profileBodyRef(c); if(p) return p; }   // 17.27
   if(opt.chatIdentity){
     const ref = await chatBodyReference(c,opt);
-    if(ref && dressed) return {blob:await headHide(await bodyOnNeutral(ref.b,'n:'+ref.k),'hn:'+ref.k),pose:ref.pose || 'full',full2:null};
+    if(ref && dressed){ const raw = await bodyOnNeutral(ref.b,'n:'+ref.k); return {blob:await headHide(raw,'hn:'+ref.k),raw,pose:ref.pose || 'full',full2:null}; }
     return ref ? {blob:await headHide(await wholeRef(ref.b),'chat-body:'+ref.k),pose:ref.pose || 'full',full2:null} : null;
   }
   if(!primary && rwFor('ancorat')){const r=await viBodyFallback(c);if(r)return {blob:await headHide(await wholeRef(r.b),'vi-body:'+r.k),pose:'full',full2:null};}
@@ -1562,6 +1562,7 @@ function kitState(c){
       add('corpNou', '🔄 Reperele, după corpul nou', !st, st ? st + (st === 1 ? ' reper de refăcut' : ' repere de refăcut') + ' (până atunci rămân cele vechi)' : 'toate făcute pentru corpul de acum'); }
     { const L = [...sheetOf(c), ...bsheetOf(c)], ex = L.filter(x => x.ex === x.k).length, out = L.filter(x => x.exBad).length;   // 17.57
       add('oglinda', '🪞 Știe cum arată', infOk(c), infOk(c) ? c.infat.s || 'citit din poza de profil' : 'se citește din poza de profil', false);
+      { const K = bodyKnown(c), T = BODY_KEYS.filter(k => K[k] && !(k === 'bust' && personWords(c).noun === 'man')).map(k => BODY_SIZE_RO[k][0].toLowerCase() + ' ' + BODY_SIZE_RO[k][1][K[k]]); if(bodyAdult(c)) add('marimi', '📏 Mărimile corpului', !!K.build, T.length ? T.join(' · ') : 'nu se știu: alege-le din ⋯ → „Cum știe că arată”', false, !K.build); }   // 17.59
       if(L.length) add('examen', '🔎 Reperele, puse lângă profil', ex === L.length, `${ex} din ${L.length} verificate` + (out ? ` · ${out} ${out === 1 ? 'scos' : 'scoase'}` : ''), false, out > 0); }
     { const fbm = fb && c.faceBox.multi; add('pasaport2', '🪪 Trăsăturile verificate pe toate pozele', !!fbm && c.faceBox.multi === passKey(c), fbm ? (c.faceBox.multi === passKey(c) ? 'din ' + (c.faceBox.multiN || 2) + ' poze' : 'se recitesc după pozele noi') : 'după fișă', sv > 0, !!fbm && c.faceBox.multi !== passKey(c)); }   // 17.25.1: citite, dar dinaintea unui reper nou = de reîmprospătat, nu lipsă (înainte, un reper în plus scădea nota)   // 9.99 (4)
     if(looksYoung(c)) add('fisaCorp', '🧍 Fișa corpului', false, 'oprită: nu pare clar adult(ă)', false, true); else

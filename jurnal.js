@@ -62,6 +62,7 @@
     add('Data', when(Date.now())); add('Telefon', navigator.userAgent); add('Ecran', innerWidth + '×' + innerHeight + ' @' + devicePixelRatio); add('Internet', navigator.onLine ? 'da' : 'nu');
     add('Recunoașterea feței', get(() => tfBeRO() + (tfStalled ? ', blocată' : '')));
     add('Poze', get(() => S.imgProv === 'none' ? 'oprite' : 'Runware')); add('Personaje', get(() => chars.length));
+    add('Corpul în poze', get(() => { const w = wayStat(), r = c => physNo(c) || audNo(c) || figNo(c); return `omul întreg întâi ${w.w} · fața întâi ${w.f} · mărimi necunoscute ${chars.filter(bodyGap).length} · refuz la corp ${chars.filter(r).length}`; }));   // 17.59
     add('Ultima eroare Runware', get(() => S.rwLastErr ? when(S.rwLastErr.at) + ' · ' + clean(S.rwLastErr.msg) : ''));
     try{ const e = await navigator.storage.estimate(); add('Spațiu', Math.round(e.usage / 1048576) + ' MB din ' + Math.round(e.quota / 1048576) + ' MB'); }catch(e){}
     try{ add('Copii în telefon', (await caches.keys()).join(', ')); }catch(e){}

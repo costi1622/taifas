@@ -73,11 +73,12 @@ const infShort = c => infOk(c) && c.infat.s ? c.infat.s : '';
 function infSheet(c){
   const x = infOk(c) ? c.infat : null;
   openSheet(`<h4>🪞 Cum știe că arată ${esc(c.name)}</h4><div class="pad infs"><p class="hint">${x ? 'Citit din poza de profil. Personajul ține cont de asta în conversații, iar pozele se verifică după ea. Poți corecta.' : 'Se citește singur din poza de profil când îi scrii. Îl poți citi și acum.'}</p>
-    <textarea id="infT" rows="${x ? 14 : 6}" maxlength="2600" aria-label="Cum arată" placeholder="Părul, fața, vârsta, corpul, hainele…">${esc(x ? x.t : '')}</textarea>
+    <textarea id="infT" rows="${x ? 8 : 5}" maxlength="2600" aria-label="Cum arată" placeholder="Părul, fața, vârsta, corpul, hainele…">${esc(x ? x.t : '')}</textarea>
     <label for="infS">Pe scurt, cum îl văd ceilalți din grup</label><input id="infS" maxlength="200" value="${esc(x ? x.s : '')}">
+    <div id="infBody">${bodyOwnHTML(c)}</div>
     <div class="btns"><button class="btn" id="infGo" ${c.photo ? '' : 'disabled'}>${x ? 'Citește din nou poza' : 'Citește poza'}</button><button class="btn pri" id="infOkB">Salvează</button></div></div>`);
   $('#infGo').onclick = async e => { const b = e.currentTarget; if(!aiReady()){ toast('Adaugă cheia în Setări.'); return; } b.disabled = true; b.textContent = 'Citesc poza…'; const old = c.infat; try{ const r = await infRead(c, true); if(!r) throw new Error('poza de profil nu se poate citi'); if(b.isConnected){ closeSheet(); infSheet(c); } }catch(x2){ jErr(x2, 'infSheet'); c.infat = old; toast('Nu a reușit: ' + String(x2.message || x2).slice(0, 160), 5000); if(b.isConnected){ b.disabled = false; b.textContent = 'Reîncearcă'; } } };
-  $('#infOkB').onclick = async () => { const t = $('#infT').value.trim(), s = $('#infS').value.replace(/\s+/g, ' ').trim(); if(!t) delete c.infat; else c.infat = {v:INF_V, k:infKey(c), t, s, en:(c.infat && c.infat.en) || {}, at:Date.now(), own:true}; await saveChars(); closeSheet(); toast('✓ Știe de la mesajul următor.', 2600); };
+  $('#infOkB').onclick = async () => { bodyOwnSave(c, $('#infBody')); const t = $('#infT').value.trim(), s = $('#infS').value.replace(/\s+/g, ' ').trim(); if(!t) delete c.infat; else c.infat = {v:INF_V, k:infKey(c), t, s, en:(c.infat && c.infat.en) || {}, at:Date.now(), own:true}; await saveChars(); closeSheet(); toast('✓ Știe de la mesajul următor.', 2600); };
 }
 
 /* ═════════ examenul reperelor ═════════ */
@@ -138,9 +139,11 @@ async function refExam(c, o = {}){
 /* ═════════ poza din chat ═════════ */
 /* Două variante din aceeași cerere; rămâne cea mai apropiată de profil: fața, apoi culorile părului, ochilor și tenului, apoi lățimea corpului. */
 const pairOn = c => S.pair !== 'off' && rwCapLeft() >= rwPer() * 4 && (c.stil || 'photo') === 'photo';
-async function pairPick(c, blobs, shot){
+async function pairPick(c, blobs, shot, ref, signal){
+  const figP = framingOf(shot).k === 'close' || framingOf(shot).faceOnly || exposureMode(shot) !== 'clothed' || physChangeAsked(shot).size ? null : pairFigure(c, blobs, ref, signal); if(figP) figP.catch(e => jErr(e, 'pairPick'));   // 17.59: și silueta, pusă lângă reper
   const rows = []; for(const b of blobs){ const d = faceHidden(shot) ? null : (await localFace(b, c).catch(e => (jErr(e, 'pairPick'), {d:null}))).d, lk = await lookOf(c, b, shot), w = await frameOf(c, b); rows.push({b, d, s:(d ?? .62) + Math.min(.12, lk && lk.pen || 0) + (w > 1 ? Math.min(.15, (w - 1) * .4) : 0)}); }
-  rows.sort((a, b) => a.s - b.s); return {blob:rows[0].b, fd:rows[0].d, all:rows.map(r => r.d == null ? null : idPct(r.d))};
+  const fig = figP ? await figP : null; rows.forEach((r, i) => { r.n = i; r.s += figPen(fig, i); });
+  rows.sort((a, b) => a.s - b.s); return {n:rows[0].n, fig, blob:rows[0].b, fd:rows[0].d, all:rows.map(r => r.d == null ? null : idPct(r.d))};
 }
 /* La recepție: părul, ochii, tenul și semnele, lângă fața din profil. Vântul, un coc sau o căciulă nu sunt greșeli. */
 const LOOK_FIX = {hair:c => `The hair is exactly the hair from image 1${infHairEn(c) ? ': ' + infHairEn(c).replace(/[.\s]+$/, '') : ''}.`, eyes:c => `The eyes have exactly the colour and shape from image 1${c.infat && c.infat.en && c.infat.en.eyes ? ': ' + c.infat.en.eyes : ''}.`, skin:c => `The skin tone is exactly the one from image 1${c.infat && c.infat.en && c.infat.en.skin ? ': ' + c.infat.en.skin : ''}.`};
