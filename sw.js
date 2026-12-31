@@ -1,13 +1,13 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const VER = '17.59.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
+const VER = '17.60.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
 const CACHE = 'taifas2-' + VER;
 // 17.24.1: modelele din vendor/ (~45 MB) au cache propriu, păstrat între versiuni; amprenta se schimbă doar când se schimbă fișierele
 const VENDOR = '86760a5c71';                    // scris de tools/sync-version.mjs — nu edita manual
 const MODELS = 'taifas-modele-' + VENDOR;
 const SHELL = ['./', './index.html', './version.json', './community.html?v=' + VER,
-  ...['jurnal.js', 'backup-zip.js', 'living-core.js', 'native.js', 'conversation-core.js', 'memory-core.js', 'pregatire.js', 'app.js', 'app-pastrare.js', 'app-modele.js', 'app-poze.js', 'app-fidelitate.js', 'app-cerere.js', 'app-grupuri.js', 'app-conversatie.js', 'app-studio.js', 'app-mesaje.js', 'app-profil.js', 'app-apel.js', 'app-editor.js', 'app-backup.js', 'app-voce.js', 'app-memorie.js', 'app-pornire.js', 'app-clipuri.js', 'app-scena.js', 'app-logica.js', 'app-legaturi.js', 'app-infatisare.js', 'app-corp.js', 'app-credit.js', 'app-scrise.js', 'app-android.js', 'app-portrete.js', 'app-import.js', 'app-vizor.js', 'app-setari.js', 'factory-core.js', 'factory-life.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'fir-fata.js', 'worlds.css', 'bloc.css', 'fabrica.css'].map(f => './' + f + '?v=' + VER),
+  ...['jurnal.js', 'backup-zip.js', 'living-core.js', 'native.js', 'conversation-core.js', 'memory-core.js', 'pregatire.js', 'app.js', 'app-pastrare.js', 'app-modele.js', 'app-poze.js', 'app-fidelitate.js', 'app-cerere.js', 'app-grupuri.js', 'app-conversatie.js', 'app-studio.js', 'app-mesaje.js', 'app-profil.js', 'app-apel.js', 'app-editor.js', 'app-backup.js', 'app-voce.js', 'app-memorie.js', 'app-pornire.js', 'app-clipuri.js', 'app-scena.js', 'app-logica.js', 'app-legaturi.js', 'app-infatisare.js', 'app-corp.js', 'app-tinuta.js', 'app-credit.js', 'app-scrise.js', 'app-android.js', 'app-portrete.js', 'app-import.js', 'app-vizor.js', 'app-setari.js', 'factory-core.js', 'factory-life.js', 'worlds-core.js', 'catalog-core.js', 'catalog.js', 'worlds.js', 'community.js', 'fir-fata.js', 'worlds.css', 'bloc.css', 'fabrica.css'].map(f => './' + f + '?v=' + VER),
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './icon-180.png', './img/fabrica-hale.jpg',
   './fonts/pjs-latin.woff2', './fonts/pjs-latin-ext.woff2', './fonts/pjs-latin-italic.woff2', './fonts/pjs-latin-ext-italic.woff2',
   ...['bsd-latin-800', 'bsd-latin-ext-800', 'bc-latin-600', 'bc-latin-ext-600', 'bc-latin-700', 'bc-latin-ext-700', 'lit-latin-400', 'lit-latin-ext-400', 'lit-latin-400i', 'lit-latin-ext-400i'].map(f => './fonts/' + f + '.woff2')];

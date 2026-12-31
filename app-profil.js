@@ -677,7 +677,7 @@ function planPrefetch(c, ch, spont, clip = null){
   try{
     if(!aiReady() || S.imgProv === 'none' || duoOn(c) || (spont && !canAutoPhoto(c)) || (!spont && !canRequestPhoto(c))) return;
     if(planPre) planPre.ac.abort();
-    const promised = clip ? clip.frame : spont && ch.nextShot ? ch.nextShot.t : '', ac = new AbortController();
+    const promised = clip ? clip.frame : saidShot(ch, spont), ac = new AbortController();
     const p = planShot(c, ch, {promised, exclude:null, signal:ac.signal, together:false, requestedExposure:chatPhotoExposure(ch, null), solo:!spont, clip}).catch(e => (jErr(e,'planPrefetch'),null));
     planPre = {key:planPreKey(c, ch, spont, clip ? JSON.stringify(clip) : promised), p, ac, at:Date.now(), t0:performance.now()};
   }catch(e){jErr(e,'planPrefetch'); planPre = null; }
@@ -720,7 +720,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
   saveChat(c0, ch).catch(e => jErr(e,'askPhoto0'));
   let reviewScene = '', published = false;
   try{
-    const promised = opt.communityVisit ? 'A fully clothed candid photograph of the character in her apartment during the current visit' + (window.TaifasCommunity?.apartmentEn?.(opt.visitHost) ? ' (' + window.TaifasCommunity.apartmentEn(opt.visitHost) + ')' : '') + ', natural light, original proportions.' : !target && (spont || opt.useShot) && ch.nextShot ? ch.nextShot.t : '';      // descrierea scrisă chiar de personaj când a trimis poza   // 13.8: sau scenariul video ales
+    const promised = opt.communityVisit ? 'A fully clothed candid photograph of the character in her apartment during the current visit' + (window.TaifasCommunity?.apartmentEn?.(opt.visitHost) ? ' (' + window.TaifasCommunity.apartmentEn(opt.visitHost) + ')' : '') + ', natural light, original proportions.' : target || (duo || opt.clip) && !spont && !opt.useShot ? '' : saidShot(ch, !!(spont || opt.useShot));      // descrierea scrisă chiar de personaj când a trimis poza   // 13.8: sau scenariul video ales
     if(promised && !opt.communityVisit) delete ch.nextShot;
     let shot, where = null, asked = [], together = !!(opt.together || (target && target.together)) && !!S.userPhoto; let sceneOpt = {};   // 10.1
     const tm = {t0:performance.now(), s:{}};   // 9.86 (g): cronometrul pașilor
@@ -748,7 +748,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
       if(!edited){ const r = await makeScenePhoto(cx, shot, busy.signal, {together:false, asked}); edited = r; }
     }
     else if(target && mode === 'same' && target.scene){
-      where = target.where || null; asked = target.asked || []; shot = exposureMode(target.scene) === 'clothed' && !asked.some(x => DRINK_ANY.test(x)) ? stripDrinks(target.scene) || target.scene : target.scene; sceneOpt = await sceneOptSame(c, target, opt); if(target.usualOutfit) sceneOpt.usualOutfit = true; pjNote(target.requestedExposure);
+      where = target.where || null; asked = target.asked || []; shot = exposureMode(target.scene) === 'clothed' && !asked.some(x => DRINK_ANY.test(x)) ? stripDrinks(target.scene) || target.scene : target.scene; sceneOpt = await sceneOptSame(c, target, opt); if(target.usualOutfit) sceneOpt.usualOutfit = true; if(target.wear) sceneOpt.wear = target.wear; pjNote(target.requestedExposure);
       if(duoBoth){
         peopleIn = target.people || {duo:true,self:true,names:[duoNm(c0, 1 - who)]};
         remake = fix => duoBothPhoto(c0, who, shot, busy.signal, asked, fix); group = [{name:c.name, c}, {name:duoNm(c0, 1 - who), c:duoChar(c0, 1 - who)}];
@@ -776,7 +776,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
       const standard = standardChatPhoto(c,pl.shot,{chatIdentity:!!(c.photo && !pl.together && !duoBoth && !pl.people?.length),requestedExposure:pl.requestedExposure});
       if(!standard){ const tC = performance.now(); pl = await framePreview(c, ch, m, pl, {spont, target, mode, promised, together, signal:busy.signal}); const dC = performance.now() - tC; if(dC > 300) tm.s.cadru = dC; }
       sceneOpt = await sceneOptOf(c, ch, m, pl, pl.together, standard);
-      if(pl.composition) sceneOpt.composition = pl.composition; if(pl.usual) sceneOpt.usualOutfit = true;
+      if(pl.composition) sceneOpt.composition = pl.composition; if(pl.usual) sceneOpt.usualOutfit = true; if(pl.wear) sceneOpt.wear = pl.wear;
       shot = pl.shot; where = pl.where; together = pl.together; asked = pl.asked || []; if(!pl.faceOnly && !isDetailPhoto(shot)) shot = giftDetail(c, shot, where);
       // 9.56: leagă cererea explicită de expunere din ultimele mesaje de fotografia generată, chiar dacă planificatorul a omis-o.
       const requestedExposure = pl.requestedExposure || 'clothed';
@@ -894,7 +894,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     if(editLog){ m.edits = (m.edits || []).concat(editLog).slice(-10); if(editLog.auto) toast('✏️ Editarea pozei n-a schimbat destul, așa că am făcut-o din nou cu modificarea.', 4000); }   // 9.40
     m.img = k; m.prompt = prompt; m.scene = shot; if(where) m.where = where; if(asked.length) m.asked = asked; else delete m.asked; if(together) m.together = true; else delete m.together; if(check) m.check = check; else delete m.check;
     published = true;
-    if(sceneOpt.usualOutfit) m.usualOutfit = true; else delete m.usualOutfit;
+    if(sceneOpt.usualOutfit) m.usualOutfit = true; else delete m.usualOutfit; if(sceneOpt.wear && !editLog) m.wear = sceneOpt.wear; else delete m.wear;
     if(sceneOpt.composition) m.photoComposition = sceneOpt.composition; else delete m.photoComposition;
     if(sceneOpt.requestedExposure) m.requestedExposure = sceneOpt.requestedExposure; else delete m.requestedExposure;
     addUsage(c0.id, imgPrice(), 'img'); if(duo){ m.who = who; if(duoBoth) m.duoBoth = true; else delete m.duoBoth; }

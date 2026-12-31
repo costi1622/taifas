@@ -163,7 +163,8 @@ function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
   const hair = photoHairAllowsMoisture(scene) ? '' : ' The hair keeps the color, length, texture and volume from image 1.';
   const marks = visibleMarks(c, id, scene, fr).filter(x => !own.includes(x));
   const usual = !!(opt.usualOutfit && refs.body && physRefOk(c) && c.physRef.outfit && !c.outfitLock);   // 17.43
-  const wear = usual ? ` ${S1} wear${W.s} exactly the clothes from image 2: ${idCut(c.physRef.outfit, 320)}. The same garments, sleeve length, colors and patterns.` : c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
+  const worn = usual ? '' : wearOf(c, opt);   // 17.60
+  const wear = worn ? wearLine(worn, W, !!refs.body) : usual ? ` ${S1} wear${W.s} exactly the clothes from image 2: ${idCut(c.physRef.outfit, 320)}. The same garments, sleeve length, colors and patterns.` : c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
   const out = [
     `Photo of a ${[age ? age + '-year-old' : '', lead.adj].filter(Boolean).join(' ')} ${W.noun}${lead.with}, the same person as in image 1.`.replace(/ {2,}/g, ' '),
     refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build, head-to-shoulder ratio and proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. Clothes follow its outline and volume.${opt.chatBodyRef?.seated ? ` In image 2 ${W.she || 'the person'} is seated; only the build and the proportions come from it, not the position. In this photo ${W.she || 'the person'} stands upright on both feet, with straight legs.` : ''}` : body ? `Body: ${body}.` : '',
@@ -447,7 +448,7 @@ async function sendRequest(c, shot, signal, fix, opt, id, fr, R){
   /* 17.59: două feluri de a cere aceeași poză, alese după siluetă și față; după o corecție de corp, amândouă pornesc de la omul întreg */
   const pair = !opt.multi && !!opt.chatIdentity && pairOn(c), plan = second && !opt.multi && opt.chatIdentity && wholeOk(c, R, fr, opt) ? wayPlan(fix, pair) : null;
   if(plan && plan.includes('w')){
-    const W = personWords(c, id), wt = wholeText(text, !(opt.usualOutfit && c.physRef && c.physRef.outfit) && CLOTHES_SAID.test(requestScene(shot, opt, c.name, W.noun)));
+    const W = personWords(c, id), wt = wholeText(text, !(opt.usualOutfit && c.physRef && c.physRef.outfit) && (!!wearOf(c, opt) || CLOTHES_SAID.test(requestScene(shot, opt, c.name, W.noun))));
     const ask = way => genImage(way === 'w' ? wt : text, way === 'w' ? R.body.raw : R.face, signal, way === 'w' ? R.face : second, {...o, multi:0});
     const same = plan.length === 2 && plan[0] === plan[1], got = same ? (await (async () => { const x = await genImage(wt, R.body.raw, signal, R.face, {...o, multi:2}); return (Array.isArray(x) ? x : [x]).map(b => ({i:0, b})); })()) : await twoWays(plan.map(w => () => ask(w)));
     const p = got.length > 1 ? await pairPick(c, got.map(x => x.b), shot, body, signal) : {blob:got[0].b, all:null, n:0}, way = plan[got[p.n].i];
