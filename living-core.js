@@ -243,7 +243,7 @@
       const t = sl * SLOT + SLOT / 2;
       const acts = {};
       for(const p of people){
-        const a = acts[p.id] = activity(p.prof, t, p.id);
+        const a = acts[p.id] = (opt.at && opt.at(p.id, t)) || activity(p.prof, t, p.id);   // 17.64: cine e la un eveniment nu e și pe scară
         state.res[p.id] = mood(state.res[p.id], p.prof, t, a);
         if(['work', 'church', 'season', 'family', 'errand'].includes(a.kind) && !(a.kind === 'work' && p.prof.occ === 'day')){
           const set = notable.get(p.id) || new Set(); set.add(a.text.replace(/ \(tura de (zi|noapte)\)/, m => m)); notable.set(p.id, set);

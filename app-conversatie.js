@@ -350,7 +350,7 @@ function turnExtras(c, ch, opts = {}){
   if(!opts.cont) x += giftExtras(c);
   const start = firRun(ch).filter(m => m.role === 'ai').length < 2;   // 17.47: știrile din viața ei intră la începutul discuției, nu în mijlocul subiectului tău
   if(start) x += socialExtras(c, opts);
-  x += lifeExtras(c, opts, start);
+  x += lifeExtras(c, opts, start) + (window.TaifasEv?.turnNote(c) || '');   // 17.64
   x += firLife(c, ch, lifeNow(c));   // 17.47: o dată pe discuție, nu la fiecare mesaj
   // „acum o săptămână / o lună / un an”: o amintire, o singură dată
   const ago = [[7, 'o săptămână'], [30, 'o lună'], [365, 'un an']];
