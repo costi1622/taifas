@@ -679,7 +679,7 @@ function gSharedSys(g, gc = gchat, speaker = null){
     `Scrii replici într-o conversație de grup pe telefon între ${u} și personajele: ${ms.map(c => c.name).join(', ')}. La fiecare cerere afli ce personaj ești acum; scrii DOAR replica acelui personaj, în stilul lui, și rămâi mereu în personaj. Nu spui că ești un AI.`,
     giPrompt(g),
     ...ms.map(c => { const facts = ''; 
-      return [`## ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}${c.city ? ', din ' + c.city : ''}`, !speaker && c.persona && `Cine e: ${longCast ? briefOf(c, 500) : c.persona}`, !speaker && c.speech && `Cum vorbește: ${c.speech}`, !speaker && c.aspect && `Cum arată: ${String(c.aspect).slice(0, 700)}`,
+      return [`## ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}${c.city ? ', din ' + c.city : ''}`, !speaker && c.persona && `Cine e: ${longCast ? briefOf(c, 500) : c.persona}`, !speaker && c.speech && `Cum vorbește: ${c.speech}`, !speaker && !c.aspect && infShort(c) && `Cum arată: ${infShort(c)}`, !speaker && c.aspect && `Cum arată: ${String(c.aspect).slice(0, 700)}`,
         `Relația cu ${u}: ${relOf(c).name}. ${liv(g) ? String(relOf(c).how || '').replace(/;?\s*pui întrebări[^.;]*/gi, '').trim() : relOf(c).how}.`,
         g.communityKey && window.TaifasCommunity?.canon?.(c, 'group'), g.factoryKey && window.TaifasFabrica?.canon?.(c, 'group'), facts && `Ce știe ${c.name} despre ${u} (din conversațiile lor):\n${facts}`].filter(Boolean).join('\n'); }),
     `## Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}: cum se cunosc între ele\n${pairs.join('\n') || '-'}\nSe vorbesc ca oameni care se știu: pe nume (sau cum se alintă), știu cum e fiecare, fac aluzie la ce au trăit împreună; nu vă prezentați și nu vă întrebați lucruri pe care le-ați ști deja.`,

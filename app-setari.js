@@ -3,7 +3,7 @@
 const aiReady = () => hasKey('anthropic');
 const FIELDS = {stElKey:'elKey', stKey:'key', stModel:'model', stUser:'userName', stAbout:'userAbout', stBday:'userBday',
   stRwKey:'rwKey'};
-const SEGS = {stTalk:'talk', stCallReal:'callReal', stRwCap:'rwCap', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stTypeReal:'typeReal', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stPov:'pov', stShotPrev:'shotPrev'};
+const SEGS = {stTalk:'talk', stCallReal:'callReal', stRwCap:'rwCap', stPair:'pair', stRegen:'regen3', stFx:'fx', stFeed:'feed', stStory:'story', stSky:'sky', stCtx:'ctxN', stVmsg:'vmsg', stJrn:'jrn', stTheme:'theme', stLen:'len', stFont:'font', stImg:'imgProv', stSugg:'sugg', stPro:'pro', stVoice:'voice', stSpont:'spont', stBkEvery:'bkEvery', stTypeReal:'typeReal', stPhotoModel:'photoModel', stPeople:'people', stChatMode:'chatMode', stRpStyle:'rpStyle', stPalette:'palette', stSmart:'smart', stLenAuto:'lenAuto', stPov:'pov', stShotPrev:'shotPrev'};
 SEGS.stVoiceReal = 'voiceReal';   // 12.9
 SEGS.stVid = 'vid'; SEGS.stVidQ = 'vidQ'; SEGS.stVidS = 'vidS';   // 13.5
 SEGS.stThink = 'think'; SEGS.stCallIn = 'callIn'; SEGS.stCallSee = 'callSee'; SEGS.stCallBarge = 'callBarge';

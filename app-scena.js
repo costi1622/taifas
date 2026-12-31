@@ -21,7 +21,7 @@ function sceneCast(g, gc, ms, mentioned, first = []){   // la blocuri mari: cine
   return [...new Set([...mentioned, ...first, ...rank.filter(c => spoke.has(c.id)), ...rank])].slice(0, SCENE_CAST);
 }
 const sceneVoice = c => { const v = c.voce && voiceFit(c) ? c.voce : null; return v ? [v.r && 'Ritm: ' + v.r, v.v && 'Vorbe de-ale lui, rar: ' + v.v, v.n && 'N-ar scrie niciodată: ' + v.n].filter(Boolean).join('. ') : ''; };
-const sceneWho = (c, g, long) => [`### ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}`, c.persona && `Cine e: ${briefOf(c, long)}`, c.speech && `Cum vorbește: ${String(c.speech).slice(0, 320)}`, sceneVoice(c).slice(0, 420), `Relația cu ${S.userName.trim() || 'utilizatorul'}: ${relOf(c).name}.`,
+const sceneWho = (c, g, long) => [`### ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}`, c.persona && `Cine e: ${briefOf(c, long)}`, c.speech && `Cum vorbește: ${String(c.speech).slice(0, 320)}`, sceneVoice(c).slice(0, 420), infShort(c) && `Cum arată: ${infShort(c)}.`, `Relația cu ${S.userName.trim() || 'utilizatorul'}: ${relOf(c).name}.`,
   g.communityKey && String(window.TaifasCommunity?.canon?.(c, 'group') || '').slice(0, 420), g.factoryKey && String(window.TaifasFabrica?.canon?.(c, 'group') || '').slice(0, 420)].filter(Boolean).join('\n');
 function gSceneSys(g, gc, cast, all){
   const u = S.userName.trim() || 'utilizatorul', T = gTone(g), pairs = [];
@@ -30,7 +30,7 @@ function gSceneSys(g, gc, cast, all){
     `## Ce face o conversație să aibă sens\n${SCENE_CORE(u)}`,
     `## Cum arată mesajele\nRomână vorbită, cu diacritice, ca pe WhatsApp. Fără liniuțe lungi. Emoji doar la cine le folosește după fișă. Gesturi între *asteriscuri* aproape niciodată. Ce ține de discuțiile private cu ${u} nu se spune în grup.`,
     `## Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}${g.masterPrompt ? '\n' + String(g.masterPrompt).slice(0, 900) : ''}${T.sys ? '\nTon: ' + T.sys : ''}`,
-    `## Personajele\n${cast.map(c => sceneWho(c, g, Math.round(Math.max(420, Math.min(2200, 5400 / cast.length))))).join('\n\n')}${all.length > cast.length ? `\n\nMai sunt în grup, dar acum nu scriu: ${all.filter(c => !cast.includes(c)).slice(0, 40).map(c => c.name).join(', ')}.` : ''}`,
+    `## Personajele\nToți se văd unii pe alții în pozele de profil: fiecare știe cum arată și nu se prezintă altfel. Înfățișarea se pomenește doar când vine vorba.\n${cast.map(c => sceneWho(c, g, Math.round(Math.max(420, Math.min(2200, 5400 / cast.length))))).join('\n\n')}${all.length > cast.length ? `\n\nMai sunt în grup, dar acum nu scriu: ${all.filter(c => !cast.includes(c)).slice(0, 40).map(c => c.name).join(', ')}.` : ''}`,
     pairs.length && `## Cum se cunosc\n${pairs.slice(0, 45).join('\n')}`].filter(Boolean).join('\n\n');
 }
 /* Ce s-a tocit: cuvinte din ultimele replici ale personajelor, spuse de cel puțin trei ori, pe care tu nu le-ai adus acum. */
@@ -85,7 +85,7 @@ function sceneLines(j, g, gc, cast, o){
   return {lines, why, echo};
 }
 async function gScene(g, gc, ms, o = {}){
-  const x = o.x || {}, mentioned = (o.mentioned || []).filter(c => ms.includes(c)), all = gMembers(g), first = o.only ? [] : lgPick(g, o.user).filter(c => ms.includes(c)), cast = sceneCast(g, gc, o.only && !ms.includes(o.only) ? [...ms, o.only] : ms, o.only ? [o.only, ...mentioned] : mentioned, first), T = gTone(g), last = [...gc.msgs].reverse().find(m => m.role !== 'sys' && !m.err);
+  const x = o.x || {}, mentioned = (o.mentioned || []).filter(c => ms.includes(c)), all = gMembers(g), first = o.only ? [] : lgPick(g, o.user).filter(c => ms.includes(c)), cast0 = (setTimeout(() => ms.slice(0, 8).filter(c => !infOk(c)).slice(0, 3).forEach(infEnsure), 4000), 0), cast = sceneCast(g, gc, o.only && !ms.includes(o.only) ? [...ms, o.only] : ms, o.only ? [o.only, ...mentioned] : mentioned, first), T = gTone(g), last = [...gc.msgs].reverse().find(m => m.role !== 'sys' && !m.err);
   const user = o.user || (o.only && last && last.role === 'user' ? last.text : ''), n = o.only ? 1 : first.length > 1 && user ? Math.min(6, Math.max(T.max, first.length)) : o.n || (user ? x.bomb ? 5 : o.toAll ? Math.max(3, Math.min(5, T.max + 1)) : T.max : 4);
   const q = {...o, mentioned, user, n, worn:sceneWorn(gc, user, all.map(c => c.name)), x, fir:groupFir(gc, cast)}, sys = gSceneSys(g, gc, cast, all), hist = gTranscript(gc);
   let best = null;

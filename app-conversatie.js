@@ -4,6 +4,7 @@ async function openChat(id, push = true, tid, dir){
   whenIdle(() => { const cc = charById(id); if(cc && duoOn(cc)) duoKits(cc); else if(cc) kitEnsure(cc, {delay:0}); }, 5000);   // 14.4
   whenIdle(() => { const cc = charById(id); if(!cc || !duoOn(cc)) callFramePre(id); }, 15000, 180e3);   // 14.4: la duo nu (cadrul ar primi numele amândurora)   // 12.9: cadrul de apel, dinainte   // 9.92: partea gratuită a pachetului; 10.6 (C): doar când nu atingi ecranul, iar modelele de recunoaștere se încarcă abia când ceri o poză
   cur = charById(id); if(!cur) return;
+  whenIdle(() => infEnsure(charById(id)), 9000);   // 17.57
   threadsOf(cur);
   tid = tid || cur.thread || 'main';
   if(!cur.threads.some(t => t.id === tid)) tid = cur.threads[0].id;

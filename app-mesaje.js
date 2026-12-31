@@ -1568,7 +1568,7 @@ function typeMs(m){
 }
 
 function sysFor(c, ch){
-  const core = JSON.stringify([c.memV || 0, c.id, c.name, c.persona, c.speech, c.aspect, ch && ch.scene, S.userName, S.userAbout, S.userBday, S.vmsg, S.len, S.model, learnOn(c) ? c.learn.lang + c.learn.lvl : '', canRequestPhoto(c), canAutoPhoto(c), (c.stickers || []).length, c.rel && c.rel.lock, relOf(c).lv, modeOf(ch), S.rpStyle, talkNew(c)]);
+  const core = JSON.stringify([c.memV || 0, c.id, c.name, c.persona, c.speech, c.aspect, ch && ch.scene, S.userName, S.userAbout, S.userBday, S.vmsg, S.len, S.model, learnOn(c) ? c.learn.lang + c.learn.lvl : '', canRequestPhoto(c), canAutoPhoto(c), (c.stickers || []).length, c.rel && c.rel.lock, relOf(c).lv, modeOf(ch), S.rpStyle, talkNew(c), infText(c), duoOn(c) && duoB(c) ? infText(duoB(c)) : '']);
   const old = ch && sysMemo.get(ch);
   if(S.stableSys !== 'off' && old && old.core === core && old.from === ch._from && Date.now() - old.last < 55 * 60e3){ old.last = Date.now(); return old.text; }   // după o pauză lungă cache-ul e oricum expirat: atunci se reface
   const text = systemFor(c, ch);
@@ -1581,8 +1581,8 @@ function duoSys(c, u){
   const pics = canRequestPhoto(c), md = S.vmsg !== 'off';
   return [
     `Joci DOUĂ personaje diferite în aceeași conversație privată cu ${u}: ${A} și ${B}. Sunt două persoane distincte, cu personalitatea, aspectul și felul lor de a vorbi. Rămâi mereu în personaje; nu spui că ești un AI.`,
-    `## ${A}${a.aspect ? '\nCum arată (exact așa): ' + a.aspect : ''}${a.persona ? '\nCine e: ' + a.persona : ''}${a.speech ? '\nCum vorbește: ' + a.speech : ''}`,
-    `## ${B}${b.aspect ? '\nCum arată (exact așa): ' + b.aspect : ''}${b.persona ? '\nCine e: ' + b.persona : ''}${b.speech ? '\nCum vorbește: ' + b.speech : ''}`,
+    `## ${A}${infText(duoA0(c)) ? '\nCum arată (din poza de profil, scris către ea; știe asta și se poartă ca atare): ' + infText(duoA0(c)) : ''}${a.aspect ? '\nCum arată (exact așa): ' + a.aspect : ''}${a.persona ? '\nCine e: ' + a.persona : ''}${a.speech ? '\nCum vorbește: ' + a.speech : ''}`,
+    `## ${B}${duoB(c) && infText(duoB(c)) ? '\nCum arată (din poza de profil, scris către ea; știe asta și se poartă ca atare): ' + infText(duoB(c)) : ''}${b.aspect ? '\nCum arată (exact așa): ' + b.aspect : ''}${b.persona ? '\nCine e: ' + b.persona : ''}${b.speech ? '\nCum vorbește: ' + b.speech : ''}`,
     `## Ele două\n${c.duo.rel || 'Se cunosc bine și sunt împreună în conversația asta.'}${c.duo.dyn ? '\nDinamica lor: ' + c.duo.dyn : ''}${c.duo.toU ? '\nCum se poartă cu ' + u + ': ' + c.duo.toU : ''}`,
     `## Ce e doar al uneia (14.3)
 - Când mesajul lui ${u} începe cu (către ${A}) sau (către ${B}), i-l scrie doar ei: îi răspunde în principal ea; cealaltă poate interveni scurt sau tace, și nu știe ce n-a auzit.
@@ -1621,7 +1621,7 @@ function systemFor(c, ch, nou = talkNew(c)){
   const out = [
     ...(duoOn(c) ? duoSys(c, u) : [
     `Ești ${c.name}. Joci acest personaj într-o conversație privată cu ${u}. Rămâi mereu în personaj; nu spui că ești un AI.`,
-    c.aspect && `## Cum arăți\nAceasta e înfățișarea ta exactă. Când te descrii sau descrii ce porți, rămâi fidel ei.\n${c.aspect}`,
+    infBlock(c, u),   // 17.57: din poza de profil, nu doar din textul scris
     c.persona && `## Cine ești\n${c.persona}`,
     !nou && c.speech && `## Cum vorbești\n${c.speech}`]),
     (S.userAbout.trim() || S.userBday) && `## Despre ${u}\n${S.userAbout.trim()}${S.userBday ? (S.userAbout.trim() ? '\n' : '') + 'Ziua lui de naștere: ' + mdLabel(mdOf(S.userBday)) + '.' : ''}`,

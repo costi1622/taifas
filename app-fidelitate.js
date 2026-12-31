@@ -73,6 +73,7 @@ async function sheetTidy(c){   // unghiurile care nu mai sunt în fișă (profil
   if(!c || !c.sheet || !Array.isArray(c.sheet.v)) return; const out = c.sheet.v.filter(e => !SHEET_VIEWS[e.ang]); if(!out.length) return;
   c.sheet.v = c.sheet.v.filter(e => SHEET_VIEWS[e.ang]); for(const e of out) for(const k of [e.k, e.k2]) if(k) delImg(k).catch(e => jErr(e,'sheetTidy')); await saveChars();
 }
+const REF_FACE_SIZE = '1024x1360', REF_BODY_SIZE = '1024x1536';   // 17.57: repere mai clare (înainte 768×1024 și 832×1248)
 const SHEET_MAX = .42, SHEET_GOOD = .32, SHEET_TRIES = 4;
 const sheetMaxOf = (c, ang) => (ang === 'side' || ang === 'side2' ? .52 : ang === 'down' || ang === 'low' || ang === 'laugh' ? .46 : 0) ||   // 11.4: și râsul (gura deschisă, ochii mijiți)
   Math.max(.3, SHEET_MAX - .04 * Math.min(3, ((c && c.sheetRej) || {})[ang] || 0));   // 10.9: din profil, fața e departe de cea din față prin natura ei (lipsea mereu)   // (5) unghiul respins de tine: mai strict
@@ -85,10 +86,10 @@ function faceSheetScorePass(distance){
   return Number.isFinite(distance) && idPct(distance) >= FACE_SHEET_MIN_SCORE;
 }
 function faceSheetActive(reference){
-  return !reference.weak && !reference.wrongAngle && faceSheetScorePass(reference.d);
+  return !reference.weak && !reference.wrongAngle && !(reference.exBad && !reference.okU) && faceSheetScorePass(reference.d);   // 17.57: exBad = pus lângă profil, nu e aceeași înfățișare
 }
 function faceSheetAlternateActive(reference){
-  return !!reference.k2 && !reference.wrongAngle2 && faceSheetScorePass(reference.d2);
+  return !!reference.k2 && !reference.wrongAngle2 && !reference.exBad2 && faceSheetScorePass(reference.d2);
 }
 function faceSheetHasBetterVariant(reference){
   return !reference.okU && (reference.wrongAngle || !faceSheetScorePass(reference.d)) && faceSheetAlternateActive(reference);
@@ -158,7 +159,7 @@ async function sheetGen(c, force, onStep, o = {}){
     if(report) for(const angle of want) report[angle] = {status:reason};
     return stopped(reason);
   }
-  const capacity = () => o.coverage ? referenceSheetCapacity(mdl,'768x1024') : hasRunware ? Math.floor(rwCapLeft() / rwPer()) : referenceCapacity(mdl);
+  const capacity = () => o.coverage ? referenceSheetCapacity(mdl,REF_FACE_SIZE) : hasRunware ? Math.floor(rwCapLeft() / rwPer()) : referenceCapacity(mdl);
   const provider = !o.coverage ? {rw:true} : {};
   let sl = false; if(!o.coverage){ const afford = referenceCapacity(mdl);   // 11.0: cât permite plafonul de azi
     while(want.length && (fill ? want.length : o.redo ? 1 : Math.max(4, want.length * 2)) > afford){
@@ -195,7 +196,7 @@ async function sheetGen(c, force, onStep, o = {}){
       const mx = manual ? mxN : sheetMaxOf(c,ang);
       if(recover) status('Mai încerc unghiul ' + (SHEET_RO[ang] || ang) + '…');
       else if(onStep) onStep(ang,doneN);
-      const p = `Edit this exact photo: the same person, photographed from ${vw}. Head and shoulders, ${SHEET_LIT[ang] ? 'softly blurred background' : 'plain softly blurred background, even soft light'}. Keep the exact same face and identity, hairstyle, skin and age, and the same clothes.${bodyHint(c)}${manual ? manualFaceReferencePrompt(ang) : ''}${referenceEyeArea('image 1')} ${photoHairInstruction('')}${STIL_TAG.photo}`;
+      const p = `Edit this exact photo: the same person, photographed from ${vw}. Head and shoulders, ${SHEET_LIT[ang] ? 'softly blurred background' : 'plain softly blurred background, even soft light'}. Keep the exact same face and identity, hairstyle, skin and age, and the same clothes.${bodyHint(c)}${manual ? manualFaceReferencePrompt(ang) : ''}${exHair(c)}${referenceEyeArea('image 1')} Sharp focus on the face. ${photoHairInstruction('')}${STIL_TAG.photo}${exFix(c, 'face', ang)}`;
       const p2 = cr ? p + ' Image 1 is the primary portrait. Image 2 supplies facial detail only. Image 1 determines the area around the eyes.' : p;
       const cands = [], h0 = have.find(y => y.ang === ang), needTwo = !(h0 && h0.k && !force);
       const previousPass = recover ? retry.get(ang) : null;
@@ -207,7 +208,7 @@ async function sheetGen(c, force, onStep, o = {}){
       const TR = o.coverage ? 1 : fill ? (recover ? 2 : 1) : o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : SHEET_TRIES;
       const comparable = c.sheet?.rv === profdV() && (h0?.bv || 0) === bodyVer(c);
       const journaled = o.coverage && !localImport;
-      const settings = {model:mdl, size:'768x1024', force:cr ? {two:true} : {two:false, px:1024}, px1:1024, px2:768, p1:p, quiet:true, why:'profil', signal:o.signal,...provider};
+      const settings = {model:mdl, size:REF_FACE_SIZE, force:cr ? {two:true} : {two:false, px:1024}, px1:1024, px2:768, p1:p, quiet:true, why:'profil', signal:o.signal,...provider};
       let charged = true, jobs = [], source;
       for(let t = 0; t < TR && !stop; ){
         const count = fill ? Math.min(1,capacity()) : o.redo ? Math.min(redoReferenceBatch(t),capacity()) : Math.min(2, TR - t);
@@ -235,7 +236,7 @@ async function sheetGen(c, force, onStep, o = {}){
         while(!localImport && !journaled && !refresh && !stop && (!fill || recover) && (!(o.redo || fill) || t < TR && capacity() > 0) && rf < RF && bestAny && sheetRefineOn() && !cands.some(x => x.d != null && x.strict)){
           rf++;
           const pr = `Edit image 1: keep the pose, head angle, expression, framing, hair, clothes, light and background of image 1 exactly as they are. Change only the face so it is exactly the face of the person in image 2: the same face shape, eyes, eyebrows, nose, lips, jawline, skin and age.${referenceEyeArea('image 2')} Photorealistic, natural, seamless. ${photoHairInstruction('')}${STIL_TAG.photo}`;
-          let rbs = []; try{ rbs = await genMany(pr, bestAny.b, idImg, {model:mdl, size:'768x1024', force:{two:true}, px1:1024, px2:768, p1:pr, quiet:true, why:'profil', signal:o.signal,...provider}, o.redo || fill ? 1 : 2); }catch(e){jErr(e,'one'); if(o.redo || fill) stop = true; break; }
+          let rbs = []; try{ rbs = await genMany(pr, bestAny.b, idImg, {model:mdl, size:REF_FACE_SIZE, force:{two:true}, px1:1024, px2:768, p1:pr, quiet:true, why:'profil', signal:o.signal,...provider}, o.redo || fill ? 1 : 2); }catch(e){jErr(e,'one'); if(o.redo || fill) stop = true; break; }
           if(o.redo || fill) t += Math.max(1, rbs.length);
           for(const b of rbs) await take(b,true);
           const okR = cands.filter(x => x.d != null && x.strict).length, goodR = cands.filter(x => x.d != null && x.strict && x.d <= SHEET_GOOD).length;
@@ -584,7 +585,7 @@ async function closeGen(c, force){
       catch(e){ if(c.closeTry === attempt) c.closeTry = before; throw e; }
       const p = `Edit this exact photo: the same person in a close-up portrait, head and shoulders filling the frame, straight front view, eyes towards the camera, relaxed natural expression with the mouth closed, even soft daylight on the face, plain softly blurred background. Keep exactly the same face and identity, the same skin with its texture, freckles and marks, the same age, the same hair (the same color, length, curls, volume and parting, all of it visible) and the same clothes.${referenceEyeArea('image 1')}${bodyHint(c)} Sharp focus on the face, natural skin texture, no retouching. ${STIL_TAG.photo}`;
       for(let t = 0, stop = false; t < tries && !stop; ){   // 11.1 (V1): câte două pe cerere
-        let bs; try{ bs = await genMany(p, base, null, {model:mdl, size:'768x1024', force:{two:false, px:1024}, p1:p, quiet:true, why:'profil'}, Math.min(2, tries - t)); }catch(e){ if(stopPhotoRetry(e)) throw e; break; }
+        let bs; try{ bs = await genMany(p, base, null, {model:mdl, size:REF_FACE_SIZE, force:{two:false, px:1024}, p1:p, quiet:true, why:'profil'}, Math.min(2, tries - t)); }catch(e){ if(stopPhotoRetry(e)) throw e; break; }
         t += Math.max(1, bs.length);
         for(let b of bs){
           addUsage(c.id, imgPrice(), 'img', null, 'fisa');
@@ -791,7 +792,7 @@ async function bsheetGen(c, force, onStep, o = {}){
       if(c.photoFull !== k0 || c.photo !== portrait || bodyVer(c) !== bv) return;
       const vw = BSHEET_VIEWS[pose];
       if(onStep) onStep(pose, doneN);
-      const scene = `Edit this exact photo: the same person photographed ${vw}. Keep exactly the same person: the same face, the same body (build, weight and proportions), ${BSHEET_CLOTH[pose] ? 'the same hairstyle; ' + BSHEET_CLOTH[pose] : 'the same clothes and hairstyle'}. Plain neutral background, even soft light. ${STIL_TAG.photo}`;
+      const scene = `Edit this exact photo: the same person photographed ${vw}. Keep exactly the same person: the same face, the same body (build, weight and proportions), ${BSHEET_CLOTH[pose] ? 'the same hairstyle; ' + BSHEET_CLOTH[pose] : 'the same clothes and hairstyle'}. Plain neutral background, even soft light.${exHair(c)} ${STIL_TAG.photo}${exFix(c, 'body', pose)}`;
       const p = scene + referenceEyeArea('image 1');
       const p2 = cr ? scene + ' Take the face and hair from portrait image 2, and the body proportions and clothes from image 1.' + referenceEyeArea('portrait image 2') : p;
       const noFace = pose === 'side' || pose === 'back', noBody = BSHEET_NOBODY.has(pose), tol = BSHEET_TOL[pose] || BODY_SHEET_OK;   // 11.0
@@ -799,7 +800,7 @@ async function bsheetGen(c, force, onStep, o = {}){
       const comparable = (previous?.bv || 0) === bodyVer(c);
       const refresh = refreshExistingReference(force, o, previous, bodyVer(c)) && (noBody || previous.bd != null && previous.bd <= tol);
       const journaled = o.coverage && !localImport;
-      const settings = {model:mdl, size:'832x1248', force:cr ? {two:true} : {two:false, px:1024}, px1:1024, px2:768, p1:p, quiet:true, why:'profil', signal:o.signal};
+      const settings = {model:mdl, size:REF_BODY_SIZE, force:cr ? {two:true} : {two:false, px:1024}, px1:1024, px2:768, p1:p, quiet:true, why:'profil', signal:o.signal};
       let keep = null, loose = null, weak = null, stop = false, reason = '', gotAny = false, measured = false, wrongPose = false, comparablePose = false, jobs = [], source;
       const BT = o.coverage ? 1 : o.redo ? REFERENCE_REDO_MAX : refresh ? 1 : 3;
       for(let t = 0; t < BT && !stop; ){
@@ -1062,7 +1063,7 @@ async function bodyRefFor(c, shot, opt = {}){
     if(original) return {blob:await headHide(await wholeRef(original), 'chat-body:' + primary), pose:'full', full2:null};
     if(primary === c.photo) return null;
   }   // 9.94 (D)
-  const want = bodyPoseOf(shot), bs = bsheetOf(c).filter(x => x.pose === want && !x.wrongPose), pick = want === 'full' ? null : bs.find(x => !x.weak) || (S.bodyWeak !== 'off' ? bs[0] : null);   // 14.0 (4): ⚠️ la corp = măsurătoare între poziții diferite, nu un corp greșit
+  const want = bodyPoseOf(shot), bs = bsheetOf(c).filter(x => x.pose === want && !x.wrongPose && !x.exBad), pick = want === 'full' ? null : bs.find(x => !x.weak) || (S.bodyWeak !== 'off' ? bs[0] : null);   // 14.0 (4): ⚠️ la corp = măsurătoare între poziții diferite, nu un corp greșit
   let k = pick ? pick.k : c.photoFull, b = await DB.get(k).catch(e => (jErr(e,'bodyRefFor'),null));
   if(!b && k !== c.photoFull){ k = c.photoFull; b = await DB.get(k).catch(e => (jErr(e,'bodyRefFor'),null)); }
   if(!b && rwFor('ancorat')){const r=await viBodyFallback(c);if(r)return {blob:await headHide(await wholeRef(r.b),'vi-body:'+r.k),pose:'full',full2:null};}
@@ -1542,6 +1543,9 @@ function kitState(c){
       add('consens', '🤝 Reperele se potrivesc între ele', true, checkedRefs ? (o ? o + (o === 1 ? ' a ieșit din grup și nu e folosit' : ' au ieșit din grup și nu sunt folosite') : 'toate în grup') : 'se compară în telefon', false, o > 0); }
     if(c.bodyRev && sheetOn(c)){ const st = sheetStale(c).length + bsheetStale(c).length + (closeStale(c) ? 1 : 0);   // 11.2 (4)
       add('corpNou', '🔄 Reperele, după corpul nou', !st, st ? st + (st === 1 ? ' reper de refăcut' : ' repere de refăcut') + ' (până atunci rămân cele vechi)' : 'toate făcute pentru corpul de acum'); }
+    { const L = [...sheetOf(c), ...bsheetOf(c)], ex = L.filter(x => x.ex === x.k).length, out = L.filter(x => x.exBad).length;   // 17.57
+      add('oglinda', '🪞 Știe cum arată', infOk(c), infOk(c) ? c.infat.s || 'citit din poza de profil' : 'se citește din poza de profil', false);
+      if(L.length) add('examen', '🔎 Reperele, puse lângă profil', ex === L.length, `${ex} din ${L.length} verificate` + (out ? ` · ${out} ${out === 1 ? 'scos' : 'scoase'}` : ''), false, out > 0); }
     { const fbm = fb && c.faceBox.multi; add('pasaport2', '🪪 Trăsăturile verificate pe toate pozele', !!fbm && c.faceBox.multi === passKey(c), fbm ? (c.faceBox.multi === passKey(c) ? 'din ' + (c.faceBox.multiN || 2) + ' poze' : 'se recitesc după pozele noi') : 'după fișă', sv > 0, !!fbm && c.faceBox.multi !== passKey(c)); }   // 17.25.1: citite, dar dinaintea unui reper nou = de reîmprospătat, nu lipsă (înainte, un reper în plus scădea nota)   // 9.99 (4)
     if(looksYoung(c)) add('fisaCorp', '🧍 Fișa corpului', false, 'oprită: nu pare clar adult(ă)', false, true); else
     { const nB = wantBody(c).length;
@@ -1583,7 +1587,7 @@ const KIT_BODY_FIRST = ['waist','waist34','34','sit'];
 /* 17.29: fișa esențială. Verificarea pozelor din chat a arătat ce se folosește: unghiul potrivit scenei (sau ancora), portretul de aproape și
    un singur reper de corp. Un personaj nou primește deci 6 unghiuri ale feței, iar pozițiile de corp doar când nu există o poză reală cu
    corpul lui. Ce are deja un personaj rămâne și se folosește; „Unghiuri suplimentare” din Studio cere fișa completă. */
-const FACE_CORE = ['high','l34','r34','smile','side','down'], BODY_CORE = ['waist','34','sit'];
+const FACE_CORE = ['high','l34','r34','smile','side','down','serious','warm','sun','indoor'], BODY_CORE = ['waist','34','sit','front','side'], BODY_CORE_HIPS = ['34','sit'];   // 17.57: și lumina de seară, soarele, ziua în casă, fața serioasă; corpul din față și din profil
 const sheetWide = c => !!(c && c.sheetWide && c.sheetWide === c.photo);
 // cât corp se vede în poza de profil (citit o dată la măsurare); poza întreagă pusă de tine sau copiată din profil arată tot
 const bodySeenOf = c => c && c.fullOwn && c.photoFull ? 'full' : c && c.bodySeen && c.bodySeen.k === c.photo ? c.bodySeen.v : c && physRefOk(c) ? c.physRef.seen || '' : '';
@@ -1593,7 +1597,7 @@ function wantFace(c){
 }
 function wantBody(c){
   if(!c.photoFull || looksYoung(c)) return []; if(sheetWide(c)) return Object.keys(BSHEET_VIEWS);
-  const have = new Set(bsheetOf(c).filter(x => !x.weak).map(x => x.pose)), core = ['hips','full'].includes(bodySeenOf(c)) ? [] : BODY_CORE;
+  const have = new Set(bsheetOf(c).filter(x => !x.weak).map(x => x.pose)), seen = bodySeenOf(c), core = seen === 'full' ? [] : seen === 'hips' ? BODY_CORE_HIPS : BODY_CORE;
   return Object.keys(BSHEET_VIEWS).filter(p => core.includes(p) || have.has(p));
 }
 // ce s-ar adăuga la „Unghiuri suplimentare”
@@ -1734,8 +1738,8 @@ async function saveReferenceImport(c, plan, valid, onStep = () => {}){
 const sheetWhyKey = c => kitKey(c) + '|' + bodyVer(c);
 function sheetWhyOf(c){
   const v = {}, bv = bodyVer(c);   // reperele salvate, dar nefolosite (⚠️), au deja motivul pe ele
-  for(const x of sheetOf(c)) if((x.bv || 0) === bv && !faceSheetActive(x)) v['face:' + x.ang] = x.wrongAngle ? {s:'unghi diferit', n:1} : Number.isFinite(x.d) && x.d !== 9 && !faceSheetScorePass(x.d) ? {s:'sub prag', sc:idPct(x.d), n:1} : {s:'de verificat', n:1};
-  for(const x of bsheetOf(c)) if((x.bv || 0) === bv && x.weak) v['body:' + x.pose] = {s:x.wrongPose ? 'poziție diferită' : 'respins la verificare', n:1};
+  for(const x of sheetOf(c)) if((x.bv || 0) === bv && !faceSheetActive(x)) v['face:' + x.ang] = x.exBad ? {s:x.exBad, n:1} : x.wrongAngle ? {s:'unghi diferit', n:1} : Number.isFinite(x.d) && x.d !== 9 && !faceSheetScorePass(x.d) ? {s:'sub prag', sc:idPct(x.d), n:1} : {s:'de verificat', n:1};
+  for(const x of bsheetOf(c)) if((x.bv || 0) === bv && x.weak) v['body:' + x.pose] = {s:x.exBad ? x.exBad : x.wrongPose ? 'poziție diferită' : 'respins la verificare', n:1};
   return c.sheetWhy && c.sheetWhy.k === sheetWhyKey(c) ? {...v, ...c.sheetWhy.v} : v;
 }
 function sheetWhyNote(c, kind, report){
@@ -1790,6 +1794,10 @@ async function kitBuildSheets(c, o, step, valid){
     }
     if(valid() && sheetWhyNote(c, kind, Object.fromEntries(only.filter(x => report[x]).map(x => [x, report[x]])))) await saveChars();
   }
+  if(valid() && !o.recoverOnly && !o.imports){   // 17.57: fiecare reper, pus lângă poza de profil; cele greșite se refac cu corecția
+    step('examen'); o.onProgress?.(checked,total,'Pun reperele lângă poza de profil');
+    await refExam(c, {redo:true, valid, signal:o.signal}).catch(e => { jErr(e,'kitBuildSheets'); o.failures?.push(String(e.message || e)); });
+  }
   return valid();
 }
 async function kitBuild0(c, o = {}){
@@ -1819,6 +1827,7 @@ async function kitBuild0(c, o = {}){
         const valid = () => charById(c.id) === c && kitKey(c) === k0 && bodyVer(c) === bv;
         step('aproape'); await closeGen(c, !!o.force && !closeOf(c) && !c.closeRef?.off).catch(e => (jErr(e,'kitBuild0'),false));
         if(!valid()) return false;
+        if(!infOk(c)){ step('oglinda'); await infRead(c).catch(e => (jErr(e,'kitBuild0'),null)); }   // 17.57: înfățișarea, înaintea reperelor (părul intră în cereri)
         if(!await kitBuildSheets(c, o, step, valid)) return false;
         if(!valid()) return false;
         step('detalii'); try{ await detailGen(c); }catch(e){jErr(e,'kitBuild0');}

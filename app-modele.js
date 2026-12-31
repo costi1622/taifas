@@ -102,7 +102,7 @@ async function modelSheet(aux = false){
   const draw = () => {
     const L = modelRows(), c = cur0(), a = L.filter(x => !x.old || x.id === c).sort((x, y) => Number(y.id === c) - Number(x.id === c)), b = L.filter(x => x.old && x.id !== c), box = $('#mdlL'); if(!box) return;
     box.innerHTML = a.map(x => modelCard(x, x.id === c, t, aux)).join('') + (b.length ? `<details class="sadv"><summary>Modele mai vechi (${b.length})</summary>${b.map(x => modelCard(x, false, t, aux)).join('')}</details>` : '');
-    $('#mdlAt').textContent = 'Punctele și descrierile sunt orientative, după familia modelului. ' + (S.mdlList ? 'Lista vine de la Anthropic, din ' + new Date(S.mdlList.at).toLocaleDateString('ro-RO', {day:'numeric', month:'long'}) + '.' : vaultOn() ? 'Cu cheile în Worker, lista e cea din aplicație.' : 'Lista din aplicație; se actualizează când ești conectat.');
+    $('#mdlAt').textContent = 'Punctele și descrierile sunt orientative, după familia modelului. ' + (S.mdlList ? 'Lista vine de la Anthropic, din ' + new Date(S.mdlList.at).toLocaleDateString('ro-RO', {day:'numeric', month:'long'}) + '.' : 'Lista din aplicație; se actualizează când ești conectat.');
     box.onclick = async e => {
       const p = e.target.closest('[data-price]'), m = e.target.closest('[data-mdl]');
       if(p) return priceSheet(p.dataset.price, () => modelSheet(aux));

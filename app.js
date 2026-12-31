@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.56.0';
+const APP_VER = '17.57.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -92,7 +92,7 @@ const DEF = {
   imgProv:'none',
   wkSize:'768x1024',
   bkAuto:'off', talk:'nou', sugg:'off', pro:'on', feed:'text', cross:'on', socLife:'on', news:'on', socPics:'on', plans:'on', smart:'echilibrat', idSheet:'on', drafts:'on', localFix:'on', callFill:'on', voiceReal:'on', vid:'cerere', vidQ:'rapid', vidS:'auto', vidFid:'max', arc:'on', vidRep:'on', callReal:'on', callIn:'on', callSee:'on', callBarge:'on', lenAuto:'on', cacheTtl:'1h', ctxCompact:'on', fx:'on', regen3:'on', pov:'on', shotPrev:'on', sceneRef:'on', poseCheck:'on', voice:'tap', tts:'tel', theme:'dark', palette:'classic', vmsg:'rar', jrn:'on', aux:'on', ctxN:'30',
-  faceFix:'on', bodyFix:'on', bestOf:'3', autoModel:'chat', anatomyGuard:'on', crHands:'on', autoRefs:'on', autoFull:'on', photoEngine:'creator', photoFlow:'bounded', photoModel:'klein', people:'on', typeReal:'on', chatMode:'rp', rpStyle:'open', imgCheck:'on', story:'on', sky:'on', social:'on', userBday:'', lock:'off', pushOn:false, bkEvery:'week', bkLast:0, userPhoto:'', userPhys:'', userBox:null, wkChat:'ancorat', rwKey:'', rwCap:'0.5', rwAvg:0, idBoost:'on', spont:'rar', sv:34, pIn:'', pOut:''
+  faceFix:'on', pair:'on', bodyFix:'on', bestOf:'3', autoModel:'chat', anatomyGuard:'on', crHands:'on', autoRefs:'on', autoFull:'on', photoEngine:'creator', photoFlow:'bounded', photoModel:'klein', people:'on', typeReal:'on', chatMode:'rp', rpStyle:'open', imgCheck:'on', story:'on', sky:'on', social:'on', userBday:'', lock:'off', pushOn:false, bkEvery:'week', bkLast:0, userPhoto:'', userPhys:'', userBox:null, wkChat:'ancorat', rwKey:'', rwCap:'0.5', rwAvg:0, idBoost:'on', spont:'rar', sv:34, pIn:'', pOut:''
 };
 let S = {...DEF};
 let chars = [];            // [{id,name,tag,photo,aspect,look,stil,persona,speech,greet,created,lastAt,last}]

@@ -442,8 +442,9 @@ async function sendRequest(c, shot, signal, fix, opt, id, fr, R){
   }
   const second = imgs[1] || null;
   const extra = imgs.slice(2);
-  const o = {model:R.model, p1:alone, one:R.face, why:opt.why || 'chat', size:opt.size, px1:1024, px2:1024, multi:opt.multi || 0, extra, force:{two:!!second, px:1024}};
+  const o = {model:R.model, p1:alone, one:R.face, why:opt.why || 'chat', size:opt.size, px1:1024, px2:1024, multi:opt.multi || (opt.chatIdentity && pairOn(c) ? 2 : 0), extra, force:{two:!!second, px:1024}};
   let blob = await genImage(second ? text : alone, R.face, signal, second, o);
+  if(Array.isArray(blob) && !opt.multi){ const p = await pairPick(c, blob, shot); if(blob.length > 1) addUsage(c.id, imgPrice(), 'img', null, 'poze'); return {prompt:second ? text : alone, blob:p.blob, fd:p.fd ?? undefined, pair:p.all, engine:'creator', refs, sref:!!place}; }   // 17.57
   if(Array.isArray(blob)) return {prompt:text, blob:blob[0], blobs:blob, engine:'creator', refs, sref:!!place};
   let tried = false;
   if(!opt.bounded && !opt.publishDirect && !idBoostOn(c, opt)){
