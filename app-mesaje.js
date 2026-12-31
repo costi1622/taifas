@@ -1748,6 +1748,7 @@ async function writeJournal(c, day, force){
 const batchUrl = () => apiUrl('anthropic', '/v1/messages/batches');
 const aHeaders = () => apiHeaders('anthropic', {'content-type':'application/json', 'anthropic-version':'2023-06-01'});
 let batchBroken = false;
+const isNet = e => navigator.onLine === false || /failed to fetch|networkerror|load failed|network connection/i.test(String(e && e.message || e));   // 17.58: netul căzut o clipă nu înseamnă că lotul (jumătate de preț) nu merge
 async function jrnBatchSubmit(items){
   const reqs = items.map((x, i) => ({custom_id:('j' + i + '_' + x.c.id + '_' + x.day).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64), params:{model:modelFor(false), max_tokens:mdlRoom(modelFor(false), 600), system:x.sys, messages:[{role:'user', content:x.prompt}]}}));
   const r = await fetch(batchUrl(), {method:'POST', headers:aHeaders(), body:safeJSON({requests:reqs})});
@@ -1780,7 +1781,7 @@ async function jrnSweep(){
   if(jrnRun || S.jrn !== 'on' || !bgReady()) return;
   jrnRun = true;
   try{
-    if(S.jrnPend){ try{ await jrnBatchPoll(); }catch(e){jErr(e,'jrnSweep'); if((S.jrnPend.fail = (S.jrnPend.fail || 0) + 1) >= 2){ S.jrnPend = null; batchBroken = true; saveSettings(); } } if(S.jrnPend) return; }   // așteptăm lotul; dacă nu-l putem citi, revenim la scrisul direct
+    if(S.jrnPend){ try{ await jrnBatchPoll(); }catch(e){ if(isNet(e)) return; jErr(e,'jrnSweep'); if((S.jrnPend.fail = (S.jrnPend.fail || 0) + 1) >= 2){ S.jrnPend = null; batchBroken = true; saveSettings(); } } if(S.jrnPend) return; }   // așteptăm lotul; dacă nu-l putem citi, revenim la scrisul direct
     const today = dayKey(Date.now()), items = [];
     for(const c of [...chars]){
       if(c.jrnCk === today) continue;
@@ -1790,9 +1791,9 @@ async function jrnSweep(){
     }
     if(!items.length) return;
     if(S.jrnBatch !== 'off' && !batchBroken){
-      try{ await jrnBatchSubmit(items); return; }catch(e){jErr(e,'jrnSweep'); batchBroken = true; }      // dacă lotul nu merge (rețea, cont), scriem direct, ca înainte
+      try{ await jrnBatchSubmit(items); return; }catch(e){ if(isNet(e)){ for(const x of items) delete x.c.jrnCk; await saveChars(); return; } jErr(e,'jrnSweep'); batchBroken = true; }      // dacă lotul nu merge (rețea, cont), scriem direct, ca înainte
     }
-    for(const x of items){ try{ const out = await stream(x.sys, [{role:'user', text:x.prompt}], {max:600, cid:x.c.id, tag:'jurnal', aux:true}); await jrnSave(x.c, x.day, out); }catch(e){jErr(e,'jrnSweep'); break; } }
+    for(const x of items){ try{ const out = await stream(x.sys, [{role:'user', text:x.prompt}], {max:600, cid:x.c.id, tag:'jurnal', aux:true}); await jrnSave(x.c, x.day, out); }catch(e){ if(isNet(e)) for(const y of items) delete y.c.jrnCk; else jErr(e,'jrnSweep'); break; } }
   } finally { jrnRun = false; }
 }
 /* ───────── 8.19: sarcinile de fundal prin Batch API (−50%): analiza, planurile, cunoscuții, statusurile, comentariile ───────── */
@@ -1856,7 +1857,7 @@ async function laterPoll(){
         const j = await r.json();
         if(j.processing_status === 'ended'){ if(j.results_url) res = await (await fetch(anthUrl(j.results_url), {headers:aHeaders()})).text(); done = true; }
         else if(Date.now() - b.at > 3 * 36e5){ fetch(batchUrl() + '/' + b.id + '/cancel', {method:'POST', headers:aHeaders()}).catch(e => jErr(e,'laterPoll')); done = true; }   // prea lent: renunțăm, le facem direct
-      }catch(e){jErr(e,'laterPoll'); if((b.fail = (b.fail || 0) + 1) >= 3){ batchBroken = true; done = true; } }
+      }catch(e){ if(isNet(e)) continue; jErr(e,'laterPoll'); if((b.fail = (b.fail || 0) + 1) >= 3){ batchBroken = true; done = true; } }
       if(!done) continue;
       laterPend = laterPend.filter(y => y !== b); await laterSave();
       const ok = new Set();
@@ -2162,7 +2163,7 @@ async function reply(target, opts = {}){
     // 17.47: rândul ascuns se scoate; un mesaj care repetă ce a mai spus (sau lipsește) se cere încă o dată, înainte să-l vezi
     delete m.fir;
     if(!opts.three || !target){
-      const cut = think ? firCut(full, true) : {g:'', t:full}; let why = !cut.t.trim() && cut.g ? 'gol' : pace && !m.rec ? firSlip(c, ch, idx, cut.t) : '';
+      const cut = think ? firCut(full, true) : {g:'', t:full}; let why = !cut.t.trim() && cut.g || meta.stop === 'refusal' && !hasWords(cut.t) ? 'gol' : pace && !m.rec ? firSlip(c, ch, idx, cut.t) : '';
       full = cut.t; m.fir = {g:cut.g.slice(0, 260), n:fir.slice(0, 420)};
       if(why && lastU && !busy.signal.aborted) try{
         const k = lastU._tail != null ? '_tail' : 'text', old = lastU[k], bare = old.replace(gandAsk(opts, c), '');
@@ -2233,7 +2234,7 @@ async function reply(target, opts = {}){
     } else delete m.voice;
     if(!rm){ rm = m.text.match(AI_REACT); if(rm) m.text = m.text.replace(AI_REACT, '').trim(); }
     if(rm && um && !target){ um.react = rm[1] === '❤' ? '❤️' : rm[1]; if(['❤️', '🥰'].includes(um.react) && chat === ch) setTimeout(() => fxBurst(um.react, 8), 400); }
-    if(!m.text) throw new Error('Răspuns gol. Încearcă din nou.');
+    if(!m.text || !m._stk && !/[^\s*]/.test(m.text) || m.cut && !m._stk && !m.voice && !hasWords(m.text)){ const w = m.cut; delete m.cut; delete m.voice; throw new Error(w === 'refusal' || meta.stop === 'refusal' ? REFUSE_SAY : w ? 'Răspunsul s-a întrerupt înainte să înceapă. Apasă Reîncearcă.' : 'Răspuns gol. Încearcă din nou.'); }   // 17.58
     if(!m.err && chat === ch){   // 17.13: dacă urmează o poză, planificarea ei pornește acum, cât încă „scrie…”
       const vidQ = vidReady() && canRequestPhoto(c) && !duoOn(c) && clipRequest(ch, m);
       if(vidQ || (ch.nextVid && ch.nextVid.mid === m.id && S.vid === 'on')){ const pl = clipAsk(c, ch, m, vidQ); if(pl) planPrefetch(c, ch, !vidQ, pl); }   // 17.41: și filmarea se planifică din timp

@@ -33,7 +33,7 @@ async function lgSync(g){
   if(!lgOn(g) || !aiReady()) return 0; await lgLoad();
   const gc = grp === g && gchat ? gchat : (await DB.get('grp:' + g.id)) || {msgs:[]}, u = S.userName.trim() || 'utilizatorul', all = lgRoster(g); if(!all.length) return 0;
   motifSeed(g, gc);
-  if(chars.length) for(const k of ['f', 'm']) for(const id of Object.keys(LG[k])) if(!charById(id)) delete LG[k][id];
+  if(chars.length) for(const k of ['f', 'm', 'no']) for(const id of Object.keys(LG[k] || {})) if(!charById(id)) delete LG[k][id];
   // 1. ce ai spus tu în grup: ai pornit ceva pentru toți? ai spus cine a primit?
   const his = (gc.msgs || []).filter(m => m.role === 'user' && m.text && m.ts), from = LG.gup[g.id] || Date.now() - 2 * 864e5, fresh = his.filter(m => m.ts > from); let born = 0;
   if(fresh.some(m => LG_ALL.test(firText(m)) || lgRuns(g).some(r => lgAbout(r, m.text)))){
@@ -44,7 +44,7 @@ Ce a scris ${u} în grup (cele mai noi la final):
 ${his.slice(-14).map(m => `[${lgWhen(m.ts)}] ${plain(m.text).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')}
 ${runs.length ? 'Evidența de până acum:\n' + [...nr].map(([k, r]) => `${k}: ${r.t}${r.d ? ' (' + r.d + ')' : ''}`).join('\n') : 'Evidența e goală.'}
 Notezi DOAR lucrurile pe care ${u} le-a pornit pentru toți sau pentru mai mulți și care se fac cu fiecare în parte: un cadou pentru fiecare, o rugăminte la care răspunde fiecare, o invitație. O întrebare obișnuită, o glumă sau un salut NU se notează. Un lucru deja în evidență își păstrează codul, chiar spus cu alte cuvinte.
-JSON: {"runs":[{"id":"${runs.length ? 'codul din evidență sau ' : ''}n1, n2 pentru unul nou","t":"ce oferă sau cere, cu numele lucrului, max 12 cuvinte","d":"condițiile spuse de el (e gratis, cum se face, când), max 16 cuvinte sau gol","ok":"cum se spune că s-a făcut, la trecut, 2-4 cuvinte (ex. a primit cadoul)","gata":false}],"st":[{"id":"","name":"personaj despre care ${u} a spus limpede cum stă","s":"primit|urmeaza|refuzat|nimic"}]}`, 700);
+JSON: {"runs":[{"id":"${runs.length ? 'codul din evidență sau ' : ''}n1, n2 pentru unul nou","t":"ce oferă sau cere, cu numele lucrului, max 12 cuvinte","d":"condițiile spuse de el (e gratis, cum se face, când), max 16 cuvinte sau gol","ok":"cum se spune că s-a făcut, la trecut, 2-4 cuvinte (ex. a primit cadoul)","gata":false}],"st":[{"id":"","name":"personaj despre care ${u} a spus limpede cum stă","s":"primit|urmeaza|refuzat|nimic"}]}`, 700).catch(e => { if(!e.refusal) throw e; jErr(e, 'lgSync'); return {}; });
     for(const x of (Array.isArray(j.runs) ? j.runs : []).slice(0, 4)){
       const t = lgClean(x && x.t, 110); let r = nr.get(String(x && x.id || '')); if(!t) continue;
       if(!r){ r = {id:uid(), gid:g.id, at:fresh[0].ts, st:{}}; LG.runs.push(r); nr.set(String(x.id || uid()), r); born++; }
@@ -63,11 +63,21 @@ JSON: {"runs":[{"id":"${runs.length ? 'codul din evidență sau ' : ''}n1, n2 pe
     const n0 = msgs.findIndex(m => (m.ts || 0) > Math.min(up, since)); todo.push({c, msgs:msgs.slice(Math.max(0, Math.min(n0 < 0 ? msgs.length : n0, msgs.length - 6) - 4)).slice(-24), lastTs});
     for(const m of msgs.slice(-20)) if(m.role === 'ai' && (m.ts || 0) > up) motifSee(c, m.text, m.ts);
   }
-  const lots = []; for(let i = 0; i < todo.length; i += 6) lots.push(todo.slice(i, i + 6)); let n = 0;
-  for(let i = 0; i < lots.length; i += 3) for(const r of await Promise.allSettled(lots.slice(i, i + 3).map(l => lgRead(g, all, l, runs, u)))) if(r.status === 'fulfilled') n += r.value; else jErr(r.reason, 'lgSync');
+  const no = todo.filter(x => (LG.no || {})[x.c.id]), rest = todo.filter(x => !no.includes(x)), lots = no.map(x => [x]); for(let i = 0; i < rest.length; i += 6) lots.push(rest.slice(i, i + 6)); let n = 0;
+  for(let i = 0; i < lots.length; i += 3) for(const r of await Promise.allSettled(lots.slice(i, i + 3).map(l => lgLot(g, all, l, runs, u)))) if(r.status === 'fulfilled') n += r.value; else jErr(r.reason, 'lgSync');
   await lgSave(true); if(n) await saveChars(); return n;
 }
 const lgFind = (L, n) => { const a = pnorm(n || ''), f = a.split(' ')[0]; if(!a) return null; const x = L.find(c => pnorm(c.name) === a); if(x) return x; const y = L.filter(c => pnorm(c.name).split(' ')[0] === f); return y.length === 1 ? y[0] : null; };
+/* 17.58: o conversație pe care Claude nu vrea s-o citească le strica și pe celelalte cinci din lot, la fiecare rundă. Acum lotul se desface:
+   ceilalți se citesc, iar ea e sărită până apare un mesaj nou și de atunci se citește separat. */
+async function lgLot(g, all, lot, runs, u){
+  try{ const n = await lgRead(g, all, lot, runs, u); if(lot.length === 1 && LG.no) delete LG.no[lot[0].c.id]; return n; }
+  catch(e){
+    if(!e.refusal) throw e;
+    if(lot.length > 1){ let n = 0; for(const x of lot) n += await lgLot(g, all, [x], runs, u); return n; }
+    const x = lot[0]; (LG.no ||= {})[x.c.id] = Date.now(); LG.up[x.c.id] = x.lastTs; if(runs.length) LG.up[g.id + '|' + x.c.id] = x.lastTs; return 0;
+  }
+}
 async function lgRead(g, all, lot, runs, u){
   const j = await crAskJSON('Citești conversații private dintr-o poveste și notezi ce contează pentru un grup de chat. Răspunzi DOAR cu JSON valid, în română.',
 `${u} are câte o conversație privată cu fiecare dintre aceste personaje. Ele sunt și împreună într-un grup de chat, „${g.name}”.

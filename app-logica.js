@@ -84,6 +84,13 @@ function firCut(t, done){   // → {g:gândul, t:mesajul}; cât timp gândul nu 
   if(done || b.length > 1200) return nl >= 0 ? {g:b.slice(0, nl).trim(), t:b.slice(nl + 1).trimStart()} : {g:b.trim(), t:''};
   return {g:'', t:''};
 }
+/* 17.58: a rămas ceva de citit? Un răspuns oprit de furnizor la primul semn lăsa o bulă goală, cu „Continuă” sub ea. */
+const hasWords = t => /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(stripMood(stripReact(String(t || ''))));
+const REFUSE_SAY = 'Claude a oprit răspunsul la mesajul ăsta (filtrul lui de siguranță). Apasă Reîncearcă sau scrie-i altceva.';
+function emptyCut(m){   // mesajele goale rămase din versiunile vechi
+  if(!m || m.role !== 'ai' || !m.cut || m.err || m.pending || m.img || m.vid || m.sticker || m.voice || m.gift || m.guest || hasWords(m.text)) return false;
+  m.err = m.cut === 'refusal' ? REFUSE_SAY : 'Răspunsul s-a întrerupt înainte să înceapă. Apasă Reîncearcă.'; m.text = ''; delete m.cut; return true;
+}
 /* Mesajul gata scris: repetă un anunț deja făcut sau unul dintre ultimele lui mesaje? */
 function firSlip(c, ch, idx, text){
   const f = firState(c, ch, idx), x = firText({text}); if(x.length < 12 || f.bye) return '';

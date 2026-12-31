@@ -859,10 +859,10 @@ async function askPhoto0(spont, target, mode, opt = {}){
       }
     }
     if(publishDirect && R.chatBodyRef){
-      const {k,pose,source} = R.chatBodyRef;
-      Object.assign(studioDiagnostic,{chatBodyRef:{k,pose,source},reference:chatBodyRefLabel(R.chatBodyRef)});
+      const {k,pose,source,seated} = R.chatBodyRef;
+      Object.assign(studioDiagnostic,{chatBodyRef:{k,pose,source,...(seated ? {seated} : {})},reference:chatBodyRefLabel(R.chatBodyRef)});
     }
-    const ageDiag = {...diagnosticBase(),...studioDiagnostic,anatomy:R.anatomyLog||null,physFail:chatIdentity&&!physRefOk(c)?evalFails.get(c.id)||'':'',status:publishDirect ? 'publicată direct' : 'acceptată automat',face:R.fd??null,faceLimit:idMax(c),body:verifyIdentity ? studioDiagnostic.body : (R.bd??null),bodyLimit:verifyIdentity ? studioDiagnostic.bodyLimit : bodyGate(c),reference:studioDiagnostic.reference || 'corp neverificat',visualStatus:publishDirect ? 'publicare directă' : studioDiagnostic.visualStatus && studioDiagnostic.visualStatus !== 'neapelat' ? studioDiagnostic.visualStatus : R.check ? 'evaluat anterior' : S.imgCheck === 'off' ? 'dezactivat' : !aiReady() ? 'API vizual Anthropic indisponibil' : 'neapelat pentru acest cadru'};
+    const ageDiag = {...diagnosticBase(),...studioDiagnostic,anatomy:R.anatomyLog||null,physFail:!chatIdentity?'':physNo(c)?'refuz la corp (se întreabă din nou după 7 zile sau la altă poză de profil)':!physRefOk(c)?evalFails.get(c.id)||'':'',status:publishDirect ? 'publicată direct' : 'acceptată automat',face:R.fd??null,faceLimit:idMax(c),body:verifyIdentity ? studioDiagnostic.body : (R.bd??null),bodyLimit:verifyIdentity ? studioDiagnostic.bodyLimit : bodyGate(c),reference:studioDiagnostic.reference || 'corp neverificat',visualStatus:publishDirect ? 'publicare directă' : studioDiagnostic.visualStatus && studioDiagnostic.visualStatus !== 'neapelat' ? studioDiagnostic.visualStatus : R.check ? 'evaluat anterior' : S.imgCheck === 'off' ? 'dezactivat' : !aiReady() ? 'API vizual Anthropic indisponibil' : 'neapelat pentru acest cadru'};
     if(!publishDirect && !together && !duoBoth && !peopleIn && c.photo && ageReviewNeeded(R)){
       ageDiag.status='nepublicată — vârstă aparentă';
       throw Object.assign(new Error('Poza a rămas nepublicată: vârsta aparentă diferă. Verifică manual fotografia.'),{photoKind:'local',photoDiagnostic:ageDiag,reviewBlob:R.blob});

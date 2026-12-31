@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.57.0';
+const APP_VER = '17.58.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -226,7 +226,7 @@ async function loadChat(c, tid){
   const ch = await chatRead(chatKey(c.id, tid)); ch.tid = tid;   // 17.30: un singur obiect pe conversație
   // dacă aplicația s-a închis în timpul unui răspuns, mesajul rămânea „scrie…” pentru totdeauna
   if(!(live && live.c === c && live.ch && (live.ch.tid || 'main') === tid))
-    for(const m of ch.msgs){ if(m.vidPending){ delete m.vidPending; delete m.vidStage; m.vidErr = m.vidJob ? 'Clipul poate fi recuperat din Runware.' : 'Generarea s-a oprit înainte de etapa recuperabilă.'; } if(m.pending || m.pendingImg){ const pic = m.pendingImg; delete m.pending; delete m.pendingImg; delete m.hold; delete m.rec; if(!m.text && !m.img) m.err = pic ? PJ_ASK : 'Oprit.'; } }
+    for(const m of ch.msgs){ emptyCut(m); if(m.vidPending){ delete m.vidPending; delete m.vidStage; m.vidErr = m.vidJob ? 'Clipul poate fi recuperat din Runware.' : 'Generarea s-a oprit înainte de etapa recuperabilă.'; } if(m.pending || m.pendingImg){ const pic = m.pendingImg; delete m.pending; delete m.pendingImg; delete m.hold; delete m.rec; if(!m.text && !m.img) m.err = pic ? PJ_ASK : 'Oprit.'; } }
   delete ch._sumBusy;
   return ch;
 }
@@ -1215,7 +1215,7 @@ async function streamOnce(sys, msgs, {max = 700, signal, onText, cid, aux, meta,
       else if(j.type === 'message_start' && j.message?.usage) usage = {...j.message.usage};
       else if(j.type === 'message_delta'){ if(j.usage) usage = Object.assign(usage || {}, j.usage); if(j.delta?.stop_reason) stop = j.delta.stop_reason; }
       else if(j.type === 'message_stop') ended = true;
-      else if(j.type === 'error') throw new Error(j.error?.message || 'eroare de la furnizor');
+      else if(j.type === 'error'){ const e = new Error(j.error?.message || 'eroare de la furnizor'); throw creditHit('a', e) ? new Error('Credit insuficient la Anthropic. Reîncarcă-l, apoi apasă Reîncearcă.') : e; }   // 17.58: și când se termină la mijlocul cererii
       if(piece){ full += piece; onText && onText(full); }
     }
     if(done) break;

@@ -88,10 +88,10 @@ async function gScene(g, gc, ms, o = {}){
   const x = o.x || {}, mentioned = (o.mentioned || []).filter(c => ms.includes(c)), all = gMembers(g), first = o.only ? [] : lgPick(g, o.user).filter(c => ms.includes(c)), cast0 = (setTimeout(() => ms.slice(0, 8).filter(c => !infOk(c)).slice(0, 3).forEach(infEnsure), 4000), 0), cast = sceneCast(g, gc, o.only && !ms.includes(o.only) ? [...ms, o.only] : ms, o.only ? [o.only, ...mentioned] : mentioned, first), T = gTone(g), last = [...gc.msgs].reverse().find(m => m.role !== 'sys' && !m.err);
   const user = o.user || (o.only && last && last.role === 'user' ? last.text : ''), n = o.only ? 1 : first.length > 1 && user ? Math.min(6, Math.max(T.max, first.length)) : o.n || (user ? x.bomb ? 5 : o.toAll ? Math.max(3, Math.min(5, T.max + 1)) : T.max : 4);
   const q = {...o, mentioned, user, n, worn:sceneWorn(gc, user, all.map(c => c.name)), x, fir:groupFir(gc, cast)}, sys = gSceneSys(g, gc, cast, all), hist = gTranscript(gc);
-  let best = null;
+  let best = null, long = false;   // 17.58: un răspuns tăiat la lungime se cere din nou cu mai mult loc
   for(let i = 0; i < (o.session ? 1 : 2); i++){
-    const meta = {}, out = await stream(sys, [{role:'user', parts:[...hist, gSceneTurn(g, gc, cast, q)], _cacheAt:hist.length - 1}], {max:x.task || user ? 2000 : 1500, signal:o.signal, cid:(o.only || cast[0]).id, tag:'grup', conv:true, cold:true, eco:false, meta, groupSession:o.session});
-    let j = null; try{ j = parseJSON(out); }catch(e){ jErr(e, 'gScene'); } const r = j ? sceneLines(j, g, gc, cast, q) : {lines:[], why:'n-ai răspuns cu JSON valid.'};
+    const meta = {}, out = await stream(sys, [{role:'user', parts:[...hist, gSceneTurn(g, gc, cast, q)], _cacheAt:hist.length - 1}], {max:long ? 3600 : x.task || user ? 2000 : 1500, signal:o.signal, cid:(o.only || cast[0]).id, tag:'grup', conv:true, cold:true, eco:false, meta, groupSession:o.session});
+    let j = null; long = meta.stop === 'max_tokens'; try{ j = parseJSON(out); }catch(e){ if(i || o.session || !long) jErr(e, 'gScene'); } const r = j ? sceneLines(j, g, gc, cast, q) : {lines:[], why:long ? 'răspunsul a fost prea lung și s-a tăiat. Scrie replici mai scurte.' : 'n-ai răspuns cu JSON valid.'};
     if(r.lines.length && (!best || !r.why)) best = {...r, j, meta}; if(r.lines.length && !r.why) break; q.fix = r.why;
   }
   if(!best) return null;

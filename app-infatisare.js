@@ -25,8 +25,8 @@ async function infRead(c, force){
     const fc = await cropFace(full, await profFaceBox(c, full).catch(e => (jErr(e, 'infRead'), null))).catch(e => (jErr(e, 'infRead'), null)); if(fc) images.push(await blobToB64(await toJpeg(fc, 768, .9)));
     const body = grown && c.photoFull && c.photoFull !== c.photo && bodySeenOf(c) !== 'full' ? await DB.get(c.photoFull).catch(e => (jErr(e, 'infRead'), null)) : null; if(body) images.push(await blobToB64(await toJpeg(body, 1024, .86)));
     const lv = P ? ['bust', 'hips', 'build'].filter(k => P.v[k]).map(k => ({bust:'bust ', hips:'șolduri ', build:'siluetă '}[k]) + INF_RO[k][P.v[k]]).join(', ') : '';
-    const j = await evalJSON('Descrii exact cum arată un personaj de ficțiune din poza lui de profil, ca să știe și el cum arată. Constați, nu înfrumusețezi și nu jignești. Răspunzi DOAR cu JSON valid.', [{role:'user', images, text:
-`Imaginea 1 e poza de profil a personajului ${c.name}.${fc ? ' Imaginea 2 e fața din aceeași poză, mărită.' : ''}${body ? ` Imaginea ${images.length} e poza lui întreagă, pentru corp.` : ''}${age ? ` Vârsta din fișă: ${String(age).replace(/\D+.*/, '')} ani.` : ''}${fb && fb.phys ? `\nCitit deja din poză, în engleză: ${fb.phys.slice(0, 900)}${(fb.marks || []).length ? '; marks: ' + fb.marks.join('; ') : ''}${fb.glasses ? '; glasses: ' + fb.glasses : ''}` : ''}${lv ? `\nMăsurat deja, nu contrazice: ${lv}.` : ''}
+    const ask = grown => evalJSON('Descrii exact cum arată un personaj de ficțiune din poza lui de profil, ca să știe și el cum arată. Constați, nu înfrumusețezi și nu jignești. Răspunzi DOAR cu JSON valid.', [{role:'user', images:grown || !body ? images : images.slice(0, -1), text:
+`Imaginea 1 e poza de profil a personajului ${c.name}.${fc ? ' Imaginea 2 e fața din aceeași poză, mărită.' : ''}${body && grown ? ` Imaginea ${images.length} e poza lui întreagă, pentru corp.` : ''}${age ? ` Vârsta din fișă: ${String(age).replace(/\D+.*/, '')} ani.` : ''}${fb && fb.phys ? `\nCitit deja din poză, în engleză: ${fb.phys.slice(0, 900)}${(fb.marks || []).length ? '; marks: ' + fb.marks.join('; ') : ''}${fb.glasses ? '; glasses: ' + fb.glasses : ''}` : ''}${lv && grown ? `\nMăsurat deja, nu contrazice: ${lv}.` : ''}
 Scrie în română, cu diacritice, propoziții scurte la persoana a doua („ai”, „ești”, „pari”), doar ce se vede:
 - "par": culoarea, firele albe, lungimea, dacă e drept, ondulat, creț sau foarte creț, volumul, cum îl porți;
 - "fata": forma feței, ochii (culoare, formă), sprâncenele, nasul, buzele, tenul, ridurile sau pistruii;
@@ -39,17 +39,18 @@ Scrie în română, cu diacritice, propoziții scurte la persoana a doua („ai�
 - "scurt": totul într-o singură descriere la persoana a treia, max 24 de cuvinte${grown ? '' : ', fără corp'};
 - "en": în engleză, pentru verificarea pozelor: "hair" (exact color, length, texture straight/wavy/curly/coily, volume, parting, fringe), "eyes" (color, shape), "skin" (tone).
 JSON: {"par":"","fata":"","varsta":"",${grown ? '"corp":"",' : ''}"semne":"","ochelari":"","haine":"","stii":["",""],"scurt":"","en":{"hair":"","eyes":"","skin":""}}`}], {max:1600, cid:c.id, aux:true, tag:'profil'}, x => x && String(x.par || x.fata || '').trim().length > 5);
+    let grownT = grown; const j = await ask(grown).catch(e => { if(!e.refusal || !grown) throw e; grownT = false; return ask(false); });   // 17.58: la refuz se citesc doar părul, fața, vârsta și hainele
     if(!c.photo || infKey(c) !== key) return null; const s = (x, n) => faraLiniute(String(x || '')).replace(/\s+/g, ' ').trim().slice(0, n), row = (l, x) => x ? `${l}: ${x.replace(/[.;,\s]+$/, '')}.` : '', st = (Array.isArray(j.stii) ? j.stii : [j.stii]).map(x => s(x, 160).replace(/[.;\s]+$/, '')).filter(Boolean).slice(0, 3);
-    const t = [row('Părul', s(j.par, 320)), row('Fața', s(j.fata, 420)), row('Vârsta', s(j.varsta, 200)), grown ? row('Corpul', s(j.corp, 420)) : '', row('Semne', s(j.semne, 240)), row('Ochelari', s(j.ochelari, 120)), row('Haine', s(j.haine, 240)), row('Din viața de zi cu zi', st.join('; '))].filter(Boolean).join('\n');
+    const t = [row('Părul', s(j.par, 320)), row('Fața', s(j.fata, 420)), row('Vârsta', s(j.varsta, 200)), grownT ? row('Corpul', s(j.corp, 420)) : lv ? row('Corpul', lv) : '', row('Semne', s(j.semne, 240)), row('Ochelari', s(j.ochelari, 120)), row('Haine', s(j.haine, 240)), row('Din viața de zi cu zi', st.join('; '))].filter(Boolean).join('\n');
     c.infat = {v:INF_V, k:key, t, s:s(j.scurt, 200).replace(/[.\s]+$/, ''), en:{hair:s(j.en && j.en.hair, 200), eyes:s(j.en && j.en.eyes, 80), skin:s(j.en && j.en.skin, 80)}, at:Date.now()}; await saveChars(); return c.infat;
-  })().catch(e => { infMiss.set(c.id + key, Date.now()); throw e; }).finally(() => infJobs.delete(c.id));
+  })().catch(e => { infMiss.set(c.id + key, Date.now()); if(e.refusal){ c.infNo = {k:key, at:Date.now()}; saveChars(); } throw e; }).finally(() => infJobs.delete(c.id));
   infJobs.set(c.id, job); return job;
 }
 /* În fundal, unul câte unul: la deschiderea conversației și, în grup, pentru cei din rundă. */
 let infLine = Promise.resolve();
 function infEnsure(c){
   if(!c) return; if(duoOn(c)){ infEnsure(duoA0(c) === c ? {...c, duo:null, __real:c} : duoA0(c)); infEnsure(duoB(c)); return; } const x = c.__real || c;
-  if(!x.photo || infOk(x) || !aiReady() || (typeof call !== 'undefined' && call) || Date.now() - (infMiss.get(x.id + infKey(x)) || 0) < 6 * 36e5 || infJobs.has(x.id)) return;
+  if(!x.photo || infOk(x) || x.infNo && x.infNo.k === infKey(x) && Date.now() - x.infNo.at < PHYS_NO || !aiReady() || (typeof call !== 'undefined' && call) || Date.now() - (infMiss.get(x.id + infKey(x)) || 0) < 6 * 36e5 || infJobs.has(x.id)) return;
   infMiss.set(x.id + infKey(x), Date.now()); infLine = infLine.then(() => infRead(x)).catch(e => jErr(e, 'infEnsure'));
 }
 /* Textul pentru personaj. Fără înfățișarea citită rămân trăsăturile din profil, cum le știe aplicația deja. */
@@ -112,7 +113,7 @@ async function refExamOnce(c, o = {}){
   const todo = exRows(c), bad = []; let n = 0; if(!todo.length || !aiReady()) return {n, bad}; const key = kitKey(c), map = exMap(c);
   for(const kind of ['face', 'body']){ const all = []; for(const x of todo.filter(x => x.kind === kind)){ const b = await DB.get(x.row.k).catch(e => (jErr(e, 'refExam'), null)); if(!b) continue; if(kind === 'face' && x.row.box){ x.sh = await pfSharp(b, x.row.box).catch(e => (jErr(e, 'refExam'), 1)); } all.push({...x, b}); }
     for(let i = 0; i < all.length; i += 6){
-      const lot = all.slice(i, i + 6), res = await exAsk(c, kind, lot, o.signal); if(!res) continue; if(kitKey(c) !== key) return {n, bad};
+      const lot = all.slice(i, i + 6), res = await exAsk(c, kind, lot, o.signal).catch(e => { if(!e.refusal) throw e; jErr(e, 'refExam'); for(const x of lot) x.row.ex = x.row.k; return null; }); if(!res) continue; if(kitKey(c) !== key) return {n, bad};
       for(const r of res){ if(r.sh < PF_SHARP * .5) r.bad.push('neclar'); const row = r.row, id = kind + ':' + r.slot; row.ex = row.k; n++;
         if(!r.bad.length){ delete row.exBad; if(map[id]) delete map[id].fix; continue; }
         if(kind === 'face' && faceSheetAlternateActive(row) && !row.exSw){ Object.assign(row, {k:row.k2, d:row.d2, box:row.box2, k2:row.k, d2:row.d, box2:row.box, exBad2:1, exSw:1}); r.again = true; continue; }   // varianta a doua a unghiului, dacă există, intră în locul ei

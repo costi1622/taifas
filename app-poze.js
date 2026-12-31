@@ -1599,7 +1599,7 @@ function bustRefKey(c){ return (typeof chatBodyKey === 'function' && chatBodyKey
 const bustRefOk = c => !!(c && c.bustRef && c.bustRef.k === bustRefKey(c) && c.bustRef.lvl >= 1);
 async function bustRefOf(c, signal){
   if(!c || looksYoung(c)) return null;
-  if(bustRefOk(c)) return c.bustRef;
+  if(bustRefOk(c)) return c.bustRef; if(physNo(c)) return null;
   const key = bustRefKey(c); if(!key || !aiReady()) return null;
   if(bustJobs.has(c.id + key)) return bustJobs.get(c.id + key);
   const job = (async () => {
@@ -1613,7 +1613,7 @@ JSON: {"bust":0,"note":"max 14 English words on shape and projection"}`}], {max:
     if(!(lvl >= 1 && lvl <= 5)) return null;
     c.bustRef = {k:key, lvl, note:String(j.note || '').slice(0, 120), at:Date.now()}; saveChars();
     return c.bustRef;
-  })().catch(e => (jErr(e,'bustRefOf'),null)).finally(() => bustJobs.delete(c.id + key));
+  })().catch(e => { jErr(e,'bustRefOf'); if(e.refusal){ c.physNo = {k:physRefKey(c), at:Date.now()}; saveChars(); } return null; }).finally(() => bustJobs.delete(c.id + key));
   bustJobs.set(c.id + key, job); return job;
 }
 function bustLine(c, fr){
@@ -1635,8 +1635,21 @@ const PHYS = {
   skin:{ro:'ten', max:6, w:['', 'very fair skin', 'fair skin', 'light olive or light tan skin', 'olive or tan skin', 'brown skin', 'dark brown skin']}
 };
 const PHYS_KEYS = Object.keys(PHYS);
+const PHYS_LITE = two => `Image 1 is the profile reference of an adult person.${two ? ' Image 2 is the face from image 1, enlarged: use it for every facial field.' : ''} Describe what is there, without flattering. Use 0 when a feature is not visible.
+face (fullness): 1 very lean/angular · 2 lean · 3 average · 4 full/soft · 5 very full/round
+lips: 1 thin · 2 slightly thin · 3 medium · 4 full · 5 very full
+nose (size): 1 very small · 2 small · 3 medium · 4 large · 5 very large
+skin (tone): 1 very fair · 2 fair · 3 light olive/light tan · 4 olive/tan · 5 brown · 6 dark brown
+seen: how the photo is framed: none (face only) · bust (head and shoulders) · hips (down to the hips) · full (down to the knees or lower)
+age: the apparent age, in years, one honest number
+outfit: the clothes worn, garment by garment: type, color, fabric and pattern, neckline, sleeve length, skirt or trouser length, max 45 words, "" if not visible
+Also, in short plain English (max 8 words each, "" if unclear): faceShape, eyes (colour and shape), brows, marks (freckles, moles, dimples, lines, scars).
+JSON: {"face":0,"lips":0,"nose":0,"skin":0,"seen":"none|bust|hips|full","age":0,"outfit":"","faceShape":"","eyes":"","brows":"","marks":""}`;
 const physJobs = new Map(), physMiss = new Map();
 function physRefKey(c){ return bustRefKey(c) + '|' + (c.photo || '') + '|v4'; }   // 17.43: v4 = fața măsurată pe decupaj mare, silueta fără bust, hainele piesă cu piesă; 17.27.1: v3 = și ținuta din profil; v2 = poza de profil e sursa, cu vârsta aparentă și cât corp se vede
+/* 17.58: când Claude nu vrea să măsoare corpul, i se cer o singură dată doar fața, vârsta și hainele, iar refuzul se ține minte: întrebarea nu
+   mai pleacă la fiecare poză (39 de refuzuri plătite într-o seară). Se întreabă din nou după o săptămână sau când se schimbă poza. */
+const PHYS_NO = 7 * 864e5, physNo = c => c && c.physNo && c.physNo.k === physRefKey(c) && Date.now() - c.physNo.at < PHYS_NO ? c.physNo : null;
 const physRefOk = c => !!(c && c.physRef && c.physRef.k === physRefKey(c) && c.physRef.v);
 // ce schimbă cererea explicit (atunci referința nu se impune pe acea trăsătură)
 function physChangeAsked(shot){
@@ -1651,7 +1664,7 @@ function physChangeAsked(shot){
 }
 async function physRefOf(c, signal){
   if(!c || looksYoung(c) || !c.photo) return null;
-  if(physRefOk(c)) return c.physRef;
+  const no = physNo(c); if(physRefOk(c) && (!c.physRef.lite || no)) return c.physRef; if(no && no.all) return null;
   const key = physRefKey(c); if(!aiReady() || Date.now() - (physMiss.get(c.id + key) || 0) < 60e3) return null;   // 17.43: citirea căzută acum un minut nu se mai cere încă o dată la aceeași poză
   if(physJobs.has(c.id + key)) return physJobs.get(c.id + key);
   const job = (async () => {
@@ -1659,7 +1672,7 @@ async function physRefOf(c, signal){
     const bk = bustRefKey(c), bb = bk && bk !== c.photo ? await DB.get(bk).catch(e => (jErr(e,'physRefOf'),null)) : null;
     const fc = await cropFace(fb, await profFaceBox(c, fb).catch(e => (jErr(e,'physRefOf'),null))).catch(e => (jErr(e,'physRefOf'),null));   // 17.43: într-un profil cu corpul întreg, fața are ~100 px și ieșea „rotundă, plină”
     const images = [await blobToB64(await toJpeg(fb, 1024, .86))]; if(fc) images.push(await blobToB64(await toJpeg(fc, 768, .9))); const nB = images.length + 1; if(bb) images.push(await blobToB64(await toJpeg(bb, 1024, .86)));
-    const j = await evalJSON('You measure physique and facial features in reference photos for an image generator. Answer with JSON only.', [{role:'user', images, text:
+    const ask = lite => evalJSON(lite ? 'You describe faces and clothes in reference photos for an image generator. Answer with JSON only.' : 'You measure physique and facial features in reference photos for an image generator. Answer with JSON only.', [{role:'user', images:lite ? images.slice(0, fc ? 2 : 1) : images, text:lite ? PHYS_LITE(!!fc) :
 `${bb ? `Image 1 is the PROFILE photo of an adult person and the source of truth. Image ${nB} is a second, generated picture of the same person. Fill the main fields ONLY from image 1; use 0 for what image 1 does not show. Then rate image ${nB} separately in "second".` : 'Image 1 is the profile reference of an adult person.'}${fc ? ' Image 2 is the face from image 1, enlarged: use it for every facial field.' : ''} Measure the main person on these fixed scales, judged against her/his own frame. Describe what is there; do not soften, flatter or average toward a typical model. Use 0 when the feature is not visible.
 build: 1 very slim · 2 slim · 3 average · 4 full-figured · 5 heavy/plus-size. Judge it ONLY from the neck, shoulders, upper arms, wrists, ribcage under the bust and waist, next to the head size. A large bust alone never makes the build fuller: slim shoulders, arms and waist with a very large bust are still slim or average.
 hips: 1 narrow · 2 slightly narrow · 3 average · 4 wide · 5 very wide
@@ -1673,6 +1686,8 @@ age: the apparent age in image 1, in years, one honest number
 outfit: the clothes worn in image 1, garment by garment, precise enough to dress her identically: type, color, fabric and pattern, neckline, exact sleeve length (short, elbow, three-quarter, long), skirt or trouser length, max 45 words, "" if not visible
 Also, in short plain English (max 8 words each, "" if unclear): faceShape (oval, round, square, heart, long, diamond…), eyes (colour and shape), brows, marks (freckles, moles, dimples, lines, scars; "" if none).
 JSON: {"build":0,"hips":0,"bust":0,"face":0,"lips":0,"nose":0,"skin":0,"seen":"none|bust|hips|full","age":0,"outfit":"","faceShape":"","eyes":"","brows":"","marks":""${bb ? ',"second":{"build":0,"hips":0,"bust":0}' : ''}}`}], {max:1500, signal, cid:c.id, aux:true, tag:'profil'});
+    let part = !!no; const j = await (no ? ask(true) : ask(false).catch(async e => { if(!e.refusal) throw e; part = true; c.physNo = {k:key, at:Date.now()}; saveChars(); return ask(true); }))
+      .catch(e => { if(part && e.refusal){ c.physNo = {k:key, at:Date.now(), all:1}; saveChars(); } throw e; }); if(!part) delete c.physNo;
     evalFails.delete(c.id);
     const v = {}, sec = {}, lvl = (o, k) => { const n = Math.round(+(o || {})[k] || 0); return n >= 1 && n <= (PHYS[k].max || 5) ? n : 0; };
     for(const k of PHYS_KEYS){ const n = lvl(j, k), s = bb && PHYS[k].body ? lvl(j.second, k) : 0; if(s) sec[k] = s; if(n || s) v[k] = n || s; }
@@ -1680,7 +1695,7 @@ JSON: {"build":0,"hips":0,"bust":0,"face":0,"lips":0,"nose":0,"skin":0,"seen":"n
     const gap = ['build', 'hips', 'bust'].map(k => lvl(j, k) && sec[k] ? Math.abs(lvl(j, k) - sec[k]) : 0), far = gap.some(x => x >= 2) || gap.reduce((a, x) => a + x, 0) >= 2;
     const seen = ['none', 'bust', 'hips', 'full'].includes(String(j.seen || '').toLowerCase().trim()) ? String(j.seen).toLowerCase().trim() : '', age = Math.round(+j.age || 0);
     const tx = x => String(x || '').replace(/[^\p{L}\p{N} ,'\-/]/gu, '').trim().slice(0, 60);
-    c.physRef = {k:key, v, faceShape:tx(j.faceShape), eyes:tx(j.eyes), brows:tx(j.brows), marks:tx(j.marks), outfit:String(j.outfit || '').replace(/[^\p{L}\p{N} ,'\-/]/gu, '').trim().slice(0, 320), seen, far, age:age >= 18 && age <= 110 ? age : 0, sec, at:Date.now()};
+    c.physRef = {k:key, v, ...(part ? {lite:1} : {}), faceShape:tx(j.faceShape), eyes:tx(j.eyes), brows:tx(j.brows), marks:tx(j.marks), outfit:String(j.outfit || '').replace(/[^\p{L}\p{N} ,'\-/]/gu, '').trim().slice(0, 320), seen, far, age:age >= 18 && age <= 110 ? age : 0, sec, at:Date.now()};
     if(v.build >= 4 && lvl(j, 'build')){ const f = await frameRef(c).catch(e => (jErr(e,'physRefOf'),null)); if(f && f.up && f.up < 3.7){ c.physRef.buildWas = v.build; v.build = 3; } }   // 17.43: măsurat în telefon, corpul nu e lat față de cap: bustul mare trecea drept siluetă plină
     if(seen) c.bodySeen = {k:c.photo, v:seen};   // 17.29: ține de poza de profil, nu se pierde când apare poza întreagă
     if(v.bust && (!bustRefOk(c) || lvl(j, 'bust') && seen && seen !== 'none')) c.bustRef = {k:bk, lvl:v.bust, note:'', at:Date.now()};

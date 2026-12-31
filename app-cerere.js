@@ -166,7 +166,7 @@ function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
   const wear = usual ? ` ${S1} wear${W.s} exactly the clothes from image 2: ${idCut(c.physRef.outfit, 320)}. The same garments, sleeve length, colors and patterns.` : c.outfitLock && !(opt.asked || []).some(x => CLOTHES_SAID.test(x)) ? ` ${S1} wear${W.s} ${idCut(c.outfitLock, 220)}.` : CLOTHES_SAID.test(scene) || !refs.body ? '' : ` ${S1} wear${W.s} the clothes from image 2.`;
   const out = [
     `Photo of a ${[age ? age + '-year-old' : '', lead.adj].filter(Boolean).join(' ')} ${W.noun}${lead.with}, the same person as in image 1.`.replace(/ {2,}/g, ' '),
-    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build, head-to-shoulder ratio and proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes follow its outline.` : body ? `Body: ${body}.` : '',
+    refs.body ? `${upFirst(W.her)} body is the one in image 2, with the same build, head-to-shoulder ratio and proportions of shoulders, ${W.noun === 'man' ? 'chest' : 'bust'}, waist, hips, arms and legs${body ? ': ' + body : ''}. The clothes follow its outline.${opt.chatBodyRef?.seated ? ` In image 2 ${W.she || 'the person'} is seated; only the build and the proportions come from it, not the position. In this photo ${W.she || 'the person'} stands upright on both feet, with straight legs.` : ''}` : body ? `Body: ${body}.` : '',
     `The face, skin tone and hair are identical to image 1.${looks}${hair}${wear || !CLOTHES_SAID.test(scene) ? '' : ' The outfit is the one in the scene.'}`,
     [face && 'Face: ' + face, eyes && upFirst(eyes)].filter(Boolean).join('. '),
     own && 'Always true: ' + own,

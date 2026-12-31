@@ -83,7 +83,7 @@ async function crAskJSON(sys, text, max){
   for(let k = 0; k < 2; k++){
     const meta = {};
     const out = await stream(sys, [{role:'user', text:k ? text + '\n\nIMPORTANT: răspunde DOAR cu obiectul JSON cerut, care începe cu { și se termină cu }, fără niciun alt text.' : text}], {max:k ? Math.round(max * 1.5) : max, aux:true, meta});
-    if(meta.stop === 'refusal') throw new Error('AI-ul n-a vrut să prelucreze descrierea. Reformulează mai neutru și mai încearcă.');
+    if(meta.stop === 'refusal') throw Object.assign(new Error('AI-ul n-a vrut să prelucreze descrierea. Reformulează mai neutru și mai încearcă.'), {refusal:true});
     last = out;
     if(String(out).includes('{')){ try{ return parseJSON(out); }catch(e){ if(k) throw e; } }
   }

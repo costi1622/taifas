@@ -990,7 +990,7 @@ function chatBodyPoses(shot,opt,frame){
   if(posture === 'lying') return ['lie'];
   if(posture === 'kneeling') return [];
   if(pose === 'walk') return ['walk','front'];
-  if(pose === 'full') return posture === 'standing' || frame === 'full' ? ['front'] : [];
+  if(pose === 'full') return posture === 'standing' || frame === 'full' ? ['front','34','walk','lean'] : [];   // 17.58: orice reper în picioare e bun, nu doar cel din față
   if(frame === 'full' && (pose === 'waist' || pose === 'waist34')) return [pose === 'waist34' ? '34' : 'front'];
   return [pose];
 }
@@ -1029,10 +1029,27 @@ async function chatBodyReferenceForReview(d){
 }
 function chatBodyRefLabel(ref){
   if(!ref) return 'fără reper de corp';
+  if(ref.seated) return 'reper așezat, doar pentru proporții';
   if(ref.source === 'sheet') return 'fișa de corp · ' + (BSHEET_RO[ref.pose] || ref.pose);
   if(ref.source === 'portrait') return 'portret';
   if(ref.source === 'profile') return 'poza de profil (reperul principal)';
   return ref.source === 'approved' ? 'reper de corp aprobat' : 'poza întreagă';
+}
+/* 17.58: singurul reper de corp e așezat, iar cadrul cere personajul în picioare. Înainte, poza se oprea și te trimitea să cauți altă fotografie.
+   Acum se face pe loc reperul „din față”, în picioare (o singură încercare pe poza asta), cu verificările lui obișnuite. Dacă nu iese, poza se
+   face cu reperul așezat, folosit doar pentru proporții (cererea spune deja să nu-i copieze poziția). Doar la pozele îmbrăcate. */
+async function standingBody(c, shot, signal, opt){
+  const clothed = (opt.requestedExposure || exposureMode(shot)) === 'clothed' && (c.stil || 'photo') === 'photo', standing = (opt.posture || postureFromText(shot)) === 'standing', ref = opt.chatBodyRef;
+  if(!clothed || !standing || !ref || ref.source === 'profile' || chatBodyFrame(shot,opt) !== 'full' || looksYoung(c)) return opt;
+  const check = c.bodyInputCheck?.k === ref.k ? c.bodyInputCheck : await chatBodyInputCheck(c,ref); if(check?.pose !== 'sitting' || check.body && !check.full) return opt;
+  const key = kitKey(c) + '|' + bodyVer(c);
+  if(c.standTry !== key && c.photoFull && sheetOn(c) && !sheetBusy && !opt.usePortraitBody){
+    c.standTry = key; pstage(signal, '🧍 Pregătesc reperul în picioare', 12);
+    try{
+      if(await bsheetGen(c, false, null, {only:['front'],redo:true,replace:true,coverage:true,retry:true,signal})){ const next = await selectChatBodyReference(c,shot,opt); if(next && next.source === 'sheet') return {...opt,chatBodyRef:next}; }
+    }catch(e){ if(stopPhotoRetry(e)){ delete c.standTry; throw e; } jErr(e,'standingBody'); }
+  }
+  return {...opt,chatBodyRef:{...ref,seated:true}};
 }
 async function requireChatBodyReference(c, shot, opt){
   if(chatBodyFrame(shot,opt) !== 'full' || opt.chatBodyRef?.source === 'profile') return;
@@ -1044,7 +1061,7 @@ async function requireChatBodyReference(c, shot, opt){
   let check = c.bodyInputCheck?.k === ref.k ? c.bodyInputCheck : null;
   if(!check && (standing || opt.usePortraitBody || ref.source === 'sheet')) check = await chatBodyInputCheck(c,ref);
   if(check?.body && !check.full) throw fail('Reperul nu confirmă corpul întreg. ' + addBody);
-  if(standing && check?.pose === 'sitting') throw fail('Reperul de corp este așezat. Pentru acest cadru, adaugă în fișa personajului o poză din cap până la pantofi, în picioare.');
+  if(standing && check?.pose === 'sitting' && !opt.chatBodyRef?.seated) throw fail('Reperul de corp este așezat. Pentru acest cadru, adaugă în fișa personajului o poză din cap până la pantofi, în picioare.');
 }
 async function bodyRefFor(c, shot, opt = {}){
   const primary = opt.sceneWardrobe ? chatBodyKey(c) : c.photoFull;
@@ -1098,7 +1115,7 @@ async function refBodySigs(c){
 async function photoBodySigs(c, opt = {}){
   if(opt.chatIdentity){
     const reference = await chatBodyReference(c,opt);
-    const sig = reference ? await measuredBody(reference.b) : null;
+    const sig = reference && !reference.seated ? await measuredBody(reference.b) : null;
     return sig ? [{pose:reference.pose || 'full',sig}] : [];
   }
   if(!opt.usePortraitBody) return refBodySigs(c);
@@ -1933,6 +1950,7 @@ async function finishPerson(c, r, shot, signal, opt = {}){
 async function renderPerson(c, shot, signal, opt = {}){
   if(opt.kind === 'chat' && opt.chatIdentity){
     if(!Object.hasOwn(opt,'chatBodyRef')) opt = {...opt,chatBodyRef:await selectChatBodyReference(c,shot,opt)};
+    opt = await standingBody(c, shot, signal, opt);
     await requireChatBodyReference(c, shot, opt);
     if(signal?.aborted) throw signal.reason || new DOMException('Oprit', 'AbortError');
   }
