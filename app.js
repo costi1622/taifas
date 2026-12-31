@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.60.0';
+const APP_VER = '17.61.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -12,6 +12,11 @@ let toastT;
 function toast(t, ms = 2600, onTap){ const el = $('#toast'); el.textContent = t; el.classList.toggle('tap', !!onTap); el.onclick = onTap ? () => { el.textContent = ''; el.classList.remove('tap'); onTap(); } : null; clearTimeout(toastT); toastT = setTimeout(() => { el.textContent = ''; el.classList.remove('tap'); el.onclick = null; }, ms); }
 
 /* ───────── stocare: IndexedDB, un singur depozit cheie→valoare ───────── */
+/* 17.61: fiecare salvare rescria toate personajele (la 91 de personaje, câțiva MB, cu ecranul blocat). Acum se scriu doar cele schimbate, în charsD
+   {rev, rows}; lista întreagă se rescrie când s-au adunat peste CHARS_D_MAX sau când ieși din aplicație. charsD e valabil doar cu semnul lui
+   (crv:chars): orice scriere întreagă, din orice loc sau fereastră, îl face de prisos. */
+const CHARS_D = 'charsD', CHARS_D_MAX = 8;
+function charsJoin(rows, D, rev){ return Array.isArray(rows) && D && D.rows && D.rev && D.rev === rev ? rows.map(c => c && Object.hasOwn(D.rows, c.id) ? D.rows[c.id] : c) : rows; }
 const LATER = {};   // 8.19: ce face fiecare sarcină de fundal cu rezultatul ei (direct sau din lotul Batch)
 const DB = {
   db: null,
@@ -20,7 +25,7 @@ const DB = {
   open(){ return new Promise((res, rej) => {
     const r = indexedDB.open('taifas2', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
-    r.onsuccess = () => { this.db = r.result; for(const k of ['crv:chars', 'imeta', 'settings', 'chars', 'groups', 'feed']) this.pf.set(k, this._req('readonly', s => s.get(k))); res(); };
+    r.onsuccess = () => { this.db = r.result; for(const k of ['crv:chars', 'imeta', 'settings', 'chars', 'groups', 'feed']) this.pf.set(k, k === 'chars' ? this._chars() : this._req('readonly', s => s.get(k))); res(); };
     r.onerror = () => rej(r.error);
   }); },
   // 17.18: memoria plină nu mai trece în tăcere
@@ -38,7 +43,12 @@ const DB = {
       else tx.oncomplete = () => resolve(request.result);
     });
   },
-  get(k){ if(this.pf.has(k)){ const p = this.pf.get(k); this.pf.delete(k); return p; } return this._req('readonly', s => s.get(k)); },
+  // 17.61: lista personajelor = lista întreagă + cele schimbate de la ultima scriere întreagă (charsD), citite împreună
+  _chars(){ return new Promise((resolve, reject) => {
+    const s = this.db.transaction('kv', 'readonly').objectStore('kv'), a = s.get('chars'), d = s.get(CHARS_D), r = s.get('crv:chars');
+    r.onsuccess = () => resolve(charsJoin(a.result, d.result, r.result)); a.onerror = d.onerror = r.onerror = e => reject(e.target.error);
+  }); },
+  get(k){ if(this.pf.has(k)){ const p = this.pf.get(k); this.pf.delete(k); return p; } if(k === 'chars') return this._chars(); return this._req('readonly', s => s.get(k)); },
   set(k, v){ this.pf.delete(k); return this._req('readwrite', s => s.put(v, k)); },
   del(k){ return this._req('readwrite', s => s.delete(k)); },
   keys(){ return this._req('readonly', s => s.getAllKeys()); },
@@ -51,7 +61,11 @@ const DB = {
     };
     request.onerror = () => reject(request.error);
     tx.onabort = () => reject(tx.error || Error('Citirea backup-ului a fost anulată.'));
-    tx.oncomplete = () => resolve(rows);
+    tx.oncomplete = () => {   // 17.61: copia de siguranță primește o singură listă, cu tot cu ultimele schimbări
+      const d = rows.findIndex(r => r[0] === CHARS_D), D = d < 0 ? null : rows.splice(d, 1)[0][1], c = rows.find(r => r[0] === 'chars');
+      if(D && c) c[1] = charsJoin(c[1], D, (rows.find(r => r[0] === 'crv:chars') || [])[1]);
+      resolve(rows);
+    };
   }); },
   clear(){ return this._req('readwrite', s => s.clear()); },
   /* Înlocuiește toate datele. 17.54: pozele din arhivă vin ca trimiteri {__lazy, r, n, type} și se scriu pe rând, în bucăți, cu progres;
@@ -111,7 +125,7 @@ let savedChars = [];
    Acum se copiază doar personajele schimbate; dacă nu s-a schimbat nimic, nu se scrie; iar lista din bază se recitește doar când a
    scris-o altă fereastră (semnul crv:chars nu mai e al nostru). charDisk = ce știm că e în bază. */
 const CHARS_REV = 'crv:chars';
-let charDisk = [], charsRev = '';
+let charDisk = [], charsRev = '', charDelta = null;   // charDelta = ce e acum în charsD; null = nu se știe, deci prima scriere e întreagă
 function sameDeep(a, b){
   if(a === b) return true;
   if(typeof a !== 'object' || typeof b !== 'object' || !a || !b) return a !== a && b !== b;
@@ -121,18 +135,19 @@ function sameDeep(a, b){
   for(const k of ka) if(!Object.hasOwn(b, k) || !sameDeep(a[k], b[k])) return false;
   return true;
 }
-function charsKnown(rows, rev){ savedChars = structuredClone(rows); charDisk = rows; charsRev = rev; }
-async function writeChars(){
+function charsKnown(rows, rev){ charDelta = null; savedChars = structuredClone(rows); charDisk = rows; charsRev = rev; }
+async function writeChars(full){
   if(DB.restoreTask) throw Error('O restaurare este în curs.');
   const before = new Map(savedChars.map(c => [c.id, c]));
   const local = chars.map(c => { const p = before.get(c.id); return p && sameDeep(p, c) ? p : structuredClone(c); });
   const has = new Set(local.map(c => c.id)), dirty = local.filter(c => before.get(c.id) !== c), gone = [...before.keys()].filter(id => !has.has(id));
-  if(!dirty.length && !gone.length) return;
-  const rev = uid(); let written = null;
+  full = full === true && !!(charDelta && Object.keys(charDelta).length);
+  if(!dirty.length && !gone.length && !full) return;
+  const rev = uid(); let written = null, delta = null;
   await new Promise((resolve, reject) => {
     const tx = DB.db.transaction('kv', 'readwrite'), store = tx.objectStore('kv'); let failure = null;
     tx.oncomplete = resolve; tx.onabort = () => reject(DB.quota(failure || tx.error) || Error('Stocarea locală a anulat operațiunea.'));
-    const put = rows => {
+    const put = (rows, ours) => {
       try{
         const current = new Map(rows.map(c => [c.id, c]));
         for(const id of gone) current.delete(id);
@@ -147,13 +162,17 @@ async function writeChars(){
           }
           current.set(row.id, disk);
         }
-        written = [...current.values()]; store.put(written, 'chars'); store.put(rev, CHARS_REV);
+        written = [...current.values()];
+        delta = ours && charDelta && !full && !gone.length && dirty.every(r => before.has(r.id) && current.has(r.id)) ? {...charDelta, ...Object.fromEntries(dirty.map(r => [r.id, current.get(r.id)]))} : null;
+        if(delta && Object.keys(delta).length <= CHARS_D_MAX) store.put({rev, rows:delta}, CHARS_D);
+        else { delta = {}; store.put(written, 'chars'); store.delete(CHARS_D); }
+        store.put(rev, CHARS_REV);
       }catch(e){ failure = e; tx.abort(); }
     };
     const mark = store.get(CHARS_REV);
-    mark.onsuccess = () => { if((mark.result || '') === charsRev) return put(charDisk); const all = store.get('chars'); all.onsuccess = () => put(all.result || []); };
+    mark.onsuccess = () => { if((mark.result || '') === charsRev) return put(charDisk, true); const all = store.get('chars'), D = store.get(CHARS_D); D.onsuccess = () => put(charsJoin(all.result, D.result, mark.result) || []); };
   });
-  savedChars = local; charDisk = written; charsRev = rev;
+  savedChars = local; charDisk = written; charsRev = rev; charDelta = delta;
 }
 function queueCharWrite(run){
   const next = charWrite.then(run);
@@ -165,7 +184,7 @@ function characterTransaction(keys, update){
     if(DB.restoreTask) throw Error('O restaurare este în curs.');
     const tx = DB.db.transaction('kv', 'readwrite');
     const store = tx.objectStore('kv');
-    const data = {};
+    const data = {}; if(keys.includes('chars')) keys = [...new Set([...keys, CHARS_D, CHARS_REV])];   // 17.61
     let result, failure, remaining = keys.length;
     const abort = error => {
       failure = error;
@@ -178,6 +197,7 @@ function characterTransaction(keys, update){
       request.onsuccess = () => {
         data[key] = request.result;
         if(--remaining) return;
+        if(keys.includes(CHARS_D)) data.chars = charsJoin(data.chars, data[CHARS_D], data[CHARS_REV]);
         try{ result = update(data, store, abort); }
         catch(error){ abort(error); }
       };
@@ -199,7 +219,7 @@ async function flushCharacterEdits(){
   await pending;
 }
 addEventListener('pagehide', () => { scFlush(); });
-document.addEventListener('visibilitychange', () => { if(document.hidden) scFlush(); });
+document.addEventListener('visibilitychange', () => { if(document.hidden) scFlush().then(() => document.hidden && !DB.restoreTask ? queueCharWrite(() => writeChars(true)) : null).catch(e => jErr(e,'charsFull')); });   // 17.61: lista întreagă se scrie când nu te uiți
 // 10.6 (C): formatele de dată se construiesc o dată (toLocale…String le construia la fiecare apel)
 const _dtf = new Map();
 function dtf(o){ const k = JSON.stringify(o); let f = _dtf.get(k); if(!f){ f = new Intl.DateTimeFormat('ro-RO', o); _dtf.set(k, f); } return f; }
@@ -376,12 +396,27 @@ addEventListener('resize', () => { for(const it of fitFrames){ if(!it[0].isConne
    primește un fundal ambiental din aceeași poză, în loc de benzi plate. */
 document.addEventListener('load', e => { const i = e.target; if(!(i instanceof HTMLImageElement) || !i.currentSrc) return;
   const t = i.parentElement; if(t && t.matches('.profileAlbumTiles button, .mediaTile, .pfGal > *')) t.style.setProperty('--tile-amb', `url(${JSON.stringify(i.currentSrc)})`); }, true);
+/* 17.61: fundalul estompat (blur de 30–38 px pe tot ecranul) se recalcula la fiecare cadru în care se mișca ceva deasupra lui. Acum se face o dată,
+   ca o imagine mică, deja estompată și închisă la culoare; pe ecran arată la fel. */
+const ambMade = new Map();
+async function ambOf(k, u){
+  if(!u) return ''; if(ambMade.has(k)) return ambMade.get(k);
+  const job = (async () => {
+    const im = await loadImgEl(u), W = 180, H = Math.max(60, Math.min(400, Math.round(W * im.naturalHeight / Math.max(1, im.naturalWidth)))), a = document.createElement('canvas'), b = document.createElement('canvas');
+    a.width = 45; a.height = Math.round(H / 4); const g = a.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, a.width, a.height);
+    b.width = W; b.height = H; const h = b.getContext('2d'); h.filter = 'blur(13px) saturate(1.15) brightness(.58)'; h.drawImage(a, -26, -26, W + 52, H + 52);
+    const out = await new Promise(r => b.toBlob(r, 'image/jpeg', .82)); return out ? URL.createObjectURL(out) : u;
+  })().catch(e => { jErr(e,'ambOf'); ambMade.delete(k); return u; });
+  ambMade.set(k, job); if(ambMade.size > 24){ const [old, p] = ambMade.entries().next().value; ambMade.delete(old); p.then(x => { if(x !== u && x.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(x), 60e3); }); }
+  return job;
+}
 async function hydrate(root = document){
   await pool([...root.querySelectorAll('img[data-k]')], 6, async el => {   // 11.7: în paralel
     const k = el.dataset.k, t = el.dataset.t; if(!k) return; let u = '';
     if(el.matches(FACE_ROUND) && !el.matches('.group-profile-photo')){ el.style.objectPosition = '50% 18%'; const b = faceSpot(k); if(b) u = await faceThumb(k, b); if(u){ el.src = u; el.decoding = 'async'; el.dataset.face = '1'; el.removeAttribute('data-k'); return; } }   // 17.27.3
     if(t && imeta[k] && imeta[k][t] === 1){ u = await imgUrl(thKey(t, k)); if(!u){ delete imeta[k][t]; imetaSave(); } }   // după o restaurare, miniaturile se refac
     if(!u) u = await imgUrl(k);
+    if(u && el.classList.contains('plbg')){ el.src = await ambOf(k, u); el.removeAttribute('data-k'); return; }   // 17.61
     if(t && !(imeta[k] && imeta[k][t] && imeta[k].lq)) el.addEventListener('load', () => makeThumbs(k, el), {once:true});
     if(el.classList.contains('dev')){ el.onload = () => el.classList.add('go'); }
     el.decoding = 'async';   // 9.4: decodarea pozei nu mai blochează animațiile
@@ -394,7 +429,7 @@ async function hydrate(root = document){
     const k = el.dataset.bgk; if(!k) return; let u = '';
     if(imeta[k] && imeta[k].m === 1){ u = await imgUrl(thKey('m', k)); if(!u){ delete imeta[k].m; imetaSave(); } }   // 9.15: fundal din miniatură
     if(!u){ u = await imgUrl(k); if(!(imeta[k] && imeta[k].m)) thumbsFor(k); }
-    el.style.backgroundImage = u ? `url("${u}")` : ''; if(el.id==='chatBg'){ const amb = u ? `url(${JSON.stringify(u)})` : 'none'; el.style.setProperty('--portrait-ambient', amb); $('#chatAmb')?.style.setProperty('--portrait-ambient', amb); } el.removeAttribute('data-bgk');
+    el.style.backgroundImage = u ? `url("${u}")` : ''; if(el.id==='chatBg'){ const am = $('#chatAmb'); if(am){ am.dataset.k = k; am.style.setProperty('--portrait-ambient', 'none'); if(u) ambOf(k, u).then(x => { if(am.dataset.k === k) am.style.setProperty('--portrait-ambient', `url(${JSON.stringify(x)})`); }); } } el.removeAttribute('data-bgk');
   });
   if(root.querySelector && root.querySelector('video.avclip')) avVideos(root);   // 12.3
   if(root.querySelector && root.querySelector('video.pvid[data-vk]')) vidHydrate(root);   // 13.5

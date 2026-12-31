@@ -1783,12 +1783,14 @@ async function jrnSweep(){
   try{
     if(S.jrnPend){ try{ await jrnBatchPoll(); }catch(e){ if(isNet(e)) return; jErr(e,'jrnSweep'); if((S.jrnPend.fail = (S.jrnPend.fail || 0) + 1) >= 2){ S.jrnPend = null; batchBroken = true; saveSettings(); } } if(S.jrnPend) return; }   // așteptăm lotul; dacă nu-l putem citi, revenim la scrisul direct
     const today = dayKey(Date.now()), items = [];
-    for(const c of [...chars]){
-      if(c.jrnCk === today) continue;
-      c.jrnCk = today; await saveChars();
+    const ne = chars.filter(c => c.jrnCk !== today); if(!ne.length) return;   // 17.61: o singură salvare la final, nu câte una de personaj
+    for(const c of ne){
+      if(document.hidden === false && Date.now() - lastInput < 1500) await idleGate();
+      c.jrnCk = today; if(!c.last && !c.lastAt) continue;
       const days = [...new Set((await allChats(c)).flatMap(ch => ch.msgs).filter(m => m.ts && !m.err && !m.pending).map(m => dayKey(m.ts)))].filter(d => d < today).sort().reverse();
       for(const d of days.filter(x => !(c.journal || []).some(j => j.day === x)).slice(0, 3)){ const r = await jrnReq(c, d); if(r) items.push({c, day:d, ...r}); }
     }
+    await saveChars();
     if(!items.length) return;
     if(S.jrnBatch !== 'off' && !batchBroken){
       try{ await jrnBatchSubmit(items); return; }catch(e){ if(isNet(e)){ for(const x of items) delete x.c.jrnCk; await saveChars(); return; } jErr(e,'jrnSweep'); batchBroken = true; }      // dacă lotul nu merge (rețea, cont), scriem direct, ca înainte

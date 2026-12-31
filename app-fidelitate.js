@@ -1985,7 +1985,13 @@ async function ageOne(f, b, flip){
       return r; }, TF_TO.age) || await (async () => { await ssdLoad(); return tfRun('vârsta', () => f.detectSingleFace(im, new f.SsdMobilenetv1Options({minConfidence:.35})).withAgeAndGender(), TF_TO.age); })();
     return r ? r.age : null; } finally { URL.revokeObjectURL(u); }
 }
-async function ageLook(c, again){
+// 17.61: două cereri deodată pentru același personaj = o singură măsurare
+const ageJobs = new Map();
+function ageLook(c, again){
+  if(!c || !c.photo || again) return ageLook0(c, again); const k = c.id + '|' + c.photo; if(ageJobs.has(k)) return ageJobs.get(k);
+  const p = ageLook0(c).finally(() => ageJobs.delete(k)); ageJobs.set(k, p); return p;
+}
+async function ageLook0(c, again){
   if(!c || !c.photo) return null; const ep = tfEpoch;
   const front = sheetOf(c).filter(x => faceSheetActive(x) && ['l34', 'r34', 'smile', 'serious', 'warm', 'sun'].includes(x.ang)).slice(0, 4), cr = closeOf(c);
   const portrait = c.photo;
@@ -2772,16 +2778,24 @@ function tfClock(ms, end){
 let tfPause = false;   // oprit doar pentru câteva secunde, pornește singur
 let tfStallN = 0;   // de câte ori s-a oprit în sesiunea asta: pe fir separat, primele trei opriri se repară singure
 const TF_TO = {face:45000, tile:20000, pose:30000, seg:30000, age:45000};
+/* 17.61: măsurările de fundal (la prima deschidere a unui personaj, ~12 la rând) țineau placa video ocupată tocmai când derulai. Acum, cât atingi
+   ecranul, așteaptă (cel mult 6 s fiecare) și lasă o pauză între ele. O poză în lucru, un apel sau un grup care răspunde nu se încetinesc. */
+let tfFree = 0; const tfHurry = () => !!(busy || call || gbusy || document.hidden || window.__tfHurry);
+async function tfGentle(){
+  if(tfHurry()) return; const t0 = Date.now();
+  while(Date.now() - lastInput < 900 && Date.now() - t0 < 6000 && !tfHurry()) await sleep(150);
+  const w = 180 - (Date.now() - tfFree); if(w > 0 && !tfHurry()) await sleep(w);
+}
 function tfRun(what, fn, ms){
   if(tfStalled) return Promise.reject(new Error('motorul din telefon nu răspunde'));
   const ep = tfEpoch;
-  const run = tfQ.then(() => new Promise((res, rej) => {
+  const run = tfQ.then(tfGentle).then(() => new Promise((res, rej) => {
     if(ep !== tfEpoch) return rej(new Error('motorul din telefon a repornit'));
     if(tfStalled) return rej(new Error('motorul din telefon nu răspunde'));
     let done = false; const stop = tfClock(ms || 30000, () => { if(done) return; done = true; tfStall(what); rej(new Error('fără răspuns: ' + what)); });
     Promise.resolve().then(fn).then(v => { if(done) return; done = true; stop(); res(v); }, e => { if(done) return; done = true; stop(); rej(e); });
   }));
-  tfQ = run.catch(e => jErr(e,'tfRun'));
+  tfQ = run.catch(e => jErr(e,'tfRun')).then(() => { tfFree = Date.now(); });
   return run;
 }
 function tfStall(what){

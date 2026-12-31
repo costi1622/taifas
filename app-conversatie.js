@@ -16,7 +16,7 @@ async function openChat(id, push = true, tid, dir){
   $('#chAv').outerHTML = avatarHTML(cur, 'av" id="chAv');
   $('#chName').textContent = cur.name;
   $('#chTag').innerHTML = statusLine();
-  $('#chatBg').style.backgroundImage = ''; $('#chatBg').style.removeProperty('--portrait-ambient'); $('#chatAmb')?.style.removeProperty('--portrait-ambient');
+  $('#chatBg').style.backgroundImage = ''; $('#chatBg').style.removeProperty('--portrait-ambient'); if($('#chatAmb')){ $('#chatAmb').style.removeProperty('--portrait-ambient'); delete $('#chatAmb').dataset.k; }
   if(cur.photo && !duoOn(cur) && ['clar', 'poza'].includes(cur.bg || 'clar')) $('#chatBg').dataset.bgk = cur.photoFull || photoNow(cur);
   applyLook(cur);
   renderScene();
@@ -70,7 +70,8 @@ function paintSky(c, w){
   const cond = [45, 48].includes(code) ? 'fog' : [71, 73, 75, 77, 85, 86].includes(code) ? 'snow' : (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95 ? 'rain' : code === 3 ? 'cloud' : code === 2 ? 'part' : 'clear';
   el.dataset.ph = skyPhase(c, w); el.dataset.cond = cond; el.hidden = false;
   const st = el.querySelector('.stars');
-  if(!st.childElementCount) for(let i = 0; i < 40; i++){ const b = document.createElement('b'); b.style.left = Math.random() * 100 + '%'; b.style.top = Math.random() * 45 + '%'; b.style.animationDelay = (-Math.random() * 4) + 's'; b.style.transform = `scale(${.4 + Math.random() * .9})`; st.appendChild(b); }
+  if(!st.childElementCount) for(let i = 0; i < 3; i++){   // 17.61: trei grupuri de stele, nu 40 de straturi animate
+    const b = document.createElement('b'); b.style.animationDelay = (-i * 1.2) + 's'; b.style.boxShadow = Array.from({length:13}, () => `${(Math.random() * 100).toFixed(1)}vw ${(Math.random() * 45).toFixed(1)}vh 0 ${(-Math.random() * .7).toFixed(1)}px #fff`).join(','); st.appendChild(b); }
 }
 function renderScene(){
   paintSky(cur, wxMem[cur.id] && wxMem[cur.id].w);

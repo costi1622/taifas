@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.60.0">
+<meta name="taifas-version" content="17.61.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos. */
@@ -1103,7 +1103,7 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 .plbar{width:60%;max-width:220px;height:4px;border-radius:4px;background:#ffffff26;overflow:hidden;margin-top:8px}
 .plbar i{display:block;height:100%;border-radius:4px;background:var(--grad);transition:width .15s linear;box-shadow:0 0 12px var(--acc)}
 .plpct{margin-top:6px;font-size:.78rem;font-weight:800;font-variant-numeric:tabular-nums;opacity:.9}
-.plgrain{position:absolute;inset:0;opacity:.1;mix-blend-mode:overlay;background-image:radial-gradient(#fff 1px,transparent 1px);background-size:3px 3px;animation:grain .5s steps(4) infinite}
+.plgrain{position:absolute;inset:0;opacity:.05;background-image:radial-gradient(#fff 1px,transparent 1px);background-size:3px 3px}
 @keyframes grain{25%{transform:translate(-1px,1px)}50%{transform:translate(1px,-1px)}75%{transform:translate(1px,1px)}}
 .picbox.flash::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#fff;pointer-events:none;animation:flashw .7s ease-out forwards}
 @keyframes flashw{0%{opacity:.95}100%{opacity:0}}
@@ -1133,9 +1133,10 @@ img.avl{animation:avBreath 10s ease-in-out infinite alternate,avIn .7s ease-out 
 #vChat .sky .stars{inset:0;opacity:0;transition:opacity 1s}
 #vChat .sky[data-ph=night]:is([data-cond=clear],[data-cond=part]) .stars{opacity:1}
 #vChat .sky[data-ph=dusk][data-cond=clear] .stars{opacity:.45}
-#vChat .sky .stars b{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;animation:twk 3.5s ease-in-out infinite}
-@keyframes twk{50%{opacity:.25}}
-#vChat .sky .clouds{inset:0 -50% 50% 0;opacity:0;background:radial-gradient(60px 26px at 20% 20%,#ffffff55,transparent),radial-gradient(90px 34px at 45% 12%,#ffffff44,transparent),radial-gradient(70px 28px at 70% 26%,#ffffff4d,transparent),radial-gradient(110px 40px at 95% 15%,#ffffff40,transparent);animation:clouds 60s linear infinite}
+#vChat .sky .stars b{position:absolute;width:2px;height:2px;border-radius:50%;animation:twk 4s steps(4) infinite}
+#vChat[hidden] .sky *{animation-play-state:paused}
+@keyframes twk{50%{opacity:.35}}
+#vChat .sky .clouds{inset:0 -50% 50% 0;opacity:0;background:radial-gradient(60px 26px at 20% 20%,#ffffff55,transparent),radial-gradient(90px 34px at 45% 12%,#ffffff44,transparent),radial-gradient(70px 28px at 70% 26%,#ffffff4d,transparent),radial-gradient(110px 40px at 95% 15%,#ffffff40,transparent);animation:clouds 60s steps(60) infinite}
 #vChat .sky:is([data-cond=part],[data-cond=cloud]) .clouds{opacity:1}
 #vChat .sky[data-ph=night] .clouds{filter:brightness(.4)}
 @keyframes clouds{to{transform:translateX(-33%)}}
@@ -1543,8 +1544,8 @@ input:focus,textarea:focus,select:focus{border-color:color-mix(in srgb,var(--acc
 .picbox .tm,.picbox .ploc{background:#00000059;backdrop-filter:blur(12px);border:1px solid #ffffff1f;font-weight:600}
 .picbox .ploc{position:absolute;left:10px;bottom:9px;font-size:.7rem;color:#fff;padding:3px 9px;border-radius:99px;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .picload{position:relative;overflow:hidden;background:#000;animation:none;display:block}
-.picload .plbg{position:absolute;inset:-10%;width:120%;height:120%;object-fit:cover;filter:blur(30px) brightness(.55) saturate(1.2);animation:plpulse 2.4s ease-in-out infinite alternate}
-@keyframes plpulse{from{transform:scale(1)}to{transform:scale(1.08)}}
+.picload .plbg{position:absolute;inset:-10%;width:120%;height:120%;object-fit:cover;opacity:0;transition:opacity .3s}
+.picload .plbg[src]{opacity:1}
 .picload .plin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fff;text-align:center;padding:20px}
 .picload .plin b{font-size:.95rem;text-shadow:0 1px 8px #000a}
 .picload .plin small{font-size:.78rem;opacity:.8}
@@ -2284,7 +2285,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .bc-now .bc-more{flex:none;min-width:44px;justify-content:center}
 @media(max-width:600px){.bc-building{grid-template-columns:repeat(var(--cols,4),10px);gap:4px}.bc-building i{height:9px}}#bcLive[data-period=night] .bc-hero{background:linear-gradient(115deg,#192c44,#44334b)}#bcLive nav,.bc-now{display:flex;gap:8px;overflow-x:auto;margin-top:8px}#bcLive button{border:1px solid #77664d;background:#252b30;color:#f5ead9;border-radius:10px;padding:7px 12px;white-space:nowrap;cursor:pointer}.bc-now button{flex:none;display:flex;align-items:center;gap:7px;text-align:left}.bc-now small{display:block;color:#c5bba9;font-size:10px}.bc-now .av{width:30px;height:30px}.community-live #gMsgs{background:radial-gradient(ellipse at top,#34433b33,transparent 65%);padding-inline:clamp(12px,4vw,70px)}.community-live #gMsgs .bub{border-radius:16px;border:1px solid #8a795233}.community-live #gChips{max-height:48px;overflow:auto}@media(max-width:600px){.community-live #bcLive{padding:6px 9px}.bc-hero{padding:8px 12px}.bc-hero strong{font-size:19px}.bc-now{display:flex}}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.60.0">
+<link rel="stylesheet" href="worlds.css?v=17.61.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2304,7 +2305,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 /* Chat, modul „clar”: poza e fundalul, ambientul e un strat separat SUB ea.
    Cauza pozei „încețoșate/tăiate”: ::before cu z-index:-1 într-un element cu isolation se picta PESTE fundalul ascuțit. */
 #vChat .bgAmb{display:none}
-#vChat.bg-clar .bgAmb{display:block;position:absolute;inset:-48px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(38px) saturate(1.15) brightness(.58);transform:scale(1.06);pointer-events:none}
+#vChat.bg-clar .bgAmb{display:block;position:absolute;inset:-48px;background:var(--portrait-ambient,none) center/cover no-repeat;pointer-events:none}
 #vChat.bg-clar .bg::before{content:none!important}
 #vChat.bg-clar .bg{isolation:auto;background-color:transparent!important;box-sizing:border-box;padding-top:var(--chtop,64px);background-origin:content-box;background-repeat:no-repeat;background-position:center top!important;background-size:contain!important;transition:background-image .35s ease}
 #vChat.bg-clar #chSky{opacity:.38}
@@ -2371,8 +2372,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style>
-<link rel="stylesheet" href="bloc.css?v=17.60.0">
-<link rel="stylesheet" href="fabrica.css?v=17.60.0">
+<link rel="stylesheet" href="bloc.css?v=17.61.0">
+<link rel="stylesheet" href="fabrica.css?v=17.61.0">
 </head>
 <body>
 
@@ -2935,49 +2936,50 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </section>
-<script src="jurnal.js?v=17.60.0"></script>
-<script src="native.js?v=17.60.0"></script>
-<script src="conversation-core.js?v=17.60.0"></script>
-<script src="memory-core.js?v=17.60.0"></script>
-<script src="app.js?v=17.60.0"></script>
-<script src="app-pastrare.js?v=17.60.0"></script>
-<script src="app-modele.js?v=17.60.0"></script>
-<script src="app-poze.js?v=17.60.0"></script>
-<script src="app-fidelitate.js?v=17.60.0"></script>
-<script src="app-cerere.js?v=17.60.0"></script>
-<script src="app-grupuri.js?v=17.60.0"></script>
-<script src="app-conversatie.js?v=17.60.0"></script>
-<script src="app-studio.js?v=17.60.0"></script>
-<script src="app-mesaje.js?v=17.60.0"></script>
-<script src="app-profil.js?v=17.60.0"></script>
-<script src="app-apel.js?v=17.60.0"></script>
-<script src="app-editor.js?v=17.60.0"></script>
-<script src="app-backup.js?v=17.60.0"></script>
-<script src="app-voce.js?v=17.60.0"></script>
-<script src="app-memorie.js?v=17.60.0"></script>
-<script src="app-pornire.js?v=17.60.0"></script>
-<script src="app-clipuri.js?v=17.60.0"></script>
-<script src="app-scena.js?v=17.60.0"></script>
-<script src="app-logica.js?v=17.60.0"></script>
-<script src="app-legaturi.js?v=17.60.0"></script>
-<script src="app-infatisare.js?v=17.60.0"></script>
-<script src="app-corp.js?v=17.60.0"></script>
-<script src="app-tinuta.js?v=17.60.0"></script>
-<script src="app-credit.js?v=17.60.0"></script>
-<script src="app-scrise.js?v=17.60.0"></script>
-<script src="app-android.js?v=17.60.0"></script>
-<script src="app-portrete.js?v=17.60.0"></script>
-<script src="app-import.js?v=17.60.0"></script>
-<script src="app-vizor.js?v=17.60.0"></script>
-<script src="app-setari.js?v=17.60.0"></script>
-<script src="factory-core.js?v=17.60.0"></script>
-<script src="worlds-core.js?v=17.60.0"></script>
-<script src="factory-life.js?v=17.60.0"></script>
-<script src="catalog-core.js?v=17.60.0"></script>
-<script src="catalog.js?v=17.60.0"></script>
-<script src="worlds.js?v=17.60.0"></script>
-<script src="backup-zip.js?v=17.60.0"></script>
-<script src="living-core.js?v=17.60.0"></script>
-<script src="pregatire.js?v=17.60.0"></script>
-<script src="community.js?v=17.60.0"></script></body>
+<script src="jurnal.js?v=17.61.0"></script>
+<script src="native.js?v=17.61.0"></script>
+<script src="conversation-core.js?v=17.61.0"></script>
+<script src="memory-core.js?v=17.61.0"></script>
+<script src="app.js?v=17.61.0"></script>
+<script src="app-pastrare.js?v=17.61.0"></script>
+<script src="app-modele.js?v=17.61.0"></script>
+<script src="app-poze.js?v=17.61.0"></script>
+<script src="app-fidelitate.js?v=17.61.0"></script>
+<script src="app-cerere.js?v=17.61.0"></script>
+<script src="app-grupuri.js?v=17.61.0"></script>
+<script src="app-conversatie.js?v=17.61.0"></script>
+<script src="app-studio.js?v=17.61.0"></script>
+<script src="app-mesaje.js?v=17.61.0"></script>
+<script src="app-profil.js?v=17.61.0"></script>
+<script src="app-apel.js?v=17.61.0"></script>
+<script src="app-editor.js?v=17.61.0"></script>
+<script src="app-backup.js?v=17.61.0"></script>
+<script src="app-voce.js?v=17.61.0"></script>
+<script src="app-memorie.js?v=17.61.0"></script>
+<script src="app-pornire.js?v=17.61.0"></script>
+<script src="app-clipuri.js?v=17.61.0"></script>
+<script src="app-scena.js?v=17.61.0"></script>
+<script src="app-logica.js?v=17.61.0"></script>
+<script src="app-legaturi.js?v=17.61.0"></script>
+<script src="app-infatisare.js?v=17.61.0"></script>
+<script src="app-corp.js?v=17.61.0"></script>
+<script src="app-tinuta.js?v=17.61.0"></script>
+<script src="app-context.js?v=17.61.0"></script>
+<script src="app-credit.js?v=17.61.0"></script>
+<script src="app-scrise.js?v=17.61.0"></script>
+<script src="app-android.js?v=17.61.0"></script>
+<script src="app-portrete.js?v=17.61.0"></script>
+<script src="app-import.js?v=17.61.0"></script>
+<script src="app-vizor.js?v=17.61.0"></script>
+<script src="app-setari.js?v=17.61.0"></script>
+<script src="factory-core.js?v=17.61.0"></script>
+<script src="worlds-core.js?v=17.61.0"></script>
+<script src="factory-life.js?v=17.61.0"></script>
+<script src="catalog-core.js?v=17.61.0"></script>
+<script src="catalog.js?v=17.61.0"></script>
+<script src="worlds.js?v=17.61.0"></script>
+<script src="backup-zip.js?v=17.61.0"></script>
+<script src="living-core.js?v=17.61.0"></script>
+<script src="pregatire.js?v=17.61.0"></script>
+<script src="community.js?v=17.61.0"></script></body>
 </html>
