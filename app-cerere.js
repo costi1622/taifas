@@ -160,7 +160,7 @@ function buildRequest(c, id, shot, fr, opt = {}, refs = {}, fix = ''){
   const W = personWords(c, id), scene = requestScene(shot, opt, c.name, W.noun), age = requestAge(c, id), miss = askMissing(photoRequestDetails(opt.asked || []).filter(x => !/^exactly one person|^no visible|unobstructed face$/i.test(x)), scene);
   const face = faceWords(c, id, scene), body = bodyWords(c, id, scene, fr), own = ownerWords(c), lead = leadWords(c, id, scene, fr), eyes = eyewearWords(c, id, scene), S1 = upFirst(W.she);
   const looks = age ? ` ${S1} look${W.s} exactly ${age}, with the complexion ${age >= 45 ? 'and the natural lines ' : ''}seen in image 1.` : ` ${S1} ${W.is} exactly as old as in image 1.`;
-  const hair = photoHairAllowsMoisture(scene) ? '' : ' The hair keeps the color, length, texture and volume from image 1.';
+  const hair = photoHairAllowsMoisture(scene) ? '' : ` The hair keeps the color, length, texture and volume from image 1${hairDark(c) ? ', just as dark, in warm or bright light too' : ''}.`;
   const marks = visibleMarks(c, id, scene, fr).filter(x => !own.includes(x));
   const usual = !!(opt.usualOutfit && refs.body && physRefOk(c) && c.physRef.outfit && !c.outfitLock);   // 17.43
   const worn = usual ? '' : wearOf(c, opt);   // 17.60

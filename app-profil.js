@@ -847,6 +847,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     if(group) groupLog({fds:R.fds || [{c, d:R.fd}], groupCmp:R.groupCmp}, 'chat');
     if(R.faceFar != null) R.lookWarn = [...(R.lookWarn || []), 'fața seamănă ' + R.faceFar + '%'];   // 17.28
     if(R.faceSoft?.length) R.lookWarn = [...(R.lookWarn || []), ...R.faceSoft];
+    { const g = !together && !peopleIn && !duo ? garmGap(ch, m, R.garm) : ''; if(g) R.lookWarn = [g, ...(R.lookWarn || [])]; }   // 17.63
     if(R.anatomyLog?.some(x => x.verdict === 'neverificată')) R.lookWarn = [...(R.lookWarn || []), 'poza n-a putut fi verificată'];
     if(R.anatomyLog?.some(x => x.noBody)) R.lookWarn = [...(R.lookWarn || []), 'corpul n-a putut fi comparat cu profilul'];
     let bodyNotice = '';
@@ -895,6 +896,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     m.img = k; m.prompt = prompt; m.scene = shot; if(where) m.where = where; if(asked.length) m.asked = asked; else delete m.asked; if(together) m.together = true; else delete m.together; if(check) m.check = check; else delete m.check;
     published = true;
     if(sceneOpt.usualOutfit) m.usualOutfit = true; else delete m.usualOutfit; if(sceneOpt.wear && !editLog) m.wear = sceneOpt.wear; else delete m.wear; if(sceneOpt.facts && !editLog) m.facts = R.facts || sceneOpt.facts; else delete m.facts;
+    if(R.garm && !together && !peopleIn && !duo) m.garm = R.garm; else delete m.garm;   // 17.63
     if(sceneOpt.composition) m.photoComposition = sceneOpt.composition; else delete m.photoComposition;
     if(sceneOpt.requestedExposure) m.requestedExposure = sceneOpt.requestedExposure; else delete m.requestedExposure;
     addUsage(c0.id, imgPrice(), 'img'); if(duo){ m.who = who; if(duoBoth) m.duoBoth = true; else delete m.duoBoth; }
