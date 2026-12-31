@@ -232,7 +232,8 @@ const G_ALL = /(?<!\p{L})(toți|toti|toată lumea|toata lumea|voi toate|voi toț
 function groupPhotoHTML(g){ return g?.photo ? `<img class="av group-profile-photo" data-k="${esc(g.photo)}" data-t="s" alt="">` : ''; }
 function groupInitialChat(g){
   const text = String(g.firstMessage || '').trim(), c = gMembers(g).find(c=>c.id===g.firstSpeaker);
-  return {msgs:text && c ? [{id:uid(),role:'ai',cid:c.id,text,ts:Date.now(),groupIntro:true}] : []};
+  const me = g.communityKey && window.TaifasCommunity?.seedMe ? TaifasCommunity.seedMe(g) : {};   // 17.62: ce ai setat în bloc înainte să existe conversația
+  return {msgs:text && c ? [{id:uid(),role:'ai',cid:c.id,text,ts:Date.now(),groupIntro:true}] : [], ...(Object.keys(me).length ? {me} : {})};
 }
 function groupRowHTML(g){
   const ms = gMembers(g), last = g.last || 'Grup nou', un = g.unread || 0;
@@ -434,6 +435,7 @@ function groupMenu(){
     ...(grp.photo ? [['🖼️','Vezi fotografia grupului',()=>viewImg(grp.photo,[grp.photo])]] : []),
     ['👥', 'Editează grupul (membri, nume, ton: ' + gTone(grp).n + ')', () => setTimeout(() => groupEditSheet(grp), 60)],
     ['🕸️', 'Relațiile: între ele și față de tine', () => setTimeout(() => gRelSheet(), 60)],
+    ['💗', 'Cât țin la tine, pentru toți dintr-odată', () => setTimeout(() => apSheet({gid:grp.id}), 60)],   // 17.62
     ['📌', 'Regulile grupului' + ((gchat && gchat.rules || []).length ? ' · ' + gchat.rules.length : ''), () => setTimeout(() => gRulesSheet(), 60)],   // 9.67
     ['🔗', 'Cine ce știe: din privat, din grup, între ele', () => setTimeout(() => lgSheet(), 60)],   // 17.56
     ['🧠', 'Memoria grupului', () => setTimeout(gMemMenu, 60)],
@@ -680,7 +682,7 @@ function gSharedSys(g, gc = gchat, speaker = null){
     giPrompt(g),
     ...ms.map(c => { const facts = ''; 
       return [`## ${c.name}${c.tag ? ' (' + c.tag + ')' : ''}${c.city ? ', din ' + c.city : ''}`, !speaker && c.persona && `Cine e: ${longCast ? briefOf(c, 500) : c.persona}`, !speaker && c.speech && `Cum vorbește: ${c.speech}`, !speaker && !c.aspect && infShort(c) && `Cum arată: ${infShort(c)}`, !speaker && c.aspect && `Cum arată: ${String(c.aspect).slice(0, 700)}`,
-        `Relația cu ${u}: ${relOf(c).name}. ${liv(g) ? String(relOf(c).how || '').replace(/;?\s*pui întrebări[^.;]*/gi, '').trim() : relOf(c).how}.`,
+        `Relația cu ${u}: ${relIn(gc, c).name}. ${liv(g) ? String(relIn(gc, c).how || '').replace(/;?\s*pui întrebări[^.;]*/gi, '').trim() : relIn(gc, c).how}.`,
         g.communityKey && window.TaifasCommunity?.canon?.(c, 'group'), g.factoryKey && window.TaifasFabrica?.canon?.(c, 'group'), facts && `Ce știe ${c.name} despre ${u} (din conversațiile lor):\n${facts}`].filter(Boolean).join('\n'); }),
     `## Grupul „${g.name}”${g.topic ? ' (' + g.topic + ')' : ''}: cum se cunosc între ele\n${pairs.join('\n') || '-'}\nSe vorbesc ca oameni care se știu: pe nume (sau cum se alintă), știu cum e fiecare, fac aluzie la ce au trăit împreună; nu vă prezentați și nu vă întrebați lucruri pe care le-ați ști deja.`,
     T.sys && `## Tonul grupului\n${T.sys}`,
@@ -1127,7 +1129,7 @@ function gMeUpdate(gc, ms, arr){
     const old = gMeOf(gc, c); if(old.lock) continue;
     const step = (o, v) => v == null || v === '' || isNaN(+v) ? o : gClamp(Math.max(o - 8, Math.min(o + 8, +v)));   // cel mult 8 puncte o dată
     const care = step(old.care, r.care), help = step(old.help, r.help), why = faraLiniute(String(r.why || '')).replace(/[„”"]/g, '').trim().slice(0, 80);
-    gc.me[c.id] = {care, help, why:why || old.why || '', at:Date.now()}; n++;
+    gc.me[c.id] = {care, help, why:why || old.why || '', ...(old.only ? {only:true, lv:apLevel(care)} : {}), at:Date.now()}; n++;   // 17.62
   }
   return n;
 }
@@ -1155,7 +1157,7 @@ function gRelSheet(scrollMe){
   openSheet(`<h4>🕸️ Relațiile din „${esc(g.name)}”</h4><div class="pad">
     <div class="grmap"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lines}</svg>${avs}</div>
     <p style="margin:6px 0 2px"><b>Între ele</b> <small class="hint">atinge ca să schimbi sau să fixezi</small></p>${list}
-    <p id="grMeH" style="margin:14px 0 2px"><b>Față de tine</b> <small class="hint">💗 cât ține la tine · 🤝 cât te ajută</small></p>${me}
+    <p id="grMeH" style="margin:14px 0 2px"><b>Față de tine</b> <small class="hint">💗 cât ține la tine · 🤝 cât te ajută</small></p><button class="btn" id="grAll">💗 Setează pentru toți dintr-odată</button>${me}
     ${log ? '<p style="margin:12px 0 4px"><b>Ce s-a schimbat</b></p>' + log : ''}
     <div class="btns"><button class="btn" id="grUpd">↻ Actualizează din conversație</button></div>
     <p class="hint">Ce fixezi cu 🔒 rămâne așa: AI-ul nu mai schimbă. Restul se mișcă singur, puțin câte puțin, după ce vorbiți.</p></div>`);
@@ -1163,6 +1165,7 @@ function gRelSheet(scrollMe){
   if(scrollMe) requestAnimationFrame(() => { const h = $('#grMeH'); if(h) h.scrollIntoView({block:'start'}); });
   $$('.sheet [data-gre]').forEach(b => b.onclick = () => { const [p, q] = pairs[+b.dataset.gre]; gRelEdit(g, gc, p.c, q.c); });
   $$('.sheet [data-gme]').forEach(b => b.onclick = () => { const c = charById(b.dataset.gme); if(c) gMeEdit(g, gc, c); });
+  $('#grAll').onclick = () => { closeSheet(); setTimeout(() => apSheet({gid:g.id}), 60); };
   $('#grUpd').onclick = async () => { const b = $('#grUpd'); b.disabled = true; b.innerHTML = '<span class="spin"></span> Citesc grupul…';
     try{ await gKnow(g, gc, true).catch(_je => (jErr(_je,'gRelSheet'),0)); const n = gc.msgs.some(m => m.role !== 'sys') ? await gDyn(g, gc) : 0;   // 9.58: întâi cum se cunosc, apoi ce arată conversația
       closeSheet(); if(grp === g) gRelSheet();
@@ -1211,7 +1214,7 @@ function gMeEdit(g, gc, c){
   $('#gmC').oninput = sync; $('#gmH').oninput = sync; sync();
   const back = () => { closeSheet(); if(grp === g) setTimeout(() => gRelSheet(true), 60); };
   $('#gmGo').onclick = async () => {
-    gc.me = gc.me || {}; gc.me[c.id] = {care:gClamp($('#gmC').value), help:gClamp($('#gmH').value), why:faraLiniute($('#gmWhy').value).replace(/[„”"]/g, '').trim().slice(0, 80), lock:$('#gmLock').checked, at:Date.now()};
+    gc.me = gc.me || {}; gc.me[c.id] = {care:gClamp($('#gmC').value), help:gClamp($('#gmH').value), why:faraLiniute($('#gmWhy').value).replace(/[„”"]/g, '').trim().slice(0, 80), lock:$('#gmLock').checked, ...(m.only ? {only:true, lv:apLevel(+$('#gmC').value)} : {}), at:Date.now()};
     await gSave(g, gc); if(grp === g) renderGroup(); back(); toast('💗 Salvat' + (gc.me[c.id].lock ? ' și fixat 🔒' : ''));
   };
   if($('#gmAuto')) $('#gmAuto').onclick = async () => { gc.me[c.id].lock = false; await gSave(g, gc); back(); toast('↺ AI-ul le poate schimba din nou'); };
