@@ -867,7 +867,7 @@ function idScore(c){
   add('kit', 'reperele de bază', required.length ? required.filter(x => x.ok || x.warn).length / required.length : 0, 25);
   const nV = Math.max(1, wantFace(c).filter(a => !sheetDropOf(c).has(a)).length), sv = sheetOf(c).filter(faceSheetActive), sd = sv.filter(x => x.d != null);   // 12.2
   add('fataRepere', 'acoperirea fișei feței', sv.length / nV, 10);
-  if(sd.length) add('fata', 'asemănarea unghiurilor feței', sd.reduce((a,x) => a + idPct(x.d),0) / sd.length / 100, 10);
+  if(sd.length) add('fata', 'asemănarea unghiurilor feței', sd.reduce((a,x) => a + sheetPct(x.d, sheetLimit(x)),0) / sd.length / 100, 10);
   if(wantBody(c).length){ const nB = wantBody(c).length, bv = bsheetOf(c).filter(x => !x.weak), bd = bv.filter(x => x.bd != null);
     add('corpRepere', 'acoperirea fișei corpului', bv.length / nB, 5);
     if(bd.length) add('corp', 'asemănarea siluetelor măsurabile', bd.reduce((a,x) => a + bodyPct(x.bd),0) / bd.length / 100, 5); }

@@ -429,6 +429,7 @@ async function sendRequest(c, shot, signal, fix, opt, id, fr, R){
   const place = R.sref && imgs.length < 4 ? imgs.length + 1 : 0;
   const near = !place && imgs.length < 4 && !/prim-plan|aproape/.test(R.angLbl || '') ? await closeFaceRef(c) : null;
   if(near){ imgs.push(near); say.push(`Image ${imgs.length} is a close-up of the same face, for its fine details.`); }
+  if(R.body && !R.body.profile && R.body.pose) refUsed(c, 'body:' + R.body.pose);   // 17.66
   const angle = say.join(' ');
   const text = buildRequest(c, id, shot, fr, opt, {body:body ? (R.body.upper ? 'upper' : 'full') : '', angle, place}, fix);
   const alone = buildRequest(c, id, shot, fr, opt, {}, fix);   // varianta cu un singur reper (rezerva)

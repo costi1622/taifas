@@ -1099,17 +1099,20 @@ const ANG_TXT2 = {
   tilt:['with the head slightly tilted', "the same person's face with the head slightly tilted: use it for how the face looks from that angle; not for clothes, light or background."]};
 /* 13.7 (4): ancora de identitate. Un loc de reper rămas liber (fără unghi cerut de scenă) primește mereu același unghi din fișă:
    cel mai apropiat de portret (distanța măsurată la fișă), dintre cele din față / ¾, fără rezervele ⚠️ și fără cele scoase. */
+/* 17.66: de câte ori a intrat fiecare reper într-o poză; se vede în fișă */
+function refUsed(c, id){ if(!c || !id) return; const u = c.refUse && c.refUse.k === c.photo ? c.refUse : (c.refUse = {k:c.photo, v:{}}); u.v[id] = (u.v[id] || 0) + 1; }
+const refUseN = (c, id) => c && c.refUse && c.refUse.k === c.photo && c.refUse.v[id] || 0;
 const ANCHOR_ANG = new Set(['l34', 'r34', 'smile', 'high', 'warm', 'sun', 'serious', 'l34s', 'r34s', 'close', 'indoor', 'window', 'tilt']);
 const ANCHOR_TXT = "another photo of the same person's face, a second identity reference: use it only to keep the exact facial features (face shape, eyes, nose, lips, skin); not for the expression, clothes, light or background.";
 function idAnchorOf(c, seen){
-  const v = sheetOf(c).filter(x => faceSheetActive(x) && !refOut(c, x.k) && ANCHOR_ANG.has(x.ang) && !(seen && seen.has(x.ang)));
+  const v = sheetOf(c).filter(x => faceSheetActive(x) && x.d <= FACE_STRICT && !refOut(c, x.k) && ANCHOR_ANG.has(x.ang) && !(seen && seen.has(x.ang)));
   return v.sort((a, b) => a.d - b.d)[0] || null;
 }
 async function angleRefsFor(c, shot, room, n = 1, leg = false){
   if(S.refAng3 === 'off' || n <= 0) return [];
   const t = String(shot || '').split(' CAMERA GEOMETRY 16067:')[0].replace(/^CAMERA PRIORITY: .*? Scene: /s,''), all = sheetPick(c, shot, 99), rs = currentRefSet(c)?.e || [];
   const q = k => { const x = rs.find(y => y.key === k); const dp = x && x.dp != null ? x.dp : null; return dp == null ? .5 : Math.max(0, Math.min(1, (.45 - dp) / .25)); };
-  const strongOf = pk => (pk.ang === 'side' || pk.ang === 'side2') && /\b(side view|profile|from the side|looking (away|out)|turned away|over (her|his|the) shoulder)\b/i.test(t) || (pk.ang === 'smile' || pk.ang === 'laugh') && /\b(laugh\w*|smil\w*|grin\w*|teeth)\b/i.test(t);
+  const strongOf = pk => (pk.ang === 'side' || pk.ang === 'side2') && /\b(side view|profile|from the side|looking (away|out)|turned away|over (her|his|the) shoulder)\b/i.test(t) || (pk.ang === 'smile' || pk.ang === 'laugh') && WIDE_SMILE.test(t);
   const cand = [];
   for(const pk of all){ const txt = ANG_TXT[pk.ang] || ANG_TXT2[pk.ang]; if(!txt) continue; const strong = strongOf(pk); if(!strong && (!room || pk.sc < 1.6)) continue; cand.push({k:pk.k, box:pk.box, ang:pk.ang, strong, sc:(strong ? 10 : 0) + pk.sc + .6 * q(pk.k)}); }
   if(room){ for(const k of (c.refs || []).slice(0, 2)){ if(c.refsAuto || refOut(c, k)) continue; const x = rs.find(y => y.key === k), dp = x && x.dp != null ? x.dp : .4; if(dp <= .38) cand.push({k, box:(c.refBoxes || {})[k], ang:'user', strong:false, sc:1.2 + .6 * q(k)}); } }
@@ -1449,7 +1452,7 @@ async function creatorScene(c, shot, signal, fix, opt, full, id, fr){
   // 9.83 (2): scena cere un unghi pe care portretul nu-l arată (profil, zâmbet larg) → și unghiul din fișa de identitate
   let angRef = null, angName = '', angTxt = '', angLbl = '', ang2 = null;   // 10.6 (B) + 11.0 (C2): după scor; fără corp în cadru, două
   if(standard && !fr.faceOnly && !bodyRef && !faceHidden(shot)){   // 17.28: și în chat, unghiul potrivit scenei (profil, râs, privire în jos…); altfel, ancora
-    try{ const as = await angleRefsFor(c, opt.mediaShot || shot, true, 1); if(as[0]){ angRef = as[0].img; angTxt = as[0].txt; angLbl = as[0].lbl; } }catch(e){jErr(e,'creatorScene');}
+    try{ const as = await angleRefsFor(c, opt.mediaShot || shot, true, 1); if(as[0]){ refUsed(c, as[0].ang); angRef = as[0].img; angTxt = as[0].txt; angLbl = as[0].lbl; } }catch(e){jErr(e,'creatorScene');}
   }else if(!standard && !opt.faceOnly && !bodyRef && st === 'photo'){ const wantS = !!(opt.sref && sceneRefOn(c, opt)), room = clothedBody ? 2 + (clothedBody.full2 ? 1 : 0) + (wantS ? 1 : 0) < 4 : true;
     try{ const as = await angleRefsFor(c, shot, room, clothedBody || opt.bounded ? 1 : 2, !!opt.idLeg); if(as[0]){ angRef = as[0].img; angName = as[0].name; angTxt = as[0].txt; angLbl = as[0].lbl; } if(as[1]) ang2 = as[1]; }catch(e){jErr(e,'creatorScene');} }
   let ratioTxt = ''; if(clothedBody && !opt.chatIdentity){ try{ ratioTxt = bodyRatioText(await refBodySig(c)); }catch(e){jErr(e,'creatorScene');} }   // 9.89 (a)

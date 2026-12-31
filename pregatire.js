@@ -19,7 +19,7 @@
     const K = kitState(c); if(K.ok) return null;
     const g = referenceGaps(c); if(studioSpent(c, K, g)) return null;
     const body = c.photoFull ? g.body.length : looksYoung(c) || ['hips', 'full'].includes(bodySeenOf(c)) ? 0 : BODY_CORE.length;   // 17.29: dacă nu se știe încă, estimarea e cea mai mare
-    return {id:c.id, miss:K.miss.length, fresh:!c.photoFull && !sheetOf(c).length, img:Math.ceil(((c.photoFull ? 0 : 2) + (closeOf(c) ? 0 : 2) + g.face.length + body) * 1.2)};
+    return {id:c.id, miss:K.miss.length, fresh:!c.photoFull && !sheetOf(c).length, img:Math.ceil(((c.photoFull ? 0 : 2) + (closeOf(c) ? 0 : 2) + g.face.length + body) * 1.5)};
   }
   function needs(){
     const sig = chars.length + '|' + (lot ? lot.q.filter(x => x.s !== 'rand').length : 0);
