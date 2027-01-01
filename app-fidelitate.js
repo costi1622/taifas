@@ -25,8 +25,8 @@ function fixSettings(){
   return ch;
 }
 const SHEET_VIEWS = {
-  l34:'a three-quarter view: the head turned about 40 degrees to the person\'s left, eyes towards the camera',
-  r34:'a three-quarter view: the head turned about 40 degrees to the person\'s right, eyes towards the camera',
+  l34:'a three-quarter view: the head turned about 40 degrees to the person\'s left, eyes towards the camera, the same relaxed expression as in image 1',
+  r34:'a three-quarter view: the head turned about 40 degrees to the person\'s right, eyes towards the camera, the same relaxed expression as in image 1',
   side:'an almost side view: the head turned about 70 degrees to the person\'s right, the whole nose line and the near eye clearly visible, looking straight ahead',   // 17.66: la 90° fața nu se mai poate măsura, iar în poze nimeni nu stă așa
   smile:'a straight front view, smiling widely and naturally with teeth showing, eyes towards the camera',
   // 9.99 (3): unde fața deviază cel mai des: selfie-ul ținut de sus, lumina caldă de seară, soarele de afară
@@ -34,7 +34,7 @@ const SHEET_VIEWS = {
   warm:'a relaxed front view in a cozy room in the evening, lit by warm lamp light from one side, eyes towards the camera',
   sun:'a front view outdoors in bright natural daylight, soft sunlight on the face, eyes towards the camera',
   // 11.0 (A1): unghiurile care lipseau
-  down:'a front view with the chin slightly lowered, looking down at a phone held at chest height, the eyes lowered, the whole face still clearly visible',
+  down:'a front view with the chin slightly lowered, looking down at a phone held at chest height, the eyes lowered, a calm relaxed face, the whole face still clearly visible',
   low:'a low camera angle: the camera slightly below the chin, looking up at the face, eyes towards the camera',
   serious:'a straight front view with a calm, serious, neutral expression, mouth closed, eyes towards the camera',
   // 12.2: în locul lui „profil stânga” și „râs” (ieșeau de obicei sub prag): unghiuri din față și ¾, care țin fața bine
@@ -1854,6 +1854,7 @@ function sheetWhyNote(c, kind, report){
   return ch;
 }
 async function kitBuildSheets(c, o, step, valid){
+  if(!o.recoverOnly) exAgain(c);   // 17.70: întâi se judecă din nou ce există, abia apoi se plătește altceva
   const wait = async () => {
     for(let i = 0; i < 240 && sheetBusy && valid(); i++) await sleep(500);
     return !sheetBusy && valid();
@@ -1936,10 +1937,11 @@ async function kitBuild0(c, o = {}){
         step('consens'); await refSet(c).catch(e => (jErr(e,'kitBuild0'),null));
         if(aiReady()){ step('pasaport2'); try{ await passportMulti(c); }catch(e){jErr(e,'kitBuild0');} }   // 9.99 (4)
       }
-      if(!o.gen && sheetOn(c) && c.refRules !== kitKey(c) + '|2'){   // 17.66: pozele plătite deja și respinse de regula veche se judecă din nou, fără nicio generare
-        const g = referenceGaps(c), bv = bodyVer(c), k = kitKey(c), valid = () => charById(c.id) === c && kitKey(c) === k && bodyVer(c) === bv;
+      if(!o.gen && sheetOn(c) && c.refRules !== kitKey(c) + '|3'){   // 17.66: pozele plătite deja și respinse de regula veche se judecă din nou, fără nicio generare
+        const again = exAgain(c), g = referenceGaps(c), bv = bodyVer(c), k = kitKey(c), valid = () => charById(c.id) === c && kitKey(c) === k && bodyVer(c) === bv;
         if((g.face.length || g.body.length) && valid()){ await kitBuildSheets(c, {recoverOnly:true, failures:[]}, step, valid).catch(e => jErr(e,'kitBuild0')); if(valid()) await refExam(c, {valid}).catch(e => jErr(e,'kitBuild0')); }
-        if(valid()){ c.refRules = k + '|2'; delete c.refSet; }
+        else if(again && valid()) await refExam(c, {valid}).catch(e => jErr(e,'kitBuild0'));   // 17.70
+        if(valid()){ c.refRules = k + '|3'; delete c.refSet; }
       }
       if(!o.gen){ step('detalii'); try{ await detailGen(c); }catch(e){jErr(e,'kitBuild0');} }   // 11.0 (A2): fără cost
       const look = o.gen ? lookRefOf(c).catch(e => (jErr(e,'kitBuild0'),null)) : null;

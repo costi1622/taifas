@@ -77,14 +77,20 @@ async function hairTone(blob){
     const px = (x0, y0, x1, y1) => { const out = [], s = Math.max(1, fw * .02); for(let y = y0; y < y1; y += s) for(let x = x0; x < x1; x += s){ if(x < 0 || y < 0 || x >= W || y >= H) continue; if(mask[Math.min(255, Math.round(y / H * 255)) * 256 + Math.min(255, Math.round(x / W * 255))] < .6) continue; const i = (Math.min(cv.height - 1, Math.round(y * k)) * cv.width + Math.min(cv.width - 1, Math.round(x * k))) * 4; out.push(.299 * D[i] + .587 * D[i + 1] + .114 * D[i + 2]); } return out.sort((a, b) => a - b); };
     const at = (a, p) => a.length >= 12 ? a[Math.floor(a.length * p)] : null;
     const skin = at(px(ex - fw * .28, ey + ec * .18, ex + fw * .28, ey + ec * .48), .5); if(!(skin > 60)) return null;
-    const x0 = Math.min(P[0][0], P[16][0]), x1 = Math.max(P[0][0], P[16][0]);
-    const parts = [px(ex - fw * .3, by - ec * .78, ex + fw * .3, by - ec * .55), px(x0 - fw * .16, by - ec * .35, x0 + fw * .02, ey), px(x1 - fw * .02, by - ec * .35, x1 + fw * .16, ey)].map(a => at(a, .4)).filter(v => v != null).sort((a, b) => a - b);   // mijlocul celor trei: cu capul întors, o margine poate prinde fundalul
-    return parts.length < 2 ? null : Math.round(parts[parts.length === 3 ? 1 : 0] / skin * 100) / 100;
+    /* 17.70: părul = ce e în conturul persoanei, în jurul capului, în afara feței. Înainte se măsurau trei dreptunghiuri fixe: la părul lins ele
+       cădeau pe perete (0,80 la o brunetă cu părul la 0,25), iar poza se refăcea pe bani pentru „alt păr”. Marginea conturului nu intră. */
+    const x0 = Math.min(P[0][0], P[16][0]), x1 = Math.max(P[0][0], P[16][0]), cx = (x0 + x1) / 2, rx = Math.max(x1 - x0, ec * 1.25) / 2, N = 256, M = (x, y) => { const X = Math.round(x / W * (N - 1)), Y = Math.round(y / H * (N - 1)); return X >= 0 && Y >= 0 && X < N && Y < N ? mask[Y * N + X] : 0; }, ex1 = W / N * 1.6, ey1 = H / N * 1.6;
+    const cy = by + (P[8][1] - by) * .42, ry = P[8][1] - cy, hair = [], sk = skin, st = Math.max(1, fw * .025);   // elipsa feței, cu frunte
+    for(let y = Math.max(0, by - ec * 1.5); y < ey + ec * .35; y += st) for(let x = Math.max(0, cx - rx * 2.1); x < Math.min(W, cx + rx * 2.1); x += st){
+      if(((x - cx) / (rx * 1.12)) ** 2 + ((y - cy) / (ry * (y < cy ? 1.42 : 1.15))) ** 2 < 1) continue;
+      if(M(x, y) < .8 || M(x - ex1, y) < .6 || M(x + ex1, y) < .6 || M(x, y - ey1) < .6) continue;
+      const i = (Math.min(cv.height - 1, Math.round(y * k)) * cv.width + Math.min(cv.width - 1, Math.round(x * k))) * 4; hair.push(.299 * D[i] + .587 * D[i + 1] + .114 * D[i + 2]); }
+    if(hair.length < 30) return null; hair.sort((a, b) => a - b); return Math.round(hair[Math.floor(hair.length * .3)] / sk * 100) / 100;
   } finally { URL.revokeObjectURL(u); }
 }
 async function hairRefOf(c){
-  if(c.hairRef && c.hairRef.k === c.photo && c.hairRef.v === 1) return c.hairRef.s;
-  const b = c.photo ? await DB.get(c.photo) : null; if(!b) return null; const s = await hairTone(b); c.hairRef = {k:c.photo, v:1, s}; saveChars(); return s;
+  if(c.hairRef && c.hairRef.k === c.photo && c.hairRef.v === 2) return c.hairRef.s;
+  const b = c.photo ? await DB.get(c.photo) : null; if(!b) return null; const s = await hairTone(b); c.hairRef = {k:c.photo, v:2, s}; saveChars(); return s;
 }
 // + = mai deschis decât în profil, − = mai închis; null = nu se poate măsura
 async function hairGap(c, blob, shot){
