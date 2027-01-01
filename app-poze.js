@@ -1279,7 +1279,7 @@ async function referenceImages0(job, legacy, args, opt){
   if(opt.recoverOnly) return {images:[],fresh:false,reason:!savedEarlier && old?.reason || 'fără cerere recuperabilă'};
   if(old?.done && !opt.retry) return {images:[],fresh:false,reason:!savedEarlier && old.reason || 'încercat deja'};
   if(await opt.capacity() < 1) return {images:[],fresh:false,reason:'plafon'};
-  const images = await genMany(prompt,base,close,{...settings,referenceJob:job},1);
+  const images = await genMany(prompt,base,close,{...settings,referenceJob:job},Math.max(1,Math.min(opt.count || 1,await opt.capacity())));
   if(images.length && !(await DB.get(job))?.images) await DB.set(job,{images});
   return {images,fresh:true,jobs:[job]};
 }

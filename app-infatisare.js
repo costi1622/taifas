@@ -127,7 +127,7 @@ async function refExamOnce(c, o = {}){
 async function refExam(c, o = {}){
   if(!c || !c.photo || (c.stil || 'photo') !== 'photo' || S.imgCheck === 'off' || !aiReady()) return {n:0, bad:0, redone:0};
   const out = {n:0, bad:0, redone:0}, valid = o.valid || (() => true); if(!infOk(c)) await infRead(c).catch(e => jErr(e, 'refExam'));
-  for(let r = 0; r < 4 && valid(); r++){
+  for(let r = 0; r < 8 && valid(); r++){   // 17.67: fiecare unghi vine cu două variante, deci și a doua trece prin examen
     const x = await refExamOnce(c, o); out.n += x.n; if(!exRows(c).length && !x.bad.length) break;
     const again = o.redo ? x.bad.filter(y => y.n < EX_TRIES + 1) : []; if(!again.length){ if(exRows(c).length && x.n) continue; break; }
     for(const kind of ['face', 'body']){ const only = again.filter(y => y.kind === kind).map(y => y.slot); if(!only.length || !valid()) continue; for(let i = 0; i < 240 && sheetBusy && valid(); i++) await sleep(500);
