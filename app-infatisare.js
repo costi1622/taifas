@@ -164,7 +164,7 @@ async function refExam(c, o = {}){
 const pairOn = c => S.pair !== 'off' && rwCapLeft() >= rwPer() * 4 && (c.stil || 'photo') === 'photo';
 async function pairPick(c, blobs, shot, ref, signal){
   const figP = framingOf(shot).k === 'close' || framingOf(shot).faceOnly || exposureMode(shot) !== 'clothed' || physChangeAsked(shot).size ? null : pairFigure(c, blobs, ref, signal); if(figP) figP.catch(e => jErr(e, 'pairPick'));   // 17.59: și silueta, pusă lângă reper
-  const rows = []; for(const b of blobs){ const d = faceHidden(shot) ? null : (await localFace(b, c).catch(e => (jErr(e, 'pairPick'), {d:null}))).d, lk = await lookOf(c, b, shot), w = await frameOf(c, b); rows.push({b, d, s:(d ?? .62) + Math.min(.12, lk && lk.pen || 0) + (w > 1 ? Math.min(.15, (w - 1) * .4) : 0)}); }
+  const rows = []; for(const b of blobs){ const d = faceHidden(shot) ? null : (await localFace(b, c).catch(e => (jErr(e, 'pairPick'), {d:null}))).d, lk = await lookOf(c, b, shot), w = await frameMeet(c, b); rows.push({b, d, s:(d ?? .62) + Math.min(.12, lk && lk.pen || 0) + framePen(w)}); }
   const fig = figP ? await figP : null; rows.forEach((r, i) => { r.n = i; r.s += figPen(fig, i); });
   rows.sort((a, b) => a.s - b.s); return {n:rows[0].n, fig, blob:rows[0].b, fd:rows[0].d, all:rows.map(r => r.d == null ? null : idPct(r.d))};
 }

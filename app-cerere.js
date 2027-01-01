@@ -369,33 +369,50 @@ async function guardBodyRef(c, shot, opt = {}){
    totul ieșea „la fel”. Măsurat pe clipuri reale: umeri / distanța dintre ochi 3,01–3,13 la un corp fidel și 3,75–3,96 la unul vizibil mai plin.
    Se măsoară în telefon, doar cu capul spre cameră, în poza de profil și în poza nouă; peste FRAME_WIDE (15%) corpul se corectează. */
 const FRAME_WIDE = 1.15, FRAME_MUCH = 1.3;
-async function frameSig(blob){
+/* 17.75: cu capul întors (selfie în oglindă, trei sferturi) nu se măsura nimic: din trei perechi reale profil/chat, niciuna. `turned` le măsoară și pe
+   acelea: capul după ochi–bărbie, corpul doar după lățimea siluetei (umerii se scurtează când se întoarce și trunchiul). Verificat pe poze reale
+   îngustate și lățite: 0,80 → 0,74–0,80; 1,25 → 1,22–1,28; aceeași persoană filmată: ±5%. */
+async function frameSig(blob, turned){
   const f = (await faceDescs(blob)).sort((a, b) => b.a - a.a)[0], lm = f?.lm; if(!lm || lm.length < 68) return null;
   const ey = (lm[36][1] + lm[45][1]) / 2, ex = (lm[36][0] + lm[45][0]) / 2, io0 = Math.hypot(lm[45][0] - lm[36][0], lm[45][1] - lm[36][1]), ec0 = Math.hypot(lm[8][0] - ex, lm[8][1] - ey), yaw = yawOfLm(lm);
-  if(!(io0 > 8) || yaw == null || Math.abs(yaw) > .32 || ec0 / io0 > 1.6 || ec0 / io0 < 1.15) return null;   // cap întors sau aplecat: nu se poate compara
+  if(!(io0 > 8) || yaw == null || !(turned && Math.abs(yaw) > .32 ? Math.abs(yaw) <= .95 && ec0 / io0 <= 2.2 && ec0 / io0 >= 1.2 : Math.abs(yaw) <= .32 && ec0 / io0 <= 1.6 && ec0 / io0 >= 1.15)) return null;   // cap întors sau aplecat: nu se poate compara
   const u = URL.createObjectURL(blob);
   try{
     const im = await loadImgEl(u), W = im.naturalWidth, H = im.naturalHeight, k = W / (f.W || W), kp = await crPose(im);
     if(!kp || ![5, 6].every(i => posePointVisible(kp, i, W, H))) return null;
-    const F = (io0 * 1.37 + ec0) * k / 2, sw = Math.hypot(kp[5][0] - kp[6][0], kp[5][1] - kp[6][1]), sy = (kp[5][1] + kp[6][1]) / 2, cx = (kp[5][0] + kp[6][0]) / 2, st = Math.max(1, W / 256);
+    const t = Math.abs(yaw) > .32, F = (t ? ec0 : (io0 * 1.37 + ec0) / 2) * k, sw = Math.hypot(kp[5][0] - kp[6][0], kp[5][1] - kp[6][1]), sy = (kp[5][1] + kp[6][1]) / 2, cx = (kp[5][0] + kp[6][0]) / 2, st = Math.max(1, W / 256);
     const mask = await segMask(im), at = (x, y) => mask[Math.max(0, Math.min(255, Math.round(y / H * 255))) * 256 + Math.max(0, Math.min(255, Math.round(x / W * 255)))];
-    const wide = t => { const y = sy + t * F; if(y >= H || at(cx, y) < .5) return null; let l = cx, r = cx; while(l > 0 && at(l - st, y) >= .5) l -= st; while(r < W - 1 && at(r + st, y) >= .5) r += st; return l <= st || r >= W - 1 - st ? null : (r - l) / F; };
+    const wide = h => { const y = sy + h * F; if(y >= H || at(cx, y) < .5) return null; let l = cx, r = cx; while(l > 0 && at(l - st, y) >= .5) l -= st; while(r < W - 1 && at(r + st, y) >= .5) r += st; return l <= st || r >= W - 1 - st ? null : (r - l) / F; };
     const up = [.3, .55, .8].map(wide).filter(x => x > 0).sort((a, b) => a - b);
-    return {sh:Math.round(sw / F * 1000) / 1000, up:up.length ? Math.round(up[up.length >> 1] * 1000) / 1000 : null};
+    return {sh:Math.round(sw / F * 1000) / 1000, up:up.length ? Math.round(up[up.length >> 1] * 1000) / 1000 : null, ...(t ? {t:1} : {})};
   } finally { URL.revokeObjectURL(u); }
 }
-async function frameRef(c){
-  if(c.frameRef && c.frameRef.k === c.photo && c.frameRef.v === 1) return c.frameRef.s;
+async function frameRef(c, turned){
+  const R = c.frameRef, s0 = R && R.k === c.photo && R.v === 1 ? R.s : undefined, out = s => s && s.t && !turned ? null : s;
+  if(s0 || s0 === null && R.all) return out(s0);
   const b = c.photo ? await DB.get(c.photo).catch(e => (jErr(e,'frameRef'),null)) : null; if(!b) return null;
-  const s = await frameSig(b); c.frameRef = {k:c.photo, v:1, s}; saveChars(); return s;
+  const s = await frameSig(b, true); c.frameRef = {k:c.photo, v:1, all:1, s}; saveChars(); return out(s);
 }
 // de câte ori e mai lat corpul decât în reper, la aceeași mărime a capului (1 = la fel)
 function frameRatio(s, ref){
-  if(!s || !ref) return null; const q = [s.sh / ref.sh]; if(s.up && ref.up) q.push(s.up / ref.up);
+  if(!s || !ref) return null; if(s.t || ref.t) return s.up && ref.up ? Math.round(s.up / ref.up * 100) / 100 : null;
+  const q = [s.sh / ref.sh]; if(s.up && ref.up) q.push(s.up / ref.up);
   return Math.round(q.reduce((a, x) => a + x, 0) / q.length * 100) / 100;
 }
 async function frameOf(c, blob){ try{ const ref = await frameRef(c); return ref ? frameRatio(await frameSig(blob), ref) : null; }catch(e){ jErr(e,'frameOf'); return null; } }
-const frameFix = q => q > FRAME_WIDE ? `The whole figure is ${Math.round((1 - 1 / q) * 100)}% narrower than in the previous attempt, with the head at the same size: narrower shoulders, slimmer upper arms, ribcage and waist, exactly as in image 2. Only the bust keeps its size from image 2.` : '';
+/* 17.75: {q, t}: q = de câte ori e mai lat corpul decât în profil; t = capul întors într-una din ele, deci marja e mai mare. */
+async function frameMeet(c, blob){ try{ const ref = await frameRef(c, true); if(!ref) return null; const s = await frameSig(blob, true), q = frameRatio(s, ref); return q ? {q, t:!!(s.t || ref.t)} : null; }catch(e){ jErr(e,'frameMeet'); return null; } }
+const BULKY = /\b(?:coats?|overcoat|jackets?|parka|puffer|blazer|robe|bathrobe|hoodie|poncho|cape|shawl|blanket|oversized|chunky|apron)\b/i;
+/* Cât de greșit e corpul, după telefon: -2…2. O haină groasă lățește pe drept, iar fără ea corpul pare mai îngust. Îngustarea se ia în seamă
+   mai greu dacă evaluatorul a văzut silueta și n-a spus nimic (`seen`). */
+function frameJudge(c, m, o = {}){
+  if(!m || !bodyAdult(c)) return 0; const now = BULKY.test([o.shot, o.wear].join(' ')), was = BULKY.test(String(c.physRef?.outfit || '')), w = m.t ? .03 : 0;
+  if(m.q > (now && !was ? 1.35 : FRAME_WIDE + w)) return m.q > FRAME_MUCH + w ? 2 : 1;
+  if(!(was && !now) && m.q < (o.seen ? .78 : .85) - w) return m.q < .7 ? -2 : -1;
+  return 0;
+}
+const framePen = m => !m ? 0 : (m.t ? .7 : 1) * Math.min(.15, m.q > 1 ? (m.q - 1) * .4 : m.q < .95 ? (.95 - m.q) * .4 : 0);
+const frameFix = q => q && q < .85 ? `The whole figure is ${Math.round((1 / q - 1) * 100)}% wider than in the previous attempt, with the head at the same size: the same full shoulders, upper arms, torso and waist as in image 2.` : q > FRAME_WIDE ? `The whole figure is ${Math.round((1 - 1 / q) * 100)}% narrower than in the previous attempt, with the head at the same size: narrower shoulders, slimmer upper arms, ribcage and waist, exactly as in image 2. Only the bust keeps its size from image 2.` : '';
 function cmpFix(cmp){
   const say = {bust:['smaller', 'larger'], build:['slimmer', 'heavier'], hips:['narrower', 'wider']};
   if(cmp && cmp.bust < 0 && cmp.build > 0) return 'Only the bust is fuller, as in image 2; the shoulders, upper arms, ribcage and waist are clearly slimmer than in the previous attempt, as in image 2.';   // 17.43: „bust mai mare” și „mai suplă”, separat, se anulau
@@ -406,7 +423,7 @@ function cmpFix(cmp){
 async function bodyRepair(c, r, ref, shot, signal, cmp, wide){
   const blob = r && r.blob ? r.blob : r; if(!ref || !(rwFor('ancorat') || useF3())) return null;
   const id = c.faceBox && c.faceBox.k === c.photo ? c.faceBox : null, W = personWords(c, id), body = bodyWords(c, id, requestScene(shot), null), way = Object.keys(cmp || {}).filter(k => cmp[k]).map(k => k + (cmp[k] < 0 ? ' fuller' : ' reduced')).join(', ');
-  const text = `Edit image 1: give the ${W.noun} the body from image 2, the same person's real figure${body ? ': ' + body : ''}.${way ? ` Compared with image 1: ${way}.` : ''}${wide > FRAME_WIDE ? ` The figure becomes about ${Math.round((1 - 1 / wide) * 100)}% narrower while the head stays exactly the same size: narrower shoulders, slimmer arms, ribcage and waist, as in image 2; the bust keeps its size from image 2.` : ''} The same clothes stay on, fitted around this figure. Everything else stays as in image 1: the face, glasses, hair, expression, pose, hands, colors of the clothes, room, framing and light. One photorealistic smartphone photo.`;
+  const text = `Edit image 1: give the ${W.noun} the body from image 2, the same person's real figure${body ? ': ' + body : ''}.${way ? ` Compared with image 1: ${way}.` : ''}${wide > FRAME_WIDE ? ` The figure becomes about ${Math.round((1 - 1 / wide) * 100)}% narrower while the head stays exactly the same size: narrower shoulders, slimmer arms, ribcage and waist, as in image 2; the bust keeps its size from image 2.` : wide && wide < .85 ? ` The figure becomes about ${Math.round((1 / wide - 1) * 100)}% wider while the head stays exactly the same size: the same full shoulders, upper arms, torso and waist as in image 2.` : ''} The same clothes stay on, fitted around this figure. Everything else stays as in image 1: the face, glasses, hair, expression, pose, hands, colors of the clothes, room, framing and light. One photorealistic smartphone photo.`;
   const size = await exactSize(blob), px = Math.max(...String(size || '768x1024').split('x').map(Number));
   const out = await genImage(text, blob, signal, ref, {model:'ancorat', force:{two:true}, size, px1:px, px2:1024, quiet:true, why:'corp'});
   addUsage(c.id, imgPrice(), 'img', null, 'poze');

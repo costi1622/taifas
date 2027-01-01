@@ -1839,11 +1839,13 @@ async function anatomyGuard(make, o = {}){
     }
     if(o.tm && o.tm.s) o.tm.s.anatomie = (o.tm.s.anatomie || 0) + performance.now() - tA;
     let fd = await fdP;
-    const wide = o.char && ref && !skipB.has('build') ? await frameOf(o.char, blob) : null, tooWide = wide > FRAME_WIDE;   // 17.42: lățimea corpului față de cap, măsurată în telefon
-    if(a && tooWide){ a.cmp = {...a.cmp, build:Math.max(a.cmp?.build || 0, wide > FRAME_MUCH ? 2 : 1)}; if(a.cmp.bust < 0) delete a.cmp.bust; a.seenB = [...new Set([...(a.seenB || []), 'build'])]; }
+    const fm = o.char && ref && !skipB.has('build') ? await frameMeet(o.char, blob) : null, wide = fm ? fm.q : null, off = frameJudge(o.char, fm, {shot:o.shot, wear, seen:!!a && !a.noBody && (a.seenB || []).includes('build')}), tooWide = off > 0;   // 17.42, 17.75: lățimea corpului față de cap, măsurată în telefon
+    if(!a && off) a = {m:{}, px:[], cmp:{}, seenB:[], pct:null, soft:[], group:{diff:[], seen:0}, verdict:'ok', issue:'', fix:'', noBody:why};   // 17.75: evaluatorul a refuzat, dar telefonul vede corpul greșit
+    if(a && off < 0 && !(a.cmp?.build > 0)){ a.cmp = {...a.cmp, build:Math.min(a.cmp?.build || 0, off)}; a.seenB = [...new Set([...(a.seenB || []), 'build'])]; }
+    if(a && tooWide){ a.cmp = {...a.cmp, build:Math.max(a.cmp?.build || 0, off)}; if(a.cmp.bust < 0) delete a.cmp.bust; a.seenB = [...new Set([...(a.seenB || []), 'build'])]; }
     const hg = o.char && !(+o.people > 1) ? await hairGap(o.char, blob, o.shot) : null;   // 17.63
     if(a && hg != null && Math.abs(hg) >= HAIR_GAP && !(a.soft || []).includes(LOOK_SOFT.hair)) a.soft = [...(a.soft || []), LOOK_SOFT.hair];
-    if(!a){ if(best) break; log.push({verdict:'neverificată', issue:'', why, ...(fd != null ? {fd} : {})}); if(far(fd)){ const y = await guardFaceFix(o.char, r, fd, o.shot, o.signal); r = y.r; fd = y.fd; } if(isRes(r)){ if(fd != null) r.fd = fd; r.faceFar = far(fd) ? idPct(fd) : null; } return done(r); }
+    if(!a){ if(best && !(wide != null && best.off)) break; log.push({verdict:'neverificată', issue:'', why, ...(fd != null ? {fd} : {})}); if(far(fd)){ const y = await guardFaceFix(o.char, r, fd, o.shot, o.signal); r = y.r; fd = y.fd; } if(isRes(r)){ if(fd != null) r.fd = fd; r.faceFar = far(fd) ? idPct(fd) : null; } return done(r); }
     const px = a.px || [], cmp = Object.fromEntries(Object.entries(a.cmp || {}).filter(([k]) => !skipB.has(k))), soft = a.soft || [], bad = a.verdict === 'bad';
     // unde s-a putut compara cu reperul, hotărăște comparația; nota pe scară rămâne pentru rest
     const drift = [...new Set([...(ph ? physDrift(a.m, ph.v || {}).filter(k => !(a.seenB || []).includes(k)) : []), ...Object.keys(cmp)])], gd = a.group.diff;
@@ -1854,8 +1856,8 @@ async function anatomyGuard(make, o = {}){
     if(clean && far(fd)){ const y = await guardFaceFix(o.char, r, fd, o.shot, o.signal); r = y.r; fd = y.fd; }   // totul e bun, doar fața s-a îndepărtat: se retușează doar ea
     if(isRes(r) && fd != null) r.fd = fd;
     if(clean && !far(fd)) return done(r);
-    const score = (tooWide ? 20 * (wide - FRAME_WIDE) : 0) + (ph ? physScore(a.m, ph.v || {}) : 0) + Object.values(cmp).reduce((s, n) => s + 3 * Math.abs(n), 0) + 3 * gd.reduce((s, d) => s + Math.abs(d.n), 0) + 4 * soft.length + (far(fd) ? 2 + 40 * (fd - lim) : 0) + 20 * px.length + (bad ? 1000 : 0);
-    if(!best || score < best.score) best = {r, fd, faced:clean, blob:r && r.blob ? r.blob : r, score, px, drift, soft, gd, bad, issue:a.issue};
+    const score = (off ? 20 * Math.max(0, Math.abs(wide - 1) - .15) : 0) + (ph ? physScore(a.m, ph.v || {}) : 0) + Object.values(cmp).reduce((s, n) => s + 3 * Math.abs(n), 0) + 3 * gd.reduce((s, d) => s + Math.abs(d.n), 0) + 4 * soft.length + (far(fd) ? 2 + 40 * (fd - lim) : 0) + 20 * px.length + (bad ? 1000 : 0);
+    if(!best || score < best.score) best = {r, fd, off, faced:clean, blob:r && r.blob ? r.blob : r, score, px, drift, soft, gd, bad, issue:a.issue};
     if(clean && faceTry++) break;   // fața: retuș, o singură poză nouă, apoi cea mai apropiată
     if(t >= max || (!clean && !bad && !px.length && bodyTry >= (Object.keys(cmp).length || soft.length ? 2 : 1))) break;   // fără reper alături, scara e aproximativă: o singură refacere
     if(!clean && !bad && !px.length) bodyTry++;
