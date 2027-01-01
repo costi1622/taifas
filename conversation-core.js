@@ -163,8 +163,21 @@
     const out = []; for(const [k, e] of [...seen].filter(x => x[1].n >= 2).sort((a, b) => b[1].n - a[1].n || b[0].length - a[0].length)) if(!out.some(o => o.k.includes(k) || k.includes(o.k))) out.push({k, t:e.t});
     return out.slice(0, 2).map(x => x.t);
   }
+  /* 17.69: un mesaj scurt nu e mereu un mesaj mic. „A murit bunica.”, „Mi-e frică.”, „Mi-a fost dor de tine.” primeau indicația
+     „lungime: câteva cuvinte” (86–100% din cazuri), fiindcă se număra doar câte litere are. */
+  const W_GREU = /\b(?:a murit|au murit|moart[ea]|inmormantare\w*|spital|urgenta|ambulanta|accident|cancer|tumoare|operat\w*|operatie|diagnostic\w*|infarct|mi-?e (?:foarte |tare )?(?:frica|rau|greu|teama)|imi e (?:foarte |tare )?(?:frica|rau|greu)|plang|(?:ma simt|sunt|sunt asa de|atat de|foarte|prea) singur[a]?(?! (?:acasa|la|in|cu|care|pe))|trist[a]?|tristete|deprimat[a]?|disperat[a]?|panica|anxietate|nu mai (?:pot|suport|rezist)|m-?au dat afara|concediat[a]?|ne-?am (?:certat|despartit)|m-?a parasit|divort\w*|m-?a inselat|m-?ai (?:suparat|ranit|dezamagit|mintit|jignit)|suparat[a]?|dezamagit[a]?|ranit[a]?|ma doare|iarta-?ma|am pierdut(?:-o| sarcina| copilul| totul| pe (?:mama|tata|cineva)))\b/;
+  const W_DRAG = /\b(?:(?:mi-?e|mi-?a fost|imi e|mi-?era|ce) (?:\w+ )?dor|te (?:\w+ )?iubesc|te ador|tin (?:\w+ )?la tine|mi-?ai lipsit|imi lipsesti|ma gandesc (?:\w+ )?la tine|m-?am gandit (?:\w+ )?la tine|(?:esti|ramai|stai) (?:\w+ )?(?:langa|cu) mine|sunt fericit\w* cu tine|te vreau (?:langa|aproape|in viata)|ma indragostesc|m-?am indragostit|inseamna mult pentru mine|te strang in brate|ma simt bine cu tine|am nevoie de tine)\b/;
+  const W_VESTE = /\b(?:am luat (?:examenul|permisul|bacul|licenta|postul|jobul|concursul)|am (?:reusit|castigat|promovat|nascut)|m-?au angajat|am fost (?:angajat|promovat|admis)\w*|ma (?:insor|marit|mut)|e(?:sti|ste)? (?:gravida|insarcinata)|sunt (?:gravida|insarcinata)|o sa (?:fiu|am) (?:tata|mama|un copil)|am primit (?:jobul|postul|casa|creditul)|ghici ce)\b/;
+  const weight = t => { const s = norm(t).replace(/\s+/g, ' ').replace(/\b(?:nu (?:mai )?(?:sunt|esti|e|este|mi-?e|fi|te|ma)|nu-s|nu-mi e|fara) (?:\w+ )?\w+/g, ' '); return !s || s.length > 1200 ? '' : W_GREU.test(s) ? 'greu' : W_DRAG.test(s) ? 'drag' : W_VESTE.test(s) ? 'veste' : ''; };
+  const W_SAY = {greu:'mesajul lui e greu: stai la el, răspunzi la ce simte sau la ce s-a întâmplat, fără sfat grăbit, fără glumă și fără să aduci vorba de tine', drag:'e un mesaj din suflet: răspunzi la ce simte, din ce e între voi, nu în treacăt', veste:'e o veste mare pentru el: te oprești la ea și te bucuri sau întrebi în felul tău', ecou:'momentul greu de mai sus nu s-a terminat: rămâi aproape, nu schimba vorba'};
+  /* Ce fel de moment e: după ultimul tău mesaj; un „da” după o veste grea ține tot de ea (ultimele 3 mesaje ale tale, cel mult 2 ore). */
+  function moment(msgs, now){
+    const us = (msgs || []).filter(m => m && m.role === 'user' && m.text && !m.err).slice(-4), last = us.pop(); if(!last) return '';
+    const k = weight(last.text); if(k) return k; if(String(last.text).length > 60) return '';
+    return us.some(m => weight(m.text) === 'greu' && (!m.ts || (now || Date.now()) - m.ts < 72e5)) ? 'ecou' : '';
+  }
   function privateNote(c, msgs, o){
-    o = o || {}; const st = style(c), r = typeof o.rnd === 'number' ? o.rnd : Math.random(), mine = (msgs || []).filter(m => m && m.role === 'ai' && m.text && !m.err).map(m => String(m.text)).slice(-10), last3 = mine.slice(-3), notes = [];
+    o = o || {}; const st = style(c), r = typeof o.rnd === 'number' ? o.rnd : Math.random(), mine = (msgs || []).filter(m => m && m.role === 'ai' && m.text && !m.err).map(m => String(m.text)).slice(-10), last3 = mine.slice(-3), notes = [], W = o.last == null ? '' : moment((msgs || []).some(m => m && m.role === 'user') ? msgs : [{role:'user', text:o.last}], o.now);
     const bare = t => t.replace(/\*[^*]*\*/g, ' ').replace(/\s+/g, ' ').trim(), add = t => notes.push(t);
     let L = null, same = false;
     if(o.last != null){
@@ -173,7 +186,7 @@
       L += (st.verbosity === 'short' ? -1 : st.verbosity === 'long' ? 1 : 0) + (o.len === 'scurt' ? -1 : o.len === 'lung' ? 1 : 0);
       if(r < .15) L--; else if(r > .85) L++;
       const n = last3.map(x => bare(x).length); if(n.length === 3){ const avg = (n[0] + n[1] + n[2]) / 3; same = avg > 45 && n.every(x => Math.abs(x - avg) <= avg * .25); if(same && bucket(avg) === Math.max(0, Math.min(3, L))) L += r < .6 ? -1 : 1; }
-      L = Math.max(tell || (t.match(/\?/g) || []).length > 1 ? 1 : 0, Math.min(o.len === 'scurt' ? 1 : 3, L));
+      L = Math.max(W === 'greu' && o.len !== 'scurt' && st.verbosity !== 'short' ? 2 : W ? 1 : 0, tell || (t.match(/\?/g) || []).length > 1 ? 1 : 0, Math.min(o.len === 'scurt' ? 1 : 3, L));
     }
     if(last3.filter(t => endsQ(bare(t))).length >= 2) add('ai tot încheiat cu întrebări; acum fără, dacă nu chiar ai nevoie să afli ceva');
     const ph = phrases(mine); if(ph.length) add(`te-ai repetat: ${ph.map(x => '„' + x + '”').join(', ')}; spune altfel`);
@@ -186,11 +199,11 @@
     const nm = norm(String(o.user || '').trim().split(/\s+/)[0]); if(nm.length > 1 && last3.filter(t => new RegExp('(^|[^a-z])' + nm.replace(/[^a-z]/g, '') + '([^a-z]|$)').test(norm(t))).length >= 2) add('l-ai strigat pe nume de curând');
     if(st.emoji === 'none' && last3.some(hasEmoji)) add('tu nu folosești emoji');
     if(same) add('ultimele mesaje au fost toate cam la fel de lungi');
-    const keep = notes.slice(0, 2), out = [...(L != null ? ['lungime: ' + LENS[L]] : []), ...keep];
-    return {text:out.length ? `(Ritm: ${out.join('. ')}.)` : '', len:L, notes:keep, all:notes};
+    const keep = notes.slice(0, W ? 1 : 2), out = [...(L != null ? ['lungime: ' + LENS[L] + (W ? ', cât cere momentul' : '')] : []), ...(W ? [W_SAY[W]] : []), ...keep];
+    return {text:out.length ? `(Ritm: ${out.join('. ')}.)` : '', len:L, notes:keep, all:notes, moment:W};
   }
 
-  const api = {privateNote, phrases, style, guard, length, relevance, pick, clean, calm, silent, post, turnBlock, endsQ, hasEmoji};
+  const api = {weight, moment, privateNote, phrases, style, guard, length, relevance, pick, clean, calm, silent, post, turnBlock, endsQ, hasEmoji};
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TaifasNatural = api;
 })(typeof window !== 'undefined' ? window : globalThis);

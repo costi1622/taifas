@@ -40,9 +40,13 @@ function firState(c, ch, idx = ch.msgs.length){
   const pact = [...his].reverse().find(m => FIR_PACT.test(firText(m)));
   return {run, mine, his, last, said, tot, pact, bye:FIR_PA.test(last)};
 }
-const firHot = (c, ch, idx) => { const f = firState(c, ch, idx); return !!(f.pact || f.said.length || f.tot.length); };
+const firHot = (c, ch, idx) => { const f = firState(c, ch, idx); return !!(f.pact || f.said.length || f.tot.length || vbHot(ch)); };
 /* Nota de la sfârșitul mesajului tău. */
-function firNote(c, ch, idx, opts = {}){
+function firNote(c, ch, idx, opts = {}){   // 17.68: + vorba dată și de unde ați rămas
+  const own = !!(opts.pro || opts.sched || opts.cont);
+  return [firNote0(c, ch, idx, opts), vbNote(c, ch, idx, opts), opts.sched || opts.tag === 'apel' ? '' : vbPauza(c, ch, idx, {pro:own})].filter(Boolean).join('\n');
+}
+function firNote0(c, ch, idx, opts = {}){
   if(opts.pro || opts.sched) { const f = firState(c, ch, idx), d = f.said.filter(x => x.n); return d.length ? `(Firul discuției: ${duoOn(c) ? 'i-ați' : 'i-ai'} spus deja ${d.map(x => x.ro).slice(0, 2).join(' și ')}; nu relua.)` : ''; }
   const f = firState(c, ch, idx), u = S.userName.trim() || 'el', out = [];
   if(f.bye) out.push(`${u} își ia la revedere: răspunde scurt și încheie, fără subiect nou`);
@@ -77,9 +81,9 @@ const gandAsk = (opts, c) => { const u = S.userName.trim() || 'el';
   if(c && duoOn(c)) return `(Întâi scrie un singur rând, pe care aplicația îl ascunde: [gând: ${opts.pro || opts.cont ? 'unde ați rămas' : `ce vrea ${u} acum`}; ce i-ați spus deja și nu repetați; ce spune fiecare, lucruri diferite, sau cine tace], cel mult 35 de cuvinte. Apoi, pe rândul următor, replicile, cu numele în față: se leagă de ce v-a scris ultima dată și una de alta.)`;
   return `(Întâi scrie un singur rând, pe care aplicația îl ascunde: [gând: ${opts.pro || opts.sched || opts.cont ? `unde ați rămas; ce i-ai spus deja și nu repeți; ce aduci nou` : `ce vrea ${u} de la tine acum; ce i-ai spus deja și nu repeți; ce îi răspunzi`}], cel mult 30 de cuvinte. Apoi, pe rândul următor, mesajul: se leagă de ce ți-a scris ultima dată.)`; };
 function firCut(t, done){   // → {g:gândul, t:mesajul}; cât timp gândul nu e încheiat, mesajul e gol (nu apare pe ecran)
-  const s = String(t || ''), h = s.match(/^[\s(*]*\[\s*g[âaă]nd(?:ul)?\s*:\s*/i);
+  const s = String(t || ''), h = s.match(/^[\s(*_`]*[\[(]\s*g[âaă]nd(?:ul)?(?:\s+(?:meu|ascuns))?\s*:\s*/i);
   if(!h){ const x = s.trimStart(); return !done && x.length < 8 && /^[(*]*\[?\s*(?:g[âaă]?n?d?u?l?)?\s*$/i.test(x) ? {g:'', t:''} : {g:'', t:s}; }
-  const b = s.slice(h[0].length), e = b.indexOf(']'), nl = b.indexOf('\n');
+  const b = s.slice(h[0].length), e = b.search(/\[\s*$/.test(h[0].split(/g[âaă]nd/i)[0]) ? /\]/ : /\)/), nl = b.indexOf('\n');
   if(e >= 0 && e < 900) return {g:b.slice(0, e).replace(/\s+/g, ' ').trim(), t:b.slice(e + 1).replace(/^[\s)*]+(?=\S)/, m => /\*$/.test(m) ? '*' : '').replace(/^\s+$/, '')};
   if(done || b.length > 1200) return nl >= 0 ? {g:b.slice(0, nl).trim(), t:b.slice(nl + 1).trimStart()} : {g:b.trim(), t:''};
   return {g:'', t:''};
@@ -93,7 +97,7 @@ function emptyCut(m){   // mesajele goale rămase din versiunile vechi
 }
 /* Mesajul gata scris: repetă un anunț deja făcut sau unul dintre ultimele lui mesaje? */
 function firSlip(c, ch, idx, text){
-  const f = firState(c, ch, idx), x = firText({text}); if(x.length < 12 || f.bye) return '';
+  const f = firState(c, ch, idx), x = firText({text}), ng = vbNeaga(ch, x); if(ng) return ng; if(x.length < 12 || f.bye) return '';
   const duo = duoOn(c), W = duo ? [firWho(c, text, 0), firWho(c, text, 1)] : null;
   const th = f.said.find(t => !t.asked && (t.n >= 2 || f.pact) && (t.hit ? t.hit(x) : t.re.test(t.w != null ? W[t.w] : x))); if(th) return `${duo ? 'i-ați' : 'i-ai'} spus deja ${th.ro}`;
   if(duo){ const [p, q] = W.map(firStems), s = new Set(p); if(p.length >= 4 && q.length >= 4 && q.filter(y => s.has(y)).length / Math.min(p.length, q.length) >= .75) return 'amândouă spun același lucru; una singură răspunde sau a doua aduce altceva'; }
@@ -122,7 +126,9 @@ function groupFir(gc, ms, o = {}){
 }
 function groupFirNote(gc, ms, o = {}){
   const f = o.f || groupFir(gc, ms), u = S.userName.trim() || 'utilizatorul', nm = c => c.name.split(' ')[0], out = [];
-  if(f.gap) out.push(`De la mesajul dinainte au trecut ${gapText(f.gap)}: începe altă discuție. Ce era atunci în curs s-a terminat; se reia doar dacă ${u} aduce vorba sau dacă a rămas o veste de dat.`);
+  if(f.gap) out.push(`De la mesajul dinainte au trecut ${gapText(f.gap)}: începe altă discuție. Ce se făcea atunci s-a terminat între timp, dar ce s-a spus rămâne spus: ce era promis sau aștepta răspuns se leagă de aici.`);
+  if(f.gap && gc.fir && gc.fir.d && Date.now() - gc.fir.at < 48 * 36e5) out.push(`Rămăsese fără răspuns: ${gc.fir.d}.`);
+  { const vb = o.vb === false ? '' : (vbGrup(null, gc, ms), vbGrupNote(gc, o.vorba && o.vorba.id)); if(vb) out.push(vb); }
   if(f.fir) out.push(['Firul de până acum:', f.fir.s && `se vorbește despre ${f.fir.s}.`, f.fir.l && `Lămurit, nu se mai reia: ${f.fir.l}.`, f.fir.d && `Încă așteaptă răspuns: ${f.fir.d}.`].filter(Boolean).join(' '));
   const said = f.who.flatMap(w => w.said.filter(x => !x.asked).map(x => `${nm(w.c)}, ${x.ro}`)); if(said.length) out.push(`Anunțat deja, toți știu, nu se mai spune: ${said.slice(0, 5).join('; ')}.`);
   if(f.gone.length) out.push(`Și-au luat la revedere: ${f.gone.map(nm).join(', ')}. Nu mai scriu acum, decât dacă ${u} le strigă pe nume.`);
@@ -137,7 +143,7 @@ function groupFirNote(gc, ms, o = {}){
 /* O replică gata scrisă: vine de la cineva care a plecat sau repetă un anunț? */
 function groupSlip(f, c, text, o = {}){
   if(!f || f.bye) return ''; const w = f.who.find(x => x.c === c), x = firText({text}); if(!w) return ''; const n = c.name.split(' ')[0];
-  if(w.gone && !o.toAll && !(o.mentioned || []).includes(c)) return `${n} și-a luat deja la revedere, deci nu mai scrie`;
+  if(w.gone && !o.toAll && !(o.mentioned || []).includes(c) && !(o.x && o.x.vorba && o.x.vorba.cid === c.id)) return `${n} și-a luat deja la revedere, deci nu mai scrie`;
   const t = w.said.find(t => !t.asked && (t.n >= 2 || f.pact) && t.re.test(x)); return t ? `${n} a spus deja ${t.ro}` : '';
 }
 /* Raportul unei conversații private: ultimele mesaje, ce a gândit și ce note a primit. Se copiază pe telefon, nu pleacă nicăieri. */
@@ -145,6 +151,7 @@ function firReport(){
   if(!chat || !cur) return ''; const h = t => new Date(t).toLocaleTimeString('ro-RO', {hour:'2-digit', minute:'2-digit'}), u = S.userName.trim() || 'Eu';
   const L = chat.msgs.filter(m => !m.err && (m.text || m.img)).slice(-24).map(m => `[${h(m.ts)}] ${m.role === 'user' ? u : cur.name}${m.pro ? ' (din proprie inițiativă)' : ''}: ${plain(m.text || '[poză]')}`
     + (m.fir ? `\n   ↳ ${m.eco ? 'model mic' : 'model principal'}${m.fir.g ? ' · gând: ' + m.fir.g : ''}${m.fir.n ? ' · notă: ' + m.fir.n : ''}${m.fir.r ? ' · rescris: ' + m.fir.r : ''}` : ''));
+  const vb = (chat.vb || []).slice(-10).map(e => `- ${e.w === 'noi' ? 'amândoi' : e.w === 'ea' ? cur.name : u}: „${e.t}”${e.at ? ' → ' + whenText(e.at) : ''} · ${e.s || 'deschis'}`); if(vb.length) L.push('VORBA DATĂ', ...vb);   // 17.68
   const txt = `CONVERSAȚIE ${APP_VER} · ${cur.name} · fel de a vorbi: ${S.talk || 'nou'} · ${modeOf(chat)}\n` + L.join('\n');
   (navigator.clipboard?.writeText(txt) || Promise.reject(new Error('fără clipboard'))).then(() => toast('Raport copiat.', 2500), e => { jErr(e, 'firReport'); toast('Nu s-a putut copia.'); });
   return txt;

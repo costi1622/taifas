@@ -95,7 +95,7 @@ const PRO_H = 8;
 function parseSched(raw){
   const [when, ...rest] = String(raw).split('|'), note = rest.join('|').trim();
   const w = when.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const tm = w.match(/(\d{1,2})[:.](\d{2})/); if(!tm) return null;
+  const tm = w.match(/(\d{1,2})[:.](\d{2})/); if(!tm){ const q = vbCand(vbN(when), Date.now(), null); return q ? {at:q.at, note:note.slice(0, 160)} : null; }   // 17.68: și „peste 20 de minute”, „diseară”
   const hh = +tm[1], mi = +tm[2]; if(hh > 23 || mi > 59) return null;
   const d = new Date(); d.setSeconds(0, 0);
   const iso = w.match(/(\d{4})-(\d{2})-(\d{2})/);
@@ -132,14 +132,15 @@ async function runDueSched(){
       const due = (c.sched || []).filter(x => x.at <= Date.now());
       for(const x of due){
         if(busy) return;
-        c.sched = c.sched.filter(y => y !== x); await saveChars();
+        const own = !x.via, scoate = async () => { c.sched = (c.sched || []).filter(y => y !== x); await saveChars(); };
+        if(!own || Date.now() - x.at > 3 * 864e5 || !threadsOf(c).some(t => t.id === x.tid)) await scoate();   // 17.68: o promisiune se scoate abia după ce s-a ținut
         if(Date.now() - x.at > 3 * 864e5) continue;                       // prea vechi: renunțăm
         if(!threadsOf(c).some(t => t.id === x.tid)) continue;
-        if(!(x.via && x.via.kind) && /\b(sun|apel|telefon|video)/i.test(x.note || '') && Date.now() - x.at < 10 * 60e3 && !document.hidden && !locked && !call && !inCallEl && c.callIn !== false){ showIncoming(c, {video:/video/i.test(x.note), reason:x.note}); return; }   // 8.14: a promis că te sună: te sună
+        if(own && x.poza && canAutoPhoto(c) && !(cur === c && chat && !$('#vChat').hidden) && Date.now() - x.at < 12 * 36e5) continue;   // poza promisă vine când ești în conversație
+        if(own && !(x.try > 0) && vbSuna(x) && Date.now() - x.at < 10 * 60e3 && !document.hidden && !locked && !call && !inCallEl && c.callIn !== false){ await scoate(); const cs = cur === c && chat && (chat.tid || 'main') === x.tid ? chat : await loadChat(c, x.tid), ev = (cs.vb || []).find(y => y.id === x.vb); if(ev){ vbClose(c, cs, ev, 'ținut'); await saveChat(c, cs); } showIncoming(c, {video:/video/i.test(x.note), reason:x.note}); return; }   // 8.14: a promis că te sună: te sună
         const open = cur === c && chat && (chat.tid || 'main') === x.tid;
         const ch = open ? chat : await loadChat(c, x.tid);
         const u = S.userName.trim() || 'utilizatorul';
-        const hm = fmtD({hour:'2-digit', minute:'2-digit'}, new Date(x.at));
         const fr = x.via && charById(x.via.from);
         if(fr && x.via.kind === 'plot'){ await plotReveal(c, ch); if(!$('#vHome').hidden) renderHome(); continue; }   // 9.98 (10)
         if(fr && (x.via.kind === 'news' || x.via.kind === 'newsU')){   // 9.98 (9): a aflat vestea de la cealaltă
@@ -157,7 +158,9 @@ async function runDueSched(){
           if(!$('#vHome').hidden) renderHome();
           continue;
         }
-        await reply(null, {c, ch, pro:true, sched:true, at:x.at, note:`(Notă de regie, nu o menționa ca atare: acum e ora ${hm}, momentul la care i-ai promis lui ${u} că îi scrii${x.note ? ' („' + x.note + '”)' : ''}. Scrie-i acum mesajul promis, firesc, ca și cum îl trimiți exact la ora asta, din ce faci tu în acest moment.)`});
+        const lv = vbLaVreme(c, x, ch); if(lv === 'gata'){ await scoate(); await saveChat(c, ch); continue; }
+        if(lv === 'amân'){ x.at = Date.now() + 80e3; x.amn = (x.amn || 0) + 1; await saveChars(); continue; }
+        await vbTrimite(c, x, ch, at => reply(null, {c, ch, pro:true, sched:true, ...(ch.msgs.some(m => m.ts > at) ? {} : {at}), note:`(Notă de regie, nu o menționa ca atare: ${vbRegie(c, {...x, at}, ch)} Firesc, ca pe telefon, din ce faci tu în acest moment.)`}));
         if(!$('#vHome').hidden) renderHome();
       }
     }
@@ -168,12 +171,13 @@ function schedSheet(){
   const d = new Date(Date.now() + 864e5); d.setHours(7, 25, 0, 0);
   const def = new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
   openSheet(`<h4>⏰ Mesaje programate de la ${esc(c.name)}</h4><div class="pad">
-    ${list.length ? `<ul class="facts">${list.map(x => `<li><span><b>${esc(whenText(x.at))}</b>${x.note ? ' · ' + esc(x.note) : ''}</span><button data-sx="${x.id}" aria-label="Anulează">✕</button></li>`).join('')}</ul>` : `<p style="color:var(--tx3)">Nimic programat. Când ${esc(c.name)} îți promite că îți scrie la o oră, apare aici singur.</p>`}
+    ${list.length ? `<ul class="facts">${list.map(x => `<li><span><b>${esc(whenText(x.at))}</b>${x.note ? ' · ' + esc(x.note) : ''}</span><button data-sx="${x.id}" aria-label="Anulează">✕</button></li>`).join('')}</ul>` : `<p style="color:var(--tx3)">Nimic programat. Când ${esc(c.name)} îți promite că îți scrie, că revine sau că află ceva, apare aici singur.</p>`}${vbLista(c, chat)}
     <label style="margin-top:14px">Programează tu un mesaj</label>
     <input id="scAt" type="datetime-local" value="${def}">
     <input id="scNote" placeholder="Despre ce (opțional), ex: să-mi ureze bună dimineața" style="margin-top:8px">
     <div class="btns" style="margin-top:10px"><button class="btn pri" id="scAdd">Programează</button></div></div>`);
-  $$('.sheet [data-sx]').forEach(b => b.onclick = async () => { c.sched = (c.sched || []).filter(x => x.id !== b.dataset.sx); pushCancel('s:' + b.dataset.sx); await saveChars(); closeSheet(); toast('Anulat.'); });
+  $$('.sheet [data-vx]').forEach(b => b.onclick = async () => { const e = (chat.vb || []).find(x => x.id === b.dataset.vx); if(e) vbClose(c, chat, e, 'căzut'); await saveChat(); closeSheet(); toast('Scos.'); });
+  $$('.sheet [data-sx]').forEach(b => b.onclick = async () => { const ev = (chat.vb || []).find(x => x.sid === b.dataset.sx); if(ev) ev.s = 'căzut'; c.sched = (c.sched || []).filter(x => x.id !== b.dataset.sx); pushCancel('s:' + b.dataset.sx); await saveChars(); closeSheet(); toast('Anulat.'); });
   $('#scAdd').onclick = async () => {
     const at = new Date($('#scAt').value).getTime();
     if(!at || at < Date.now()){ toast('Alege o oră din viitor.'); return; }
@@ -328,14 +332,15 @@ function turnExtras(c, ch, opts = {}){
   // 7.7: după o pauză de peste 3 ore: întreabă de ce urma să i se întâmple + o întâmplare măruntă din ziua personajului
   const ms = (chat && chat.msgs || []).filter(m => !m.err && m.ts && !m.pending), li = ms.map(m => m.role).lastIndexOf('user');
   const gapNow = li > 0 ? ms[li].ts - ms[li - 1].ts : 0;
-  if(freshTurn && gapNow > 3 * 36e5){
-    const f = (c.facts || []).find(z => z.k === 'urm' && !z.asked && !z.off && Date.now() - (z.ts || 0) > 6 * 36e5 && Date.now() - (z.ts || 0) < 21 * 864e5);
+  const greu = freshTurn && /greu|ecou/.test(window.TaifasNatural.moment(ms));   // 17.69: la „a murit bunica” nu se amestecă noutăți, amintiri și aprecieri
+  if(freshTurn && gapNow > 3 * 36e5 && !greu){
+    const f = (c.facts || []).find(z => z.k === 'urm' && !z.asked && !z.off && Date.now() - (z.ts || 0) > 6 * 36e5 && Date.now() - (z.ts || 0) < 21 * 864e5 && !((vbCand(vbN(z.t), z.ts || 0, null) || {at:0}).at > Date.now()));   // 17.69: „sâmbătă are examen” nu se întreabă miercuri
     if(f){ f.asked = Date.now(); saveChars(); x += ` (îți amintești că urma să i se întâmple: „${f.t}”. Întreabă-l firesc cum a fost, dacă se potrivește cu ce-ți scrie acum)`; }
-    if(!nou || Math.random() < .35) x += ' (între timp, în ziua ta s-a întâmplat ceva mărunt, potrivit cu programul și viața ta; dacă se leagă, povestește-i scurt, din proprie inițiativă)';
+    if((!nou || Math.random() < .35) && !vbOpen(ch).length) x += ' (între timp, în ziua ta s-a întâmplat ceva mărunt, potrivit cu programul și viața ta; dacă se leagă, povestește-i scurt, din proprie inițiativă)';
   }
   // 7.7: lungime variabilă, ca într-un chat real
   const rnd = nou ? .5 : Math.random();
-  if(rnd < .16) x += ' (de data asta, dacă momentul o permite, răspunde foarte scurt, ca pe chat: câteva cuvinte, poate un emoji)';
+  if(rnd < .16 && !greu) x += ' (de data asta, dacă momentul o permite, răspunde foarte scurt, ca pe chat: câteva cuvinte, poate un emoji)';
   else if(rnd > .9) x += ' (de data asta, dacă ai ceva de spus, poți fi mai povestitor decât de obicei)';
   // 7.6: scena în desfășurare: personajul continuă de unde ați rămas, cu pasul următor mic
   x += firPlot(c, chat);
@@ -349,16 +354,16 @@ function turnExtras(c, ch, opts = {}){
   x += charTimeNote(c);
   if(!opts.cont) x += giftExtras(c);
   const start = firRun(ch).filter(m => m.role === 'ai').length < 2;   // 17.47: știrile din viața ei intră la începutul discuției, nu în mijlocul subiectului tău
-  if(start) x += socialExtras(c, opts);
+  if(start && !greu && !vbHot(ch)) x += socialExtras(c, opts);   // 17.68: întâi ce a rămas promis, apoi noutățile
   x += lifeExtras(c, opts, start) + (window.TaifasEv?.turnNote(c) || '');   // 17.64
   x += firLife(c, ch, lifeNow(c));   // 17.47: o dată pe discuție, nu la fiecare mesaj
   // „acum o săptămână / o lună / un an”: o amintire, o singură dată
   const ago = [[7, 'o săptămână'], [30, 'o lună'], [365, 'un an']];
-  if(start) for(const [n, lbl] of ago){
+  if(start && !greu) for(const [n, lbl] of ago){
     const day = dayKey(Date.now() - n * 864e5), mo = (c.moments || []).find(m => m.day === day && m.kind === 'moment' && !m.rc);
     if(mo){ mo.rc = 1; saveChars(); x += ` (acum ${lbl} ați trăit asta: „${mo.t}”. O poți aminti natural, doar dacă se potrivește.)`; break; }
   }
-  const lk = feedCache.find(p => p.cid === c.id && p.liked && !p.likeNoted);
+  const lk = !greu && feedCache.find(p => p.cid === c.id && p.liked && !p.likeNoted);
   if(lk){ lk.likeNoted = 1; saveFeed(); x += ` (${S.userName.trim() || 'el'} ți-a dat ❤️ la statusul „${lk.text.slice(0, 120)}”)`; }
   return x;
 }

@@ -1,6 +1,6 @@
 if(typeof jErr !== 'function') window.jErr = () => {};   // 17.25: jurnalul lipsește? aplicația merge la fel
 window.__taifas = true;   // 8.20.1: semn pentru index.html că app.js s-a încărcat
-const APP_VER = '17.67.0';
+const APP_VER = '17.69.0';
 
 /* ───────── utilitare ───────── */
 const $ = s => document.querySelector(s);
@@ -318,7 +318,7 @@ function makeThumbs(k, im){
       for(const [t, px] of Object.entries(TH)){
         if(meta[t]) continue;
         if(Math.max(W, H) <= px * 1.3){ meta[t] = 'same'; continue; }   // poza e deja mică
-        const b = await new Promise(async r => (await shrink(px)).toBlob(r, 'image/jpeg', .86));
+        const cv = await shrink(px), b = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));   // 17.69: o micșorare eșuată (memorie) lăsa coada din fundal blocată până la repornire
         if(b){ await DB.set(thKey(t, k), b); meta[t] = 1; }
       }
       imetaSave();

@@ -16,7 +16,7 @@ function prewWake(c, at){ for(let i = 0; i < 24; i++){ const lf = lifeNow(c, at)
 /* Cine urmează să scrie: întâi promisiunile, apoi „îți scrie primul”. */
 async function prewDue(now = Date.now()){
   const out = [], seen = new Set();
-  for(const c of chars) for(const x of c.sched || []) if(x.at > now + 2 * 60e3 && x.at < now + PREW_AHEAD && !x.via && !/\b(sun|apel|telefon|video)/i.test(x.note || '')) out.push({id:'s:' + x.id, c, tid:x.tid || 'main', at:x.at, note:x.note || '', sched:x.id});
+  for(const c of chars) for(const x of c.sched || []) if(x.at > now + 2 * 60e3 && x.at < now + PREW_AHEAD && !x.via && !x.poza && !vbSuna(x)) out.push({id:'s:' + x.id, c, tid:x.tid || 'main', at:x.at, note:x.note || '', sched:x.id, x});
   for(const o of out) seen.add(o.c.id);
   if(S.pro === 'on') for(const c of chars.filter(c => !c.archived && c.lastAt && now - c.lastAt < 21 * 864e5 && !seen.has(c.id)).sort((a, b) => b.lastAt - a.lastAt).slice(0, 8)){
     const tid = c.thread || 'main', ch = cur === c && chat && (chat.tid || 'main') === tid ? chat : await DB.get(chatKey(c.id, tid)), st = ch && proState(ch); if(!st) continue;
@@ -27,10 +27,10 @@ async function prewDue(now = Date.now()){
 async function prewWrite(o){
   const {c} = o, ch = cur === c && chat && (chat.tid || 'main') === o.tid ? chat : await loadChat(c, o.tid), key = prewKey(ch); if(!key) return null;
   const u = S.userName.trim() || 'utilizatorul', d = new Date(o.at), lf = lifeNow(c, o.at), when = `${fmtD({weekday:'long', day:'numeric', month:'long'}, d)}, ora ${fmtD({hour:'2-digit', minute:'2-digit'}, d)}`;
-  const why = o.sched ? `e momentul la care i-ai promis lui ${u} că îi scrii${o.note ? ' („' + o.note + '”)' : ''}` : proNote(c, o.st).replace(/^\([^:]*: au trecut [^.]*\. Acum e [^.]*\. /, '').replace(/\)$/, '');
+  const why = o.sched ? vbRegie(c, o.x, ch, {before:true}).replace(/\.$/, '') : proNote(c, o.st).replace(/^\([^:]*: au trecut [^.]*\. Acum e [^.]*\. /, '').replace(/\)$/, '');
   const ctx = contextUpTo(ch.msgs.length, ch).slice(-16).map(x => ({role:x.role, text:x.text})), n = [firNote(c, ch, ch.msgs.length, {pro:true}), await lgPriv(c, ch).catch(e => (jErr(e,'lgPriv'), '')), motifPrivNote(c, ch)].filter(Boolean).join('\n');
   ctx.push({role:'user', text:`(Notă de regie, nu o menționa: mesajul pleacă ${when}. ${lf ? `După programul tău, atunci ești: ${lf.w}. ` : ''}${why}. Scrie un singur mesaj scurt, ca pe telefon, din momentul acela, fără poze și fără etichete.)${n ? '\n' + n : ''}\n${gandAsk({pro:true})}`});
-  const out = firCut(await stream(systemFor(c, ch), ctx, {max:500, cid:c.id, tag:'fundal'}), true).t, text = faraLiniute(stripMood(stripReact(out)).replace(AI_VOICE, '').replace(/\[[^\]\n]*\]/g, '')).trim();
+  const out = firCut(tagFix(await stream(systemFor(c, ch), ctx, {max:500, cid:c.id, tag:'fundal'})), true).t, text = faraLiniute(stripMood(stripReact(out)).replace(AI_VOICE, '').replace(/\[[^\]\n]*\]/g, '')).trim();
   return text.length > 1 ? {id:o.id, cid:c.id, tid:o.tid, at:o.at, key, text, name:c.name, body:prewClip(text), sched:o.sched || '', made:Date.now()} : null;
 }
 /* Pregătirea: doar cu notificările sau „îți scrie primul” pornite, fără să repete ce e deja pregătit pe aceeași conversație. */
@@ -58,7 +58,7 @@ async function prewDeliver(now = Date.now()){
     prewL = prewL.filter(x => x !== w); ch0 = true;
     const open = cur === c && chat && (chat.tid || 'main') === w.tid, ch = open ? chat : await loadChat(c, w.tid);
     if(prewKey(ch) !== w.key || now - w.at > 3 * 864e5) continue;   // ați mai vorbit între timp: nu mai e valabil (promisiunea o scrie drumul obișnuit)
-    if(sc) c.sched = c.sched.filter(x => x !== sc);
+    if(sc){ c.sched = c.sched.filter(x => x !== sc); const e = (ch.vb || []).find(y => y.id === sc.vb); if(e){ e.s = 'ținut'; e.done = now; } }
     ch.msgs.push({id:uid(), role:'ai', text:w.text, alts:[w.text], alt:0, ts:w.at, pro:true, ...(sc ? {sched:true} : {})});
     if(!(open && !$('#vChat').hidden)) c.unread = (c.unread || 0) + 1;
     await saveChat(c, ch); if(open) renderMsgs(true); n++;

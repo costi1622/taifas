@@ -41,7 +41,7 @@ const talkClean = t => stripMood(stripReact(String(t || ''))).replace(AI_VOICE, 
 /* Nota de la sfârșitul mesajului tău: lungimea și cel mult două tipare de evitat acum. */
 function talkNote(c, ch, idx, um, opts = {}){
   const inCall = opts.tag === 'apel' || (!!call && !opts.dry), own = !um || opts.pro || opts.sched || opts.cont;
-  return window.TaifasNatural.privateNote(c, ch.msgs.slice(0, idx).filter(m => !m.guest && !m.pending).slice(-40).map(m => ({role:m.role, err:m.err, text:talkClean(m.text)})), {
+  return window.TaifasNatural.privateNote(c, ch.msgs.slice(0, idx).filter(m => !m.guest && !m.pending).slice(-40).map(m => ({role:m.role, err:m.err, ts:m.ts, text:talkClean(m.text)})), {
     user:S.userName, chat:modeOf(ch) === 'chat', len:S.len, isms:aiIsms,
     last:inCall || own || um.img || S.lenAuto === 'off' ? null : plain(um.text || '')}).text;
 }

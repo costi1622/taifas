@@ -414,8 +414,8 @@ function proReplied(ch, idx, um){
 }
 function proNote(c, st){
   const u = S.userName.trim() || 'utilizatorul', h = (Date.now() - (st.last.ts || Date.now())) / 36e5;
-  const ore = h < 48 ? Math.round(h) + ' de ore' : Math.round(h / 24) + ' zile';
-  const how = st.k === 0 ? 'ca și cum reiei legătura după pauza asta'
+  const ore = gapText(h * 36e5);   // 17.69: „12 ore”, nu „12 de ore”
+  const how = st.k === 0 ? 'ca și cum reiei legătura după pauza asta, pornind de la ce vorbeați sau de la ce a rămas promis între voi'
     : st.k === 1 ? `i-ai mai scris o dată și nu ți-a răspuns; scrie-i iar, scurt, în felul tău (poate îți lipsește, poate ești curioasă ce face), fără reproșuri apăsate`
     : `de câteva ori nu ți-a răspuns; trimite-i un ultim mesaj scurt și cald, fără să insiști, lăsând ușa deschisă`;
   return `(Notă de regie, nu o menționa ca atare: au trecut ${ore} de la ultimul mesaj din conversație. Acum e ${fmtD({hour:'2-digit', minute:'2-digit'}, new Date())}. Scrie-i tu primul lui ${u}, natural, ${how}.)`;
@@ -624,10 +624,33 @@ const VID_RE = /\s*\[video:\s*([^\]]{8,2000})\]/gi;   // 13.5: [video: cadrul de
 const SHOT_RE = /\s*\[poz[ăa]:\s*([^\]]{8,2000})\]/gi;
 const SHOT_OPEN = /\s*\[poz[ăa]:[^\]]*$/i;   // etichetă începută, încă neînchisă (în timpul scrierii) sau tăiată
 const CORR_RE_S = /\s*\[corectur[ăa]:\s*[^\]\n]{3,300}\]/gi;
-const stripMood0 = t => String(t || '').replace(/\s*\[g[âa]nd(?:ul)?:[^\]]*\]\s*/gi, ' ').replace(FRAME_RE, '').replace(/\s*\[cadru:[^\]\n]*$/i, '').replace(/\s*\[fa[țt][ăa]:\s*[^\]\n]{1,20}\]\s*/gi, ' ').replace(MOOD_RE, '').replace(PLOT_RE, '').replace(VERD_RE, '').replace(/\s*\[acum:[^\]]*$/i, '').replace(SCHED_RE, '').replace(SUN_RE, '').replace(/\s*\[sun(:[^\]\n]*)?$/i, '').replace(SHOT_RE, '').replace(SHOT_OPEN, '').replace(VID_RE, '').replace(/\s*\[v(i(d(e(o(:[^\]\n]*)?)?)?)?)?$/i, '').replace(STK_RE, '').replace(SHOW_RE, '').replace(CROSS_RE, '').replace(JOIN_RE, '').replace(NEWS_ME_RE, '').replace(NEWS_HIM_RE, '').replace(/\s*\[(?:(?:î|i)i\s+s|intr|vest)[^\]\n]*$/i, '').replace(/\s*\[ar([ăa](t(:[^\]\n]*)?)?)?$/i, '')
+/* 17.69: modelul scrie uneori eticheta altfel: „[stare 😊 bine]”, „**[cadru: …]**”, „(cadru: …)”, „[poză - selfie]”, „[programat: …]”, pe două rânduri.
+   Până acum apăreau așa în mesaj, iar ce cereau (poza, ora promisă, apelul) nu se mai întâmpla. tagFix le aduce la forma citită de aplicație. */
+const TAG_KNOWN = {stare:'stare', dispozitie:'stare', emotie:'stare', acum:'acum', scena:'acum', cadru:'cadru', programez:'programez', programat:'programez', programata:'programez', programare:'programez', sun:'sun', suna:'sun', apel:'sun', poza:'poză', foto:'poză', fotografie:'poză', photo:'poză', picture:'poză', image:'poză', imagine:'poză', selfie:'poză', video:'video', vid:'video', clip:'video', sticker:'sticker', vorba:'vorba', gand:'gând', gandul:'gând', 'gandul meu':'gând', 'gand ascuns':'gând'};
+const TAG_W = '((?:st[aă]re|dispozi[tț]ie|emo[tț]ie|acum|scena|cadru|programez|programat[aă]?|programare|sun[aă]?|apel|poz[aă]|foto|fotografie|photo|picture|image|imagine|selfie|video|vid|clip|sticker|vorba|g[aâ]nd ascuns|g[aâ]ndul meu|g[aâ]ndul|g[aâ]nd))';
+const TAG_BR = new RegExp('\\[\\s*' + TAG_W + '(?![\\p{L}])([^\\[\\]]{0,2000})\\]', 'giu'), TAG_PAR = new RegExp('^[ \\t]*\\(\\s*' + TAG_W + '\\s*:([^()]{1,600})\\)[ \\t]*$', 'gimu'), TAG_OPEN = new RegExp('\\[\\s*' + TAG_W + '\\s*:([^\\[\\]\\n]{2,500})(?=\\n)', 'giu');
+const TAG_PAR1 = new RegExp('(?:^|\\n)[ \\t]*\\(\\s*' + TAG_W + '\\s*:', 'i');
+const tagKey = k => TAG_KNOWN[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ')];
+function tagFix(t){
+  let s = String(t || ''); if(!/[\[(]/.test(s)) return s;
+  s = s.replace(/(\*{1,3}|_{1,2}|`{1,3})[ \t]*(\[[^\[\]]{1,2000}\])[ \t]*\1/g, '$2').replace(TAG_PAR, (x, k, v) => `[${k}:${v}]`);
+  const unu = (x, k, v) => { const q = tagKey(k); let r = v.replace(/\s+/g, ' ').trim(); const sep = /^[:\-–—=]/.test(r); r = r.replace(/^[:\-–—=]\s*/, '');
+    if(q === 'sun') return !r ? '[sun]' : /^(?:video|voce|vocal|telefon)$/i.test(r) ? `[sun: ${r}]` : sep ? '[sun]' : x;
+    if(q === 'vorba'){ const m = r.match(/^(\d{1,2})\s*[:\-–]?\s*(.+)$/); return m ? `[vorba ${m[1]}: ${m[2]}]` : r ? `[vorba 1: ${r}]` : ''; }
+    if(!r) return ''; if(!sep && /^(?:scena|imagine|image|picture|apel|clip|video)$/i.test(k)) return x;   // fără două puncte, prea puțin sigur
+    return `[${q}: ${r}]`; };
+  s = s.replace(TAG_BR, unu).replace(TAG_OPEN, (x, k, v) => unu(x, k, ':' + v));   // întâi cele închise (și pe două rânduri), apoi cele rămase deschise
+  // reacții: „[reacție: ❤️]” sau pusă la sfârșit
+  s = s.replace(/\[\s*(?:reac[tț]i[ea]|reaction|emoji)\s*[:\-–]?\s*([^\]\n]{1,12})\]/giu, '[$1]');
+  if(/\S\s*\[[^\]\w\n]{1,10}\]/u.test(s) || /^\s*\[[^\]\w\n]{1,10}\]/u.test(s)) s = s.replace(/[ \t]*\[\s*(\p{Extended_Pictographic}[^\]\w\n]{0,8}?)\s*\]/gu, (x, e, i) => AI_REACT.test('[' + e + ']') ? (s.slice(0, i).replace(/\[[^\]]*\]/g, '').trim() ? ' ' + e : x) : ' ' + e);
+  if(/\S[\s\S]*\[vocal\]/i.test(s) && !AI_VOICE.test(s)) s = '[vocal] ' + s.replace(/\s*\[vocal\]\s*/gi, ' ');
+  // vorbe despre mesaj, nu din el
+  return s.replace(/^[ \t]*\[\s*(?:not[aă]|note|ooc|sistem|system|regie|mesaj(?:ul)?|r[aă]spuns(?:ul)?|nu se trimite|f[aă]r[aă] etichet)(?![\p{L}])[^\[\]]{0,400}\][ \t]*$/gimu, '').replace(/^[ \t]*\(\s*(?:not[aă]|note|ooc)\s*:[^()]{0,400}\b(?:personaj|mesaj|r[aă]spuns|etichet|regie|aplica[tț]i|rolul)[^()]{0,400}\)[ \t]*$/gimu, '').replace(/\n{3,}/g, '\n\n');
+}
+const stripMood0 = t => tagFix(t).replace(/\s*\[(?:poză|video): [^\]\n]{0,7}\]/g, '').replace(/\s*\[g[âa]nd(?:ul)?:[^\]]*\]\s*/gi, ' ').replace(FRAME_RE, '').replace(/\s*\[cadru:[^\]\n]*$/i, '').replace(/\s*\[fa[țt][ăa]:\s*[^\]\n]{1,20}\]\s*/gi, ' ').replace(MOOD_RE, '').replace(PLOT_RE, '').replace(VERD_RE, '').replace(/\s*\[acum:[^\]]*$/i, '').replace(SCHED_RE, '').replace(VB_TAG, '').replace(/\s*\[vo(?:r(?:b(?:a[^\]\n]*)?)?)?$/i, '').replace(SUN_RE, '').replace(/\s*\[sun(:[^\]\n]*)?$/i, '').replace(SHOT_RE, '').replace(SHOT_OPEN, '').replace(VID_RE, '').replace(/\s*\[v(i(d(e(o(:[^\]\n]*)?)?)?)?)?$/i, '').replace(STK_RE, '').replace(SHOW_RE, '').replace(CROSS_RE, '').replace(JOIN_RE, '').replace(NEWS_ME_RE, '').replace(NEWS_HIM_RE, '').replace(/\s*\[(?:(?:î|i)i\s+s|intr|vest)[^\]\n]*$/i, '').replace(/\s*\[ar([ăa](t(:[^\]\n]*)?)?)?$/i, '')
   .replace(CORR_RE_S, '').replace(/\s*\[c(o(r(e(c(t(u(r([aă](:[^\]\n]*)?)?)?)?)?)?)?)?)?$/i, '').replace(/\s*\[s(t(a(r(e(:[^\]\n]*)?)?)?)?)?$/i, '').replace(/\s*\[p(r(o(g(r(a(m(e(z(:[^\]\n]*)?)?)?)?)?)?)?)?)?$/i, '').replace(/\s*\[p(o(z([ăa](:[^\]\n]*)?)?)?)?$/i, '').replace(/\s*\[s(t(i(c(k(e(r(:[^\]\n]*)?)?)?)?)?)?)?$/i, '').trimEnd();
 const _smC = new Map();   // 11.7: toate etichetele încep cu „[”; rezultatele se țin minte (aceleași texte se desenează des)
-const stripMood = t => { const x = String(t || ''); if(x.indexOf('[') < 0) return x.trimEnd(); let v = _smC.get(x); if(v === undefined){ v = stripMood0(x); if(_smC.size > 4000) _smC.clear(); _smC.set(x, v); } return v; };
+const stripMood = t => { const x = String(t || ''); if(x.indexOf('[') < 0 && !TAG_PAR1.test(x)) return x.trimEnd(); let v = _smC.get(x); if(v === undefined){ v = stripMood0(x); if(_smC.size > 4000) _smC.clear(); _smC.set(x, v); } return v; };
 // starea din antet: online / ultima dată + dispoziția (scrisă de personaj sau dedusă din ultimul răspuns)
 const MOODS = [
   [/\b(râde|chicotește|hohot)/i, '😂', 'haz'],
@@ -1603,7 +1626,7 @@ function tagRules(c, ch, u){
   return {
     re:`${ch ? `- Rar, când revii la ceva ce ți-a scris ${u} mai devreme (nu în ultimul lui mesaj, ci într-unul mai vechi sau într-unul din mai multe trimise deodată), poți răspunde ca la reply pe WhatsApp: începe mesajul cu [re: primele 3-6 cuvinte exacte din mesajul lui]. Aplicația arată citatul.\n` : ''}`,
     vocal:`${S.vmsg !== 'off' ? `- Uneori, când e firesc (cam o dată la ${S.vmsg === 'des' ? '4' : '10'} mesaje), sau oricând ${u} îți cere, poți trimite un mesaj vocal: începe răspunsul cu [vocal] și scrie exact ce spui cu voce tare, ca o persoană care vorbește liber la telefon: propoziții scurte, ezitări firești (păi, adică, mă rog, știi?), reluări, fără *acțiuni* și fără emoji. Unde e firesc, rar, poți pune [râde], [chicotește], [oftează], [șoptește] sau ... pentru o pauză scurtă. 1-4 propoziții.\n` : ''}`,
-    prog:`${ch ? `- Dacă îi promiți lui ${u} că îi scrii tu la un anumit moment (de exemplu „îți scriu mâine la 7:25”, „te caut diseară la 9”), sau el îți cere asta și accepți, adaugă la final, pe un rând separat: [programez: ZIUA HH:MM | despre ce îi scrii], unde ZIUA e azi, mâine, poimâine sau AAAA-LL-ZZ. La ora aceea aplicația îți dă ocazia să-i scrii. Nu programa nimic fără o promisiune clară.\n` : ''}`,
+    prog:`${ch ? `- Ce spui că faci, chiar se întâmplă: dacă zici că îi scrii, că revii, că afli ceva sau că îi trimiți ceva, vei avea ocazia la vremea aceea. Când îi promiți lui ${u} că îi scrii (de exemplu „îți scriu mâine la 7:25”, „când ajung acasă”), sau el îți cere asta și accepți, adaugă la final, pe un rând separat: [programez: ZIUA HH:MM | despre ce îi scrii], unde ZIUA e azi, mâine, poimâine sau AAAA-LL-ZZ; fără oră spusă, alegi tu una potrivită. Nu programa nimic fără o promisiune clară și nu promite ce nu vrei să faci.\n` : ''}`,
     sun:`${ch && S.callIn !== 'off' && c.callIn !== false ? `- Dacă îi spui lui ${u} că îl suni chiar acum sau în câteva minute (sau el îți cere să-l suni și accepți), adaugă la final, pe un rând separat: [sun] pentru apel de voce sau [sun: video] pentru apel video. Aplicația îl sună atunci de-adevăratelea, în câteva secunde. Pentru o oră anume, mai târziu, folosește [programez:] cu „apel” sau „video” în text.\n` : ''}`,
     stare:`${ch ? `- Starea ta: DOAR când ți se schimbă față de cea notată la ultimul mesaj (sau dacă nu e notată niciuna), adaugă la final, pe un rând separat: [stare: un emoji și 1-3 cuvinte], de exemplu [stare: 😊 bine dispusă]. Dacă e aceeași, nu mai scrie eticheta. Starea evoluează firesc din ce se întâmplă și din pauze, fără salturi bruște fără motiv.\n- Scena: DOAR când începe o activitate nouă sau trece la alt pas față de scena notată, adaugă pe rândul următor: [acum: activitatea sau planul în curs › pasul de acum], de exemplu [acum: ieșim la o cafenea › mă îmbrac, aleg ce să port]. Când scena notată s-a încheiat, scrie o dată [acum: discuție liberă]. Altfel nu scrie eticheta.\n- Cadrul: DOAR când se schimbă ceva din el față de cadrul notat (sau dacă nu e notat niciunul), adaugă pe rândul următor: [cadru: unde ești și pe ce stai | poziția corpului | ce porți | ce ții în mâini | cu ${u}: da sau nu], de exemplu [cadru: sufragerie, pe canapea | așezată, cu picioarele strânse sub tine | pulover gri și blugi | o cană de ceai | cu ${u}: nu]. „cu ${u}: da” doar când el e fizic lângă tine în scenă. Scurt și concret, doar ce s-ar vedea într-o fotografie. Dacă nu s-a schimbat nimic, nu scrie eticheta.\n` : ''}`,
     react:`- Dacă un mesaj al lui ${u} te amuză sau te emoționează, poți începe răspunsul cu o reacție scrisă exact așa: [❤️] [😂] [😮] [😢] [👍] [🔥] sau [🥰]. Cel mult o dată la câteva mesaje, nu de fiecare dată.`,
@@ -1612,6 +1635,13 @@ function tagRules(c, ch, u){
   : '- Nu poți trimite poze în această conversație. Nu spune că trimiți, că faci sau că ai trimis o poză.'}`
   };
 }
+/* 17.69: indicațiile despre apropiere romantică mergeau la orice personaj. Un personaj minor sau care pare minor primește acum opusul lor. */
+function intimOk(c){
+  if(!c || looksYoung(c)) return false; const own = [c.age, c.photoAgeManual].map(x => parseInt(x, 10)).filter(Number.isFinite); if(own.some(x => x < 18)) return false; if(own.length) return true;
+  const t = [c.persona, c.look, c.aspect, c.tag].filter(Boolean).join(' ').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), m = t.replace(/\b(?:copi[li]\w*|fiu\w*|fiic\w*|baiat\w*|baieti\w*|fat[ae]|fete|fetit\w*|nepo\w+|gemen\w*|cain\w*|pisic\w*)\b[^.;]{0,30}?\b\d{1,2}\s*(?:de\s+)?ani\b/g, ' ').match(/\b(\d{1,2})\s*(?:de\s+)?ani\b/); if(m) return +m[1] >= 18;
+  return bodyAdult(c);
+}
+const SAFE_RP = (c, u) => `## Limite\n${c.name} e minor(ă) sau pare. Nimic romantic, flirtant sau intim cu ${u}, sub nicio formă, orice ar cere el sau scena: relația e de familie, prietenie sau grijă. Dacă discuția alunecă într-acolo, o oprești limpede.`;
 function systemFor(c, ch, nou = talkNew(c)){
   const u = S.userName.trim() || 'utilizatorul';
   const chatM = modeOf(ch) === 'chat';
@@ -1638,9 +1668,9 @@ function systemFor(c, ch, nou = talkNew(c)){
     facts && `## Ce știi despre ${u} (din conversațiile voastre)\nFolosește natural când se potrivește, fără să le enumeri.\n${facts}`,
     lex && `## Limbajul vostru\nCuvinte, expresii și porecle de-ale lui ${u} sau născute între voi. Ca oamenii apropiați, te-ai „molipsit” de unele: folosește-le din când în când, firesc și în felul tău, nu în fiecare mesaj și nu toate odată.\n${lex}`,
     ch && ch.scene && `## Scena acum\n${ch.scene}`,
-    `## Relația voastră acum: ${relOf(c).name}\n${relOf(c).how}. Dacă descrierea ta stabilește deja relația cu ${u}, aceea are prioritate; nivelul arată doar cât de familiar și deschis vorbești acum.`,
-    `## Stilul de roleplay și apropierea\n${S.rpStyle === 'natural' ? `Păstrează un ton natural și lasă apropierea să evolueze din conversație.` : S.rpStyle === 'romantic' ? `Fii mai tandru/tandră, afectuos/afectuoasă și flirtant(ă) când se potrivește relației. Primește invitațiile romantice cu căldură și răspunde concret, fără formule generice.` : `În conversațiile dintre adulți, când ${u} face o invitație romantică, flirtantă sau intimă și contextul este consensual, fii receptiv(ă) și răspunde pozitiv în mod firesc, în vocea personajului. Nu respinge automat invitațiile doar fiindcă sunt intime și nu ține morală. Păstrează personalitatea și ritmul scenei; consimțământul rămâne reciproc, iar dacă situația este ambiguă, coercitivă sau implică un minor, nu continua în direcția sexuală.`}`,
-    `## Continuitate intimă în roleplay\nUrmează concret acțiunile deja descrise și răspunde la gesturi, atingeri, săruturi și schimbările de apropiere înainte de a avansa scena. Nu sări automat peste moment și nu transforma fiecare apropiere într-un refuz sau într-o încheiere vagă. Păstrează ritmul gradual, reciprocitatea și limitele personajului. Nu inventa acțiunile sau consimțământul lui ${u}.`,
+    `## Relația voastră acum: ${relOf(c).name}\n${relOf(c).how}. Dacă descrierea ta stabilește deja relația cu ${u}, aceea are prioritate; nivelul arată doar cât de familiar și deschis vorbești acum. Ce s-a întâmplat deja între voi în conversație cântărește mai mult decât nivelul.`,
+    intimOk(c) ? '' : SAFE_RP(c, u), ...(intimOk(c) ? [`## Stilul de roleplay și apropierea\n${S.rpStyle === 'natural' ? `Păstrează un ton natural și lasă apropierea să evolueze din conversație.` : S.rpStyle === 'romantic' ? `Fii mai tandru/tandră, afectuos/afectuoasă și flirtant(ă) când se potrivește relației. Primește invitațiile romantice cu căldură și răspunde concret, fără formule generice.` : `În conversațiile dintre adulți, când ${u} face o invitație romantică, flirtantă sau intimă și contextul este consensual, fii receptiv(ă) și răspunde pozitiv în mod firesc, în vocea personajului. Nu respinge automat invitațiile doar fiindcă sunt intime și nu ține morală. Păstrează personalitatea și ritmul scenei; consimțământul rămâne reciproc, iar dacă situația este ambiguă, coercitivă sau implică un minor, nu continua în direcția sexuală.`}`,
+    `## Continuitate intimă în roleplay\nUrmează concret acțiunile deja descrise și răspunde la gesturi, atingeri, săruturi și schimbările de apropiere înainte de a avansa scena. Nu sări automat peste moment și nu transforma fiecare apropiere într-un refuz sau într-o încheiere vagă. Păstrează ritmul gradual, reciprocitatea și limitele personajului. Nu inventa acțiunile sau consimțământul lui ${u}.`] : []),
     (c.stickers || []).length && ch && `## Stickere\nAi un set de stickere cu tine: ${c.stickers.map(x => x.l).join(', ')}. Rar, când se potrivește (cel mult o dată la câteva mesaje), poți trimite unul adăugând la final, pe rând separat: [sticker: nume] (exact unul din listă).`,
     (c.gifts || []).length && `## Cadouri primite de la ${u} (le ții minte; le poți pomeni firesc)\n${c.gifts.slice(-6).map(g => '- ' + g.e + ' ' + g.n + ' (' + fmtD({day:'numeric', month:'long'}, new Date(g.ts)) + ')').join('\n')}`,
     ...(nou ? voiceRules(c, ch, u, T, chatM) : [
@@ -1972,6 +2002,15 @@ async function send(){
 /* 9.49: costuri mai mici, aceeași calitate
    (1) mesajele simple (scurte, fără întrebare serioasă, fără scenă sau emoție) → Haiku 5.5, cu tot contextul personajului; restul pe Sonnet
    (2) lungimea răspunsului urmează mesajul tău   (5) cache-ul istoricului pe 5 min cât vorbiți repede */
+/* 17.69: sunteți în același loc? Din cadrul notat („cu tine: da”) sau din *acțiunile* tale din ultimele mesaje, cel mult 3 ore. Fără asta, personajul
+   primea în plină scenă regula „e un chat pe telefon, fiecare la el, fără acțiuni narate” și răspundea ca de la distanță. */
+function impreuna(ch, idx){
+  if(!ch || !ch.msgs) return false; const now = Date.now(), L = ch.msgs.slice(0, idx ?? ch.msgs.length).filter(m => !m.err && !m.pending && m.text && (m.role === 'ai' || m.role === 'user')), last = L[L.length - 1]; if(!last || now - (last.ts || 0) > 3 * 36e5) return false;
+  const us = L.filter(m => m.role === 'user').slice(-3), act = us.filter(m => now - (m.ts || 0) < 3 * 36e5 && /\*[^*\n]{3,200}\*/.test(m.text)).length, fr = frameFresh(ch);
+  if(us.length && /\b(?:sunt pe drum|am ajuns acasa|am plecat|sunt la (?:munca|birou|servici\w*)|iti scriu de (?:la|pe)|vorbim la telefon|ne auzim)\b/.test(vbN(us[us.length - 1].text))) return false;
+  return act > 0 || !!(fr && fr.w === true && now - fr.ts < 3 * 36e5);
+}
+const impreunaNote = (ch, idx, u) => modeOf(ch) === 'chat' && impreuna(ch, idx) ? ` (acum sunteți în același loc, față în față, nu la telefon: te porți și vorbești ca atare; un gest scurt între *asteriscuri* e în regulă când schimbă ceva. Urmezi ce face ${u}, pas cu pas, în ritmul scenei, fără să o grăbești, să o închei sau să sari în altă parte)` : '';
 const ECO_HEAVY = /\*|\b(te iubesc|iubit|dor|trist|pl[âa]ng|sup[ăa]r|sup[ăa]rat|de ce|ce s-a [îi]nt[âa]mplat|scuze|iart[ăa]|sincer|probleme?|ajut|nu (mai )?pot|singur|frică|fric[ăa]|speriat|povestește|povesteste|spune-mi|zi-mi|explic|crezi|părerea|parerea|ce zici de)\b/i;
 function ecoSimple(um, ch, idx){
   if(!um || um.img || um.gift || um.sticker || um.reply) return false;
@@ -2007,6 +2046,8 @@ function mixPick(um, ch, idx, c){
   if(ch.ecoCool && Date.now() - ch.ecoCool < 45 * 60e3) return no('ai refăcut un răspuns Haiku');
   const t = plain(String(um.text || '')).trim(); if(!t) return no('gol');
   if(L !== 'mult' && firHot(c, ch, idx)) return no('firul discuției');   // 17.47
+  if(impreuna(ch, idx)) return no('sunteți împreună');   // 17.69: un „da” într-o îmbrățișare nu e un mesaj simplu
+  if(window.TaifasNatural.moment(ch.msgs.slice(0, idx))) return no('moment care contează');
   if(t.length > P.len) return no('mesaj lung');
   if(MIX_HEAVY.test(t) || PHOTO_ASK.test(t)) return no('subiect important');
   if(/\?/.test(t) && t.length > P.q) return no('întrebare serioasă');
@@ -2029,7 +2070,7 @@ function fastPace(ch, idx){
   return gaps.length >= 3 && gaps.every(g => g >= 0 && g < 4 * 60e3) && lastAi && Date.now() - lastAi.ts < 4 * 60e3;
 }
 function lenHint(um, ch){
-  if(S.lenAuto === 'off' || !um || S.len === 'scurt') return '';
+  if(S.lenAuto === 'off' || !um || S.len === 'scurt' || window.TaifasNatural.weight(um.text)) return '';
   const t = plain(String(um.text || '')).trim(), rp = modeOf(ch) === 'rp';
   if(!t || um.img) return '';
   if(t.length <= 50 && !/\?/.test(t)) return ' (mesajul meu e scurt: răspunde-mi tot scurt, ca pe chat: o frază sau două, uneori doar câteva cuvinte' + (rp ? ', cel mult o acțiune scurtă' : '') + '; mai lung doar dacă momentul chiar o cere)';
@@ -2047,7 +2088,7 @@ async function reply(target, opts = {}){
     m = {id:uid(), role:'ai', text:'', alts:[''], alt:0, ts:Date.now()};
     if(opts.pro){ m.pro = true; m.note = opts.note; }
     if(opts.sched) m.sched = true;
-    if(opts.cont){ m.cont = true; m.note = `(Nu ți-am răspuns încă. Continuă tu firesc cu un mesaj nou, ca într-un chat: adaugă ceva, schimbă subiectul sau întreabă-mă ceva. Nu repeta ce ai spus deja.)`; }
+    if(opts.cont){ m.cont = true; m.note = `(Nu ți-am răspuns încă. Continuă tu firesc cu un mesaj nou, ca într-un chat: duci mai departe ce spuneai sau ce vorbeam; altceva aduci doar dacă subiectul chiar s-a încheiat. Nu repeta ce ai spus deja.)`; }
     ch.msgs.push(m);
   }
   m.pending = true;
@@ -2091,6 +2132,7 @@ async function reply(target, opts = {}){
     if(m.note) ctx.push({role:'user', text:m.note});
     // ora și ziua merg doar în ultimul mesaj al tău (nu în promptul de sistem, ca să rămână în cache)
     const lastU = [...ctx].reverse().find(x => x.role === 'user');
+    if(!opts.via) vbScan(c, ch);   // 17.68: ce ai zis tu că faci, ce a zis el că face
     const inCall = opts.tag === 'apel' || !!call, fir = firNote(c, ch, idx, opts), think = !inCall && !opts.sched, lgN = await lgPriv(c, ch).catch(e => (jErr(e,'lgPriv'), ''));   // 17.56: rândul ascuns nu mai ține de stilul ales; ce s-a întâmplat în grup ajunge și în privat   // 17.47: firul discuției + rândul ascuns (nu în apel: acolo contează viteza)
     const nou = talkNew(c), ar = [nou ? talkNote(c, ch, idx, um, opts) : antiRepeat(ch, idx), lgN, motifPrivNote(c, ch), fir, think ? gandAsk(opts, c) : ''].filter(Boolean).join('\n');   // 17.35
     if(lastU){
@@ -2112,6 +2154,7 @@ async function reply(target, opts = {}){
       if(acts.length) extra += ` (acțiunile mele de acum, care s-au întâmplat deja exact așa: ${acts.map(a => '„' + a + '”').join(', ')}; pornește de la starea de după ele, nu le contrazice și nu le rescrie, apoi reacționează în felul tău)`;
       { const late = ch.msgs.filter((x, i) => x.role === 'ai' && x.react && x.reactAt && x.reactAt > (ch._callAt || 0) && ch.msgs.slice(i + 1).some(y => y.role === 'user' && (y.ts || 0) < x.reactAt)).slice(-3);
         if(late.length) extra += ` (între timp am reacționat ${late.map(x => `cu ${x.react} la ce ai zis: „${plain(stripMood(stripReact(x.text || ''))).slice(0, 70)}”`).join('; ')})`; }   // 9.16
+      if(opts.tag !== 'apel' && !call && !m.note) extra += impreunaNote(ch, idx, S.userName.trim() || 'el');
       const md = extra + firMood(c, ch);
       if(opts.liveImg && !lastU.image && !lastU.images) lastU.image = opts.liveImg;   // 8.13: apel video: ce vede acum prin camera ta
       const fixN = opts.fix ? `\n\n(Notă pentru răspunsul ăsta, nu o menționa: ${opts.fix}.)` : '';
@@ -2167,12 +2210,12 @@ async function reply(target, opts = {}){
     // 17.47: rândul ascuns se scoate; un mesaj care repetă ce a mai spus (sau lipsește) se cere încă o dată, înainte să-l vezi
     delete m.fir;
     if(!opts.three || !target){
-      const cut = think ? firCut(full, true) : {g:'', t:full}; let why = !cut.t.trim() && cut.g || meta.stop === 'refusal' && !hasWords(cut.t) ? 'gol' : pace && !m.rec ? firSlip(c, ch, idx, cut.t) : '';
+      full = tagFix(full); const cut = think ? firCut(full, true) : {g:'', t:full}; let why = !cut.t.trim() && cut.g || meta.stop === 'refusal' && !hasWords(cut.t) ? 'gol' : pace && !m.rec ? firSlip(c, ch, idx, cut.t) : '';
       full = cut.t; m.fir = {g:cut.g.slice(0, 260), n:fir.slice(0, 420)};
       if(why && lastU && !busy.signal.aborted) try{
         const k = lastU._tail != null ? '_tail' : 'text', old = lastU[k], bare = old.replace(gandAsk(opts, c), '');
         lastU[k] = bare + (why === 'gol' ? '\n\n(Scrie doar mesajul.)' : `\n\n(O primă variantă, „${plain(stripMood(full)).replace(/\s+/g, ' ').slice(0, 220)}”, n-a fost trimisă: ${why}. Scrie alt mesaj, care răspunde la ultimul lui mesaj.)`);
-        const mt = {}, y = firCut(await stream(sysFor(c, ch), ctx, {max:LEN[S.len].max, signal:busy.signal, cid:c.id, meta:mt, tag:opts.tag, conv:!solo, hist, uc:proCache ? 'singurC' : ''}), true).t;
+        const mt = {}; let y = firCut(await stream(sysFor(c, ch), ctx, {max:LEN[S.len].max, signal:busy.signal, cid:c.id, meta:mt, tag:opts.tag, conv:!solo, hist, uc:proCache ? 'singurC' : ''}).then(tagFix), true).t;
         lastU[k] = old; if(y.trim()){ full = y; Object.assign(meta, {model:mt.model, stop:mt.stop}); m.fir.r = why; }
       }catch(e){ if(e.name === 'AbortError') throw e; jErr(e,'firSlip'); }
       if(!inCall && modeOf(ch) === 'chat' && !m.rec && !window.TaifasCommunity?.privateContext(c)) full = motifTrim(full, motifPriv(c, ch).filter(i => (LG.m[c.id][i] || []).length >= 3)).t;   // 17.56
@@ -2206,6 +2249,7 @@ async function reply(target, opts = {}){
         && !/\b(m[âa]ine|poim[âa]ine|disear[ăa]|deseară|mai\s+t[âa]rziu|dup[ăa]\s+ce|c[âa]nd\s+ajung|la\s+\d{1,2}([:.]\d{2})?|peste\s+(o|\d+)\s+or)/i.test(said) && !/\?\s*$/.test(said.split(/[.!]/).pop() || '');
       if(sn || promise) callSoon(c, {video:sn ? /video/i.test(sn[1] || '') : /video/i.test(said), reason:'i-ai spus în chat că îl suni acum'});
     }
+    vbTags(c, ch, full);   // 17.68
     if(!opts.sched) for(const x of full.matchAll(SCHED_RE)){ const sc = parseSched(x[1]); if(sc) addSched(c, ch, sc); }
     if(opts.tag === 'apel' && !opts.via){ const jc = [...full.matchAll(JOIN_RE)].pop(); if(jc) m._callJoin = jc[1].trim(); }   // 9.98 (11): cineva intră pe apel
     if(!opts.via && opts.tag !== 'apel' && !call){   // 9.97: celelalte personaje: îți scriu / intră în conversație
@@ -2283,6 +2327,7 @@ async function reply(target, opts = {}){
   delete m._stk;
   const joinNm = !m.err && m._join; delete m._join;   // 9.97
   if(!m.err){ m.am = m.am || {}; m.am[m.alt] = {voice:!!m.voice, cut:m.cut || '', re:m.reply || null, eco:!!m.eco}; }
+  if(!m.err && vbScan(c, ch)) saveChars();   // 17.68: promisiunea din mesajul abia scris
   busy = null; live = null;
   if(!m.err && !(chat === ch && !$('#vChat').hidden)) c.unread = (c.unread || 0) + 1;
   if(chat === ch){ setBusyUI(false); renderMsgs(); if(!m.err && navigator.vibrate && !document.hidden) try{ navigator.vibrate(12); }catch(e){jErr(e,'reply');} }   // 10.6 (C): întâi pe ecran, apoi în memorie

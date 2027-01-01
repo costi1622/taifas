@@ -207,7 +207,7 @@ const sceneFaceCache = new Map();
    mărit o singură dată în telefon. Trăsăturile rămân cele din fotografia de profil, nu dintr-o imagine generată. */
 async function sceneFace(head, key, photo){
   if(!head) return head; if(key && sceneFaceCache.has(key)) return sceneFaceCache.get(key);
-  const store = photo ? thKey('h', photo) : '', slot = String(key || '').slice(String(photo || '').length);
+  const store = photo ? thKey('h', photo) : '', slot = String(key || '').slice(String(photo || '').length) + '|m';   // m = mare, din 17.69
   const job = (async () => {
     let out = head, whole = true;
     try{
@@ -218,16 +218,18 @@ async function sceneFace(head, key, photo){
         if(!up) whole = false;
         if(up){ out = up; u = URL.createObjectURL(out); try{ im = await loadImgEl(u); } finally { URL.revokeObjectURL(u); } }
       }
-      const W = im.naturalWidth, H = im.naturalHeight, N = 256, m = await segMask(im); let n = 0; for(let i = 0; i < N * N; i++) if(m[i] >= .5) n++;
+      /* 17.69: la personajele cu fața mică în poza de profil, reperul feței pleca la 358–435 px. Același motiv ca la reperele din 17.67: generatorul
+         vede prea puțin și inventează. Pleacă la 1024 px; ce se vede clar vine din mărirea de mai sus și din portretul clar. */
+      const big = Math.max(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), W = Math.round(im.naturalWidth * big), H = Math.round(im.naturalHeight * big), N = 256, m = await segMask(im); let n = 0; for(let i = 0; i < N * N; i++) if(m[i] >= .5) n++;
       if(n > N * N * .15 && n < N * N * .97){
         const mk = document.createElement('canvas'); mk.width = mk.height = N; const mg = mk.getContext('2d'), d = mg.createImageData(N, N), R = 5;   // margine lată: părul creț nu se taie
         for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){ let v = 0; for(let dy = -R; dy <= R; dy++) for(let dx = -R; dx <= R; dx++){ const yy = y + dy, xx = x + dx; if(yy >= 0 && yy < N && xx >= 0 && xx < N){ const q = m[yy * N + xx] * (1 - Math.hypot(dx, dy) / (R * 2.2)); if(q > v) v = q; } } d.data[(y * N + x) * 4 + 3] = Math.min(255, Math.max(0, (v - .15) / .35) * 255); }
         mg.putImageData(d, 0, 0);
-        const p = document.createElement('canvas'); p.width = W; p.height = H; const pg = p.getContext('2d'); pg.imageSmoothingQuality = 'high'; pg.drawImage(mk, 0, 0, W, H); pg.globalCompositeOperation = 'source-in'; pg.drawImage(im, 0, 0);
+        const p = document.createElement('canvas'); p.width = W; p.height = H; const pg = p.getContext('2d'); pg.imageSmoothingQuality = 'high'; pg.drawImage(mk, 0, 0, W, H); pg.globalCompositeOperation = 'source-in'; pg.drawImage(im, 0, 0, W, H);
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.fillStyle = '#b9b9b9'; g.fillRect(0, 0, W, H); g.drawImage(p, 0, 0);
         out = await new Promise(r => cv.toBlob(r, 'image/jpeg', .95)) || out;
-      }
-      if(store && whole) await DB.set(store, {...(await DB.get(store).catch(e => (jErr(e,'sceneFace'),null)) || {}), [slot]:out});   // o singură dată pe poză de profil
+      } else if(big > 1.05){ const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, W, H); out = await new Promise(r => cv.toBlob(r, 'image/jpeg', .95)) || out; }
+      if(store && whole) await DB.set(store, {...Object.fromEntries(Object.entries(await DB.get(store).catch(e => (jErr(e,'sceneFace'),null)) || {}).filter(x => x[0].endsWith('|m'))), [slot]:out});   // o singură dată pe poză de profil
     }catch(e){jErr(e,'sceneFace');}
     return out;
   })();

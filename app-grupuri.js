@@ -797,6 +797,7 @@ async function gRespond(text, more, forcePhoto, x = {}){
   if(!grp || gbusy) return;
   const g = grp, gc = gchat; window.TaifasCommunity?.activate(g,text,gc); if(g.evId) window.TaifasEv?.activate(g, text, gc); const ms = gMembers(g); if(!ms.length){ toast('Grupul nu mai are personaje. Adaugă-le din meniul grupului (👥).', 4000); return; }
   if(gListenOnly(text)) x={...x,spect:true};
+  if(text && !x.spect) vbGrup(g, gc, ms);   // 17.68
   const session=x.session; const budget=session?session.left:(x.spect?12:Infinity);
   const ac = new AbortController(); gbusy = ac; ac.typing = []; ac.g = g;
   if(gBusyP.know[g.id]){ ac.typing = ms.slice(0, 1); renderGroup(); await gBusyP.know[g.id].catch(e => jErr(e,'gRespond')); }   // 9.58: întâi află cum se cunosc
@@ -823,7 +824,8 @@ async function gRespond(text, more, forcePhoto, x = {}){
         scene = await gScene(g, gc, eligible, {user:text && !x.spect ? text : '', toAll, mentioned, x, session, signal:ac.signal, n:session ? Math.min(4, session.left) : 0}).catch(e => { if(e.name === 'AbortError' || geStopError(e) || e.http) throw e; jErr(e, 'gScene'); return null; });
         if(scene && session){ scene.left = scene.lines.slice(1); scene.acts = scene.acts.filter(a => a.do !== 'reply' || a.line === scene.lines[0]); } }
     }
-    const plan = scene || (recovery ? {acts:[{c:recovery,do:"reply"}]} : pending ? {acts:[{c:pending,do:"reply"}]} : localPlan || await gDirector(g, eligible, more, mentioned, photoAsk, toAll, gc, x));
+    if(!scene && x.vorba) x = {...x, task:vbGrupAsk(x.vorba, S.userName.trim() || 'utilizatorul')};   // 17.68
+    const plan = scene || (x.vorba ? {acts:ms.filter(c => c.id === x.vorba.cid).map(c => ({c, do:'reply'}))} : recovery ? {acts:[{c:recovery,do:"reply"}]} : pending ? {acts:[{c:pending,do:"reply"}]} : localPlan || await gDirector(g, eligible, more, mentioned, photoAsk, toAll, gc, x));
     gc.giTrace={ts:Date.now(),selected:plan.acts.filter(a=>a.do==="reply").map(a=>a.c.name),source:scene?"scena":pending?"checkpoint":localPlan?"local-diversity":"director",reasons:gc.giTrace?.reasons,turns:{},silent:[], ...(scene && scene.sens ? {sens:scene.sens, adds:scene.lines.map(l => l.c.name + ': ' + l.adds), echo:scene.echo, retry:scene.why || ''} : {})};
     if(liv(g) || scene) gc.scLog = [...(gc.scLog || []), {ts:Date.now(), via:gc.giTrace.source, sens:scene && scene.sens || '', adds:scene && scene.sens != null ? scene.lines.map(l => l.c.name.split(' ')[0] + ': ' + l.adds) : [], why:scene && scene.why || '', fir:scene && gc.fir ? [gc.fir.s, gc.fir.d && 'deschis: ' + gc.fir.d].filter(Boolean).join('; ') : ''}].slice(-10);   // 17.5: motivele selecției rămân pentru inspector
     if(plan.task) x = {...x, task:plan.task};   // 9.67: ce a cerut liderul ajunge în rândul fiecăreia care o face
@@ -873,7 +875,7 @@ async function gRespond(text, more, forcePhoto, x = {}){
         if(gc.dead || ac.signal.aborted || (session && gSpect!==session)) break;
         const msg = {id:uid(), role:'ai', cid:c.id, name:c.name, text:parts[p], ts:Date.now()}; if(!g.evId) motifSee(c, msg.text, msg.ts); if(p === 0 && re) msg.re = re; if(p === 0 && x.task) msg.task = x.task; if(p === 0 && x.spect) msg.spect = true; if(session ? /haiku/i.test(session.stats.context?.model||'') : eco) msg.eco = true;
         if(session && p===0){session.left--;session.failure=null;} push(msg); emObserve(gc,msg,ms,g); await gSave(g, gc); if(grp === g) renderGroup();
-        if(!x.spect && gDmPromise(g, c, parts[p], gUserLast(gc))) (ac.dmBy = ac.dmBy || new Set()).add(c.id);   // 17.11: orice formă („ți-am scris pe privat”, „îți dau mesaj”…) → mesajul chiar ajunge   // 9.58: „îți scriu în privat” → chiar îți scrie
+        if(!x.spect && gDmPromise(g, c, parts[p], gUserLast(gc), line)) (ac.dmBy = ac.dmBy || new Set()).add(c.id);   // 17.11: orice formă („ți-am scris pe privat”, „îți dau mesaj”…) → mesajul chiar ajunge   // 9.58: „îți scriu în privat” → chiar îți scrie
         if(navigator.vibrate && !document.hidden) try{ navigator.vibrate(8); }catch(e){jErr(e,'gRespond');}
       }
       if(session && line){ session.queue = scene.left || []; session.qAt = (gc.msgs[gc.msgs.length - 1] || {}).id; }
@@ -916,7 +918,7 @@ function giOwnLabel(tx,c){
 function gParse(out, c, ms, gc, meta, at){
   let tx = faraLiniute(stripMood(stripReact(String(out || '').replace(RE_ANY, '⟦RE⟧$1⟦/RE⟧'))));
   let re = null; tx = tx.replace(/⟦RE⟧([^⟦]*)⟦\/RE⟧\s*/, (a, f) => { re = gFindQuoted(f, at, gc); return ''; });
-  tx = tx.replace(/⟦\/?RE⟧/g, '').replace(/\[[^\]\n]{1,80}\]/g, '').trim();
+  tx = tx.replace(/⟦\/?RE⟧/g, '').replace(/\[[^\]\n]{1,80}\]/g, '').replace(/^\s*\*{1,2}([^*:\n]{2,40}):\*{1,2}\s*/gm, '$1: ').trim();   // 17.69: „**Radu:** text” lăsa două steluțe în mesaj
   const nmRe = new RegExp('^\\*?\\*?(?:' + c.name.split(' ')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')\\*?\\*?\\s*:\\s*', 'i');   // 9.57: numele escapat (un nume cu „(” sau „+” arunca eroare și oprea runda)
   tx = giOwnLabel(tx,c);
   tx = gNoOthers(tx, c, ms);   // 9.65: dacă AI-ul a început să scrie și replicile altora („Nkechi: …”), ne oprim acolo
@@ -1310,7 +1312,7 @@ function gDmClaim(text){
 const DM_ASK = /(?:scrie(?:[țt]i)?-?mi|da(?:[țt]i)?-?mi|trimite(?:[țt]i)?-?mi|s[ăa]-mi\s+(?:scrie|scrieți|dea|dați|trimită|trimiteți))[^.!?]{0,30}(?:privat|pm|dm|inbox|mesaj|direct)|(?:mesaj|scri\w*)[^.!?]{0,20}(?:în|in|pe)\s+privat/i;
 const gUserLast = gc => { const m = gc && [...gc.msgs].reverse().find(x => x.role === 'user'); return m ? String(m.text || '').slice(0, 300) : ''; };
 const DMQ_KEY = 'taifas.dmq.v1';
-function dmqLoad(){ try{ const q = JSON.parse(localStorage.getItem(DMQ_KEY) || '[]'); return Array.isArray(q) ? q.filter(x => Date.now() - (x.at || 0) < 864e5) : []; }catch(e){jErr(e,'dmqLoad'); return []; } }
+function dmqLoad(){ try{ const q = JSON.parse(localStorage.getItem(DMQ_KEY) || '[]'); return Array.isArray(q) ? q.filter(x => Date.now() - Math.max(x.at || 0, x.due || 0) < 864e5) : []; }catch(e){jErr(e,'dmqLoad'); return []; } }
 function dmqSave(q){ try{ localStorage.setItem(DMQ_KEY, JSON.stringify(q.slice(-40))); }catch(e){jErr(e,'dmqSave');} }
 function gDmQueue(g, c, o = {}){
   const q = dmqLoad();
@@ -1329,7 +1331,7 @@ async function dmqRun(){
       let ok = false, err = '';
       if(!g || !c) ok = true;   // grupul sau personajul nu mai există: renunțăm
       else if(!aiReady()) err = 'AI-ul nu e configurat';
-      else try{ ok = await gGossip(g, c, {promise:it.promise, req:it.req, force:true}); }catch(e){ err = String(e && e.message || e).slice(0, 90); }
+      else try{ ok = await gGossip(g, c, {promise:it.promise, req:it.req, force:true, late:it.due - it.at > 3 * 6e4}); }catch(e){ err = String(e && e.message || e).slice(0, 90); }
       const q = dmqLoad(), k = q.findIndex(x => x.id === it.id); if(k < 0) continue;
       if(ok) q.splice(k, 1);
       else if(++q[k].tries >= 4){ q.splice(k, 1); if(c) toast(`${c.name} voia să-ți scrie în privat, dar mesajul n-a putut fi trimis${err ? ': ' + err : ''}.`, 6000); }
@@ -1340,10 +1342,15 @@ async function dmqRun(){
 }
 addEventListener('online', () => dmqKick());
 document.addEventListener('visibilitychange', () => { if(!document.hidden) dmqKick(); });
-function gDmPromise(g, c, text, req = ''){
+function gDmPromise(g, c, text, req = '', line = null){
   if(!g || !c || !text || !gDmClaim(text)) return false;
+  // 17.68: „Nadia, îți scriu în privat” e pentru Nadia, nu pentru tine; „îți scriu diseară” vine diseară, nu peste 20 de secunde
+  const un = pnorm(S.userName || '').split(' ')[0], alt = gMembers(g).filter(o => o !== c).some(o => { const n = pnorm(o.name).split(' ')[0]; return n && n !== un && new RegExp('^(?:\\S+ ){0,2}' + n.replace(/a$/, '[ao]') + '\\b').test(pnorm(String(text).split(/[,!:]/)[0])) && /[,!:]/.test(text); });
+  if(alt && !(line && line.toMe) && !(un && pnorm(text).split(' ').includes(un))) return false;
+  const cl = String(text).split(/(?<=[.!?\n;])/).find(s => gDmClaim(s)) || text, cd = vbCand(vbN(cl), Date.now(), c);
   if((gDmPend[c.id] || 0) > Date.now()) return true;
   gDmPend[c.id] = Date.now() + 10 * 60e3;
+  if(cd && cd.at - Date.now() > 3 * 6e4) return gDmQueue(g, c, {promise:String(text).slice(0, 300), req, due:cd.at});
   const past = /[țt]i-am\s/i.test(text);   // „ți-am scris”: mesajul trebuie să fie deja acolo
   const wait = S.typeReal === 'off' ? 1500 : past ? 2500 + Math.random() * 3500 : 12e3 + Math.random() * 25e3;
   return gDmQueue(g, c, {promise:String(text).slice(0, 300), req, due:Date.now() + wait});
@@ -1361,7 +1368,7 @@ async function gGossip(g, c, o = {}){
 ${recent}
 ${seen ? `Ultimele voastre mesaje din PRIVAT (nu le relua și nu le contrazice):
 ${seen}
-` : ''}${pf ? pf + '\n' : ''}${o.req ? `Ultimul lucru pe care ți l-a cerut ${u} în grup: „${o.req}”.\n` : ''}${o.promise ? `În grup tocmai i-ai spus lui ${u}: „${o.promise}”. Ține-te de cuvânt: acesta ESTE mesajul privat despre care ai vorbit acolo. Scrie-i acum în PRIVAT (nu în grup) ce aveai de spus separat, ca o continuare firească; dacă ți-a cerut ceva, răspunde-i la asta. 1-4 propoziții, în stilul tău, fără acțiuni lungi; nu repeta replica din grup și nu spune că i-ai scris deja.` : o.req ? `${u} a cerut în grup să-i scrie cineva în privat, iar tu ai ales să-i scrii. Scrie-i acum în PRIVAT (nu în grup) răspunsul tău la ce a cerut, ca o continuare firească a discuției. 1-3 propoziții, în stilul tău, fără acțiuni lungi.` : `Scrie-i acum lui ${u} în PRIVAT (nu în grup) un mesaj scurt despre ce s-a întâmplat în grup: o bârfă, o părere sinceră despre cineva, o glumă doar între voi doi. 1-2 propoziții, în stilul tău, fără acțiuni lungi.`}`}], {max:o.promise || o.req ? 500 : 320, cid:c.id, tag:'grup', aux:!o.promise && !o.req, meta:gm});   // 9.60: bârfa obișnuită pe Haiku
+` : ''}${pf ? pf + '\n' : ''}${o.req ? `Ultimul lucru pe care ți l-a cerut ${u} în grup: „${o.req}”.\n` : ''}${o.promise ? `În grup ${o.late ? 'i-ai spus mai devreme' : 'tocmai i-ai spus'} lui ${u}: „${o.promise}”. Ține-te de cuvânt: acesta ESTE mesajul privat despre care ai vorbit acolo. Scrie-i acum în PRIVAT (nu în grup) ce aveai de spus separat, ca o continuare firească; dacă ți-a cerut ceva, răspunde-i la asta. 1-4 propoziții, în stilul tău, fără acțiuni lungi; nu repeta replica din grup și nu spune că i-ai scris deja.` : o.req ? `${u} a cerut în grup să-i scrie cineva în privat, iar tu ai ales să-i scrii. Scrie-i acum în PRIVAT (nu în grup) răspunsul tău la ce a cerut, ca o continuare firească a discuției. 1-3 propoziții, în stilul tău, fără acțiuni lungi.` : `Scrie-i acum lui ${u} în PRIVAT (nu în grup) un mesaj scurt despre ce s-a întâmplat în grup: o bârfă, o părere sinceră despre cineva, o glumă doar între voi doi. 1-2 propoziții, în stilul tău, fără acțiuni lungi.`}`}], {max:o.promise || o.req ? 500 : 320, cid:c.id, tag:'grup', aux:!o.promise && !o.req, meta:gm});   // 9.60: bârfa obișnuită pe Haiku
   let tx = faraLiniute(stripMood(stripReact(String(out || '')))).replace(/\[[^\]\n]{1,80}\]/g, '').trim();
   if(gm.stop && gm.stop !== 'end_turn' && gm.stop !== 'stop_sequence') tx = (gTrimCut([tx])[0] || '');   // 9.65
   if(!tx) return false;
@@ -1415,6 +1422,7 @@ JSON: {"summary":"pe scurt, un rând: ce au vorbit cât ai lipsit","messages":[{
     const j = parseJSON(out) || {};
     const arr = sceneLines(j, g, gc, ms, {mentioned:[], worn:sceneWorn(gc, '', ms.map(c => c.name)), fir, cap:12}).lines.map(x => ({...x, text:faraLiniute(stripMood(stripReact(x.text))).replace(/\[[^\]\n]{1,80}\]/g, '').trim()})).filter(x => x.text);   // 17.55: fără ecou și fără anunțuri repetate
     if(!arr.length) throw new Error('răspuns gol'); lgTalk(ms, j.privat);
+    for(const e of gc.vb || []) if(!e.s && VB_MSG.has(e.k) && e.at && e.at <= Date.now() && arr.some(x => x.c.id === e.who)) e.s = 'ținut';   // 17.68: a primit nota, a vorbit cât ai lipsit
     const d = dayKey(Date.now());
     gc.lifeDay = {d, n:(gc.lifeDay && gc.lifeDay.d === d ? gc.lifeDay.n : 0) + 1}; gc.lifeAt = Date.now(); delete gc.lifeErr; delete gc.fir; if(j.summary) gc.lifeSum = [...(gc.lifeSum || []), faraLiniute(String(j.summary)).slice(0, 120)].slice(-4);
     gc.msgs.push({id:uid(), role:'sys', text:'🌙 Cât ai lipsit' + (j.summary ? ' · ' + faraLiniute(String(j.summary)).slice(0, 160) : ''), ts:base + 1});
