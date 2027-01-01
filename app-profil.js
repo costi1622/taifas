@@ -85,18 +85,14 @@ function openConversationPresets(){
 }
 function plusMenu(openPresets){
   if(busy && live && live.ch === chat){ toast('Așteaptă răspunsul.'); return; }
-  const o = [];
-  if(openPresets) o.push(['💬', 'Apropiere, fotografii și scenă', openPresets], ['◈', 'Editează scena', editScene]);
-  if(S.imgProv !== 'none' && duoOn(cur)){ for(const k of [0, 1]) o.push(['📷', `Cere o poză de la ${duoNm(cur, k)}`, () => askPhoto(false, null, null, {who:k})]); o.push(['👯', `O poză cu ${duoNm(cur, 0)} și ${duoNm(cur, 1)} împreună`, () => askPhoto(false, null, null, {who:0, duoBoth:true})]); }   // 14.3
-  else if(S.imgProv !== 'none') o.push(['📷', `Cere o poză de la ${cur.name}`, () => askPhoto()]);
-  if(vidReady() && canRequestPhoto(cur) && !duoOn(cur)) o.push(['🎬', `Cere un video de la ${cur.name}`, vidSheet]);   // 13.5; 13.8: scenariile
-  if(S.imgProv !== 'none' && cur.photo && !duoOn(cur)) o.push(['👫', S.userPhoto ? `Fă o poză împreună cu ${cur.name}` : 'Poză împreună (pune-ți întâi poza în Setări)', () => S.userPhoto ? askPhoto(false, null, null, {together:true}) : (openSettings(), openSetPanel('me'))]);
-  o.push(['😺', 'Trimite un sticker', stickerSheet]);   // 12.3: și stickerele tale, oriunde
-  o.push(['🎁', `Trimite-i un cadou lui ${cur.name}`, giftSheet]);
-  o.push(['🖼️', 'Trimite o poză din galerie', () => $('#fGal').click()]);
-  o.push(['📸', 'Fă o poză cu camera', () => $('#fCam').click()]);
-  if(S.imgProv === 'none') o.push(['⚙️', 'Pornește pozele de la personaje (Setări)', openSettings]);
-  sheet(o);
+  const ask = [], scene = [], duo = duoOn(cur), nm = cur.name;
+  if(S.imgProv !== 'none' && duo){ for(const k of [0, 1]) ask.push(['📷', duoNm(cur, k), () => askPhoto(false, null, null, {who:k}), '', `Cere o poză de la ${duoNm(cur, k)}`]); ask.push(['👯', 'Amândouă', () => askPhoto(false, null, null, {who:0, duoBoth:true}), '', `O poză cu ${duoNm(cur, 0)} și ${duoNm(cur, 1)} împreună`]); }   // 14.3
+  else if(S.imgProv !== 'none') ask.push(['📷', 'O poză', () => askPhoto(), '', `Cere o poză de la ${nm}`]);
+  if(vidReady() && canRequestPhoto(cur) && !duo) ask.push(['🎬', 'Un clip', vidSheet, '', `Cere un video de la ${nm}`]);   // 13.5; 13.8: scenariile
+  if(S.imgProv !== 'none' && cur.photo && !duo) ask.push(['👫', S.userPhoto ? 'Împreună' : 'Împreună (pune-ți poza)', () => S.userPhoto ? askPhoto(false, null, null, {together:true}) : (openSettings(), openSetPanel('me')), '', S.userPhoto ? `Fă o poză împreună cu ${nm}` : 'Poză împreună (pune-ți întâi poza în Setări)']);
+  if(S.imgProv === 'none') ask.push(['⚙️', 'Pornește pozele', openSettings, '', 'Pornește pozele de la personaje (Setări)']);
+  if(openPresets) scene.push(['💞', 'Apropiere', openPresets, '', 'Apropiere, fotografii și scenă'], ['◈', 'Scena', editScene, '', 'Editează scena']);
+  menuSheet([{h:`Cere de la ${nm}`, g:1, o:ask}, {h:'Trimite tu', g:1, o:[['🖼️', 'Din galerie', () => $('#fGal').click(), '', 'Trimite o poză din galerie'], ['📸', 'Cu camera', () => $('#fCam').click(), '', 'Fă o poză cu camera'], ['😺', 'Sticker', stickerSheet, '', 'Trimite un sticker'], ['🎁', 'Cadou', giftSheet, '', `Trimite-i un cadou lui ${nm}`]]}, {h:'Scena voastră', g:1, o:scene}]);
 }
 let pendingPic = null;
 async function pickedImage(file){
@@ -1269,22 +1265,20 @@ function editMsg(i){
   };
 }
 function chatMenu(){
-  const n = threadsOf(cur).length;
-  sheet([
-    ['🔎', 'Caută în conversație', () => openSearch(cur.id)],
-    ['🧵', n > 1 ? `Conversații (${n})` : 'Conversații', threadsSheet],
-    modeOf(chat) === 'chat' ? ['🎭', 'Treci pe roleplay (*acțiuni*, scenă împreună)', toggleMode] : ['💬', 'Treci pe chat pe telefon (doar mesaje)', toggleMode],
-    ['⏰', (() => { const k = (cur.sched || []).filter(x => x.tid === (chat.tid || 'main')).length; return k ? `Mesaje programate (${k})` : 'Mesaje programate'; })(), schedSheet],
-    ['▦', 'Album foto și video', () => openCharacterAlbum(cur)],
-    ['📱', `Telefonul lui ${cur.name}`, () => openPhone(cur)],
-    ['📌', 'Regulile voastre' + ((cur.rules || []).length ? ' · ' + cur.rules.length : ''), () => setTimeout(() => cRulesSheet(cur), 60)],   // 9.74
-    ...(duoOn(cur) || !cur.photo ? [] : [['🪞', 'Cum știe că arată', () => setTimeout(() => infSheet(cur), 60)]]),   // 17.57
-    ...(duoOn(cur) ? [] : [['🗣️', 'Cum vorbește', () => setTimeout(() => voiceSheet(cur), 60)]]),   // 17.35
-    ['🌍', learnOn(cur) ? `Învață ${LANGS[cur.learn.lang][0].toLowerCase()} (pornit)` : 'Învață o limbă', () => learnSheet(cur)],
-    ['👤', 'Profil, memorie și editare', () => charProfile(cur.id)],
-    ...(chat.msgs.some(m => m.role === 'ai') ? [['📋', 'Discuția n-are sens? Copiază raportul', firReport]] : []),   // 17.47
-    ['⋯', 'Mai mult', moreMenu],
-  ]);
+  const n = threadsOf(cur).length, k = (cur.sched || []).filter(x => x.tid === (chat.tid || 'main')).length, one = !duoOn(cur), later = f => () => setTimeout(f, 60), chatMode = modeOf(chat) === 'chat';
+  menuSheet([
+    {g:1, o:[['🔎', 'Caută', () => openSearch(cur.id), '', 'Caută în conversație'], ['🖼️', 'Album', () => openCharacterAlbum(cur), '', 'Album foto și video'], ['🧵', n > 1 ? `Conversații (${n})` : 'Conversații', threadsSheet], ['👤', 'Profil', () => charProfile(cur.id), '', 'Profil, memorie și editare']]},
+    {h:cur.name, o:[
+      ...(one ? [['🗣️', 'Cum vorbește', later(() => voiceSheet(cur))]] : []),   // 17.35
+      ...(one && cur.photo ? [['🪞', 'Cum știe că arată', later(() => infSheet(cur))]] : []),   // 17.57
+      ['📌', 'Regulile voastre', later(() => cRulesSheet(cur)), '', '', (cur.rules || []).length ? String(cur.rules.length) : ''],   // 9.74
+      ['📱', 'Telefonul', () => openPhone(cur), '', `Telefonul lui ${cur.name}`]]},
+    {h:'Conversația asta', o:[
+      chatMode ? ['🎭', 'Treci pe roleplay', toggleMode, '', 'Treci pe roleplay (*acțiuni*, scenă împreună)', 'acum: chat'] : ['💬', 'Treci pe chat pe telefon', toggleMode, '', 'Treci pe chat pe telefon (doar mesaje)', 'acum: roleplay'],
+      ['⏰', 'Mesaje programate', schedSheet, '', '', k ? String(k) : ''],
+      ['🌍', 'Învață o limbă', () => learnSheet(cur), '', '', learnOn(cur) ? LANGS[cur.learn.lang][0].toLowerCase() : ''],
+      ...(chat.msgs.some(m => m.role === 'ai') ? [['📋', 'Discuția n-are sens? Copiază raportul', firReport]] : []),   // 17.47
+      ['⋯', 'Exportă, golește sau șterge', moreMenu]]}]);
 }
 function moreMenu(){
   sheet([

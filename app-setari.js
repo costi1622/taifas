@@ -145,7 +145,7 @@ function renderSetSummary(){
   $('#sum_me').textContent = nm ? nm + (S.userAbout.trim() ? ' · ' + S.userAbout.trim() : '') : 'Cum să-ți spună personajele';
   $('#sum_chat').textContent = {scurt:'Scurte', mediu:'Medii', lung:'Lungi'}[S.len] + ' · ' + (S.chatMode === 'chat' ? 'chat pe telefon' : 'roleplay') + (S.typeReal === 'off' ? '' : ' · ritm real');   // 12.8
   { const sc = $('#sum_calls'); if(sc) sc.textContent = (S.callReal === 'off' ? 'Răspunde mereu' : 'Ca un om') + (S.callIn === 'off' ? ' · nu te sună ea' : ' · te sună și ea') + (S.callSee === 'off' ? '' : ' · te vede în video'); }
-  { const rh = $('#rvHint'); if(rh) rh.textContent = S.voiceReal === 'off' ? 'Oprită: vorbește vocea telefonului.' : String(S.rwKey || '').trim() ? '✅ Cheia Runware e în telefon: personajele feminine vorbesc cu voce reală.' : '⚠️ Lipsește cheia Runware din telefon (Claude și chei → 🔑 Cheie Runware); până atunci, vocea telefonului.'; }
+  { const rh = $('#rvHint'); if(rh) rh.textContent = S.voiceReal === 'off' ? 'Oprită: vorbește vocea telefonului.' : String(S.rwKey || '').trim() ? '✅ Merge: personajele feminine vorbesc cu voce reală.' : '⚠️ Lipsește cheia Runware din telefon (Claude și chei). Până atunci, vocea telefonului.'; }
   { const sv = $('#sum_voice'); if(sv) sv.textContent = (S.voiceReal !== 'off' && String(S.rwKey || '').trim() ? 'Voce reală · ' : '') + 'Citire ' + ({off:'oprită', tap:'la 🔊', auto:'automată'}[S.voice] || '') + ' · vocale ' + ({off:'niciodată', rar:'rar', des:'des'}[S.vmsg] || 'rar'); }
   { const sl = $('#sum_life'); if(sl) sl.textContent = [S.pro === 'on' ? 'Îți scrie prima' : '', S.story === 'on' ? 'stories' : '', S.feed !== 'off' ? 'statusuri' : '', S.social !== 'off' ? 'se cunosc între ele' : ''].filter(Boolean).join(' · ') || 'Liniște'; }
   $('#sum_lock').textContent = S.lock === 'bio' ? 'Amprentă + PIN' : S.lock === 'pin' ? 'PIN' : 'Oprită';
@@ -167,7 +167,7 @@ const modeNow = () => Object.keys(MODES).find(k => Object.entries(MODES[k]).ever
 function drawMode(){
   const m = modeNow();
   $$('#stMode button').forEach(b => b.classList.toggle('on', b.dataset.v === m));
-  $('#stModeNow').textContent = m ? 'activ: ' + MODE_NAME[m] : 'personalizat';
+  $('#stModeNow').textContent = m ? 'activ: ' + MODE_NAME[m] : 'personalizat'; $('#dMode').textContent = m ? MODE_NAME[m].split(' ')[1].toLowerCase() : 'personalizat';
   $('#stModeHint').textContent = m ? MODE_TXT[m] : 'Ai reglaje proprii. Alege un mod ca să le pui pe toate deodată (le poți schimba apoi una câte una).';
 }
 function applyMode(k){
@@ -208,7 +208,8 @@ let findIdx = null;
 function findIndex(){
   if(findIdx) return findIdx;
   findIdx = [];
-  for(const pn of $$('#vSet .panel')) for(const el of pn.querySelectorAll('label, h3, details > summary')){
+  for(const pn of $$('#vSet .panel')) for(const el of pn.querySelectorAll('label, h3, details > summary, .btns > .btn')){
+    if(el.closest('#stLockBox, #stPushBox, #stJurBox, #stCost, #stStat')) continue;   // se redesenează
     const t = (el.matches('summary') ? el.childNodes[0].textContent : el.textContent).trim();
     if(t) findIdx.push({p:pn.dataset.panel, title:pn.dataset.title, el, t, f:fold(t)});
   }
@@ -239,10 +240,17 @@ function goFind(i){
     tgt.classList.remove('sflash'); void tgt.offsetWidth; tgt.classList.add('sflash');
   }, 120);
 }
+/* 17.76: comutatoarele sunt tot .seg cu două butoane; se vede și se atinge doar cel neales, iar pentru cititorul de ecran e un comutator */
+const swOn = e => { const b = e.querySelector('button.on'); return !!b && !['off', 'none'].includes(b.dataset.v); };
+function swDraw(){
+  for(const e of $$('#vSet .seg.sw')){ const on = swOn(e), nm = e.parentElement.querySelector('label').firstChild.textContent.trim(); e.classList.toggle('pe', on);
+    for(const b of e.children){ b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', on); b.setAttribute('aria-label', nm); } }
+}
 function syncSegs(){
   for(const [id, k] of Object.entries(SEGS)) $$('#' + id + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === String(S[k])));
   for(const [id, g] of Object.entries(GROUP_SET)) $$('#' + id + ' button').forEach(b => b.classList.toggle('on', b.dataset.v === g.get()));   // 17.18
   $$('#stBkAuto button').forEach(b => b.classList.toggle('on', b.dataset.v === String(S.bkAuto)));   // 17.34
+  swDraw();
   vidHintDraw();   // 13.8
   callOldDraw();
   { const h = $('#stArcHint'); if(h) h.textContent = S.arc === 'off' ? 'Judecătorul vechi (face-api): mai blând, nu vede bine diferența dintre fețe care seamănă.' : fdModeNow() === 'a' ? `✅ ArcFace încărcat (${arcMs} ms). 100% = asemănare 0,65 sau peste; ținta retușului: ${ARC_TGT.toFixed(2).replace('.', ',')}.` : arcErr ? '⚠️ ArcFace n-a mers pe telefonul ăsta: ' + arcErr + '. Merge judecătorul vechi.' : 'Se încarcă la prima măsurătoare (~25 MB, o singură dată).'; }   // 14.0
@@ -484,6 +492,7 @@ function bind(){
     }
     if(r.dataset.swiped || rOpen === r){ e.stopPropagation(); closeRow(); }
   }, true);
+  $('#vSet').addEventListener('click', e => { const r = e.target.closest('.swr'); if(r && !e.target.closest('.seg')) r.querySelector('.seg.sw button:not(.on)')?.click(); });   // 17.74
   $('#setList').addEventListener('click', e => { const r = e.target.closest('[data-p]'); if(r) openSetPanel(r.dataset.p); });
   $('#edSteps').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if(b) edGo(+b.dataset.s); });
   $('#edBack').onclick = () => edGo(edStep - 1);
@@ -703,7 +712,7 @@ function bind(){
   $('#edRedesc').onclick = runDescribe;
   $('#edCheck').onclick = runVerify;
   $('#edDraft').onclick = runDraft;
-  $('#edGen').onclick = () => { if(!$('#edPrompt').value.trim() && $('#edAspect').value.trim()) $('#edPrompt').value = $('#edAspect').value.trim(); edGo(2); setTimeout(() => $('#edCrea').scrollIntoView({block:'start', behavior:'smooth'}), 60); };   // 9.25: un singur loc pentru poză
+  $('#edGen').onclick = () => { if(!$('#edPrompt').value.trim() && $('#edAspect').value.trim()) $('#edPrompt').value = $('#edAspect').value.trim(); edGo(2); edFold('edFoldCreate'); setTimeout(() => $('#edCrea').scrollIntoView({block:'start', behavior:'smooth'}), 60); };   // 9.25: un singur loc pentru poză
   // 9.24–9.25: personajul din descriere (poza întreagă)
   const studioGenerate = n => {
     const frame = CR_FRAMES[ed.cr.frame], model = crModel(n,frame.size);

@@ -449,7 +449,7 @@ async function ownAdjust(){
   R.vars.forEach(x => x.keep = x === v); R.chosen = R.vars.indexOf(v); crRender();
   if(!crHasZ(R.z)) await crReadPhoto(true);
   if(ed !== E) return;
-  $('#edChosen').hidden = false; $('#edAdjTxt').focus({preventScroll:true});
+  edFold('edFoldCreate'); $('#edChosen').hidden = false; $('#edAdjTxt').focus({preventScroll:true});
   setTimeout(() => $('#edChosen').scrollIntoView({block:'start', behavior:'smooth'}), 60);
   setEdStatus('🪄 Alege ce schimbi la corp (de ex. 🍑 Mai plinuță, bust mai mare) și apasă Aplică. Fața rămâne a ta; varianta aleasă devine poza întreagă, iar poza ta rămâne poza de profil.', 'ok');
 }
@@ -1002,13 +1002,16 @@ let ed = null; // {id|null, photoBlob|null, photoKey}
 function edModeSet(adv){ $('#vEdit').classList.toggle('ed-advanced', adv); $('#vEdit').classList.toggle('ed-simple', !adv); $('#edMode').textContent = adv ? '✨ Mod simplu' : '⚙️ Avansat'; $('#edMode').setAttribute('aria-pressed', String(adv)); }
 const STUDIO_FIELDS = ['edAge','edElSpeed','edElStability','edElSimilarity','edElModel','edElAdaptive','edName','edTag','edAspect','edPersona','edLook','edStil','edSpeech','edGreet','edCallLang','edElVoice','edPrompt','edPromptEn','edOutfit','edDuoName','edDuoPersona','edDuoAspect','edDuoSpeech','edDuoRel'];
 let studioDraftWrites = Promise.resolve();
+// 17.76: o secțiune strânsă se deschide când ceva din ea cere atenția ta
+const edFold = id => { const d = $('#' + id); d.hidden = false; d.open = true; };
 function studioSource(source){
   ed.source = source;
   $('#edSource').hidden = source === 'edit';
   $('#edStudioWork').hidden = !source;
   $('#edStudioWork').classList.toggle('studio-upload', source === 'upload');
-  $('#edNext').disabled = false;
+  $('#edNext').disabled = false; 
   $('#edCrea').classList.toggle('studio-source-hidden', source === 'upload' && !ownMode());
+  $('#edFoldCreate').open = source === 'describe' || source === 'surprise'; $('#edFoldCreate').hidden = $('#edCrea').hidden || source === 'upload' && !ownMode();
   $('#edSource').querySelectorAll('[data-studio]').forEach(button => button.classList.toggle('on',button.dataset.studio === source));
 }
 function storeStudioDraft(){
@@ -1064,7 +1067,7 @@ function drawStudioReview(){
   const language = $('#edCallLang').selectedOptions[0]?.textContent || 'Automat';
   $('#edReview').innerHTML = `<div class="studioPreviewCard">${source?.src ? `<img src="${esc(source.src)}" alt="">` : '<div class="studioEmptyPortrait">Fără portret</div>'}<h3>${esc(name)}</h3><p>${esc($('#edTag').value)}</p></div>
     <div class="sec"><h3>În chat</h3><p>${esc($('#edGreet').value || 'Prima replică nu este setată.')}</p><h3>În apel</h3><p>${esc(language)}</p></div>
-    <div class="sec"><h3>Repere</h3><p>${E.photoBlob || E.photoKey ? 'Portret ales' : 'Portret lipsă'} · ${$('#edOutfit').value.trim() ? 'Ținută fixă setată' : 'Ținută liberă'}</p><p>${body ? bodyInputLabel(check) : 'Reper de corp lipsă.'}</p></div>`;
+    <div class="sec"><h3>Pentru poze</h3><p>${E.photoBlob || E.photoKey ? 'Portret ales' : 'Portret lipsă'} · ${$('#edOutfit').value.trim() ? 'Aceleași haine mereu' : 'Haine după scenă'}</p><p>${body ? bodyInputLabel(check) : 'Fără poză cu tot corpul.'}</p></div>`;
 }
 async function studioVoice(){
   const id=$('#edElVoice').value.trim();
@@ -1083,8 +1086,8 @@ function studioReferenceHistory(){
   const E = ed, c = charById(E?.id);
   const history = c?.studioReferences || [];
   if(!history.length) return;
-  const panel = openSheet(`<h4>Repere anterioare</h4><div class="crgrid pad">${history.map((ref,i) =>
-    `<button type="button" class="crv" data-studio-ref="${i}"><img data-k="${esc(ref.key)}" data-t="m" alt=""><span>${ref.kind === 'portrait' ? 'Folosește ca portret' : 'Folosește ca reper corp'}</span></button>`).join('')}</div><button type="button" class="btn" data-close>Închide</button>`);
+  const panel = openSheet(`<h4>Portrete de dinainte</h4><div class="crgrid pad">${history.map((ref,i) =>
+    `<button type="button" class="crv" data-studio-ref="${i}"><img data-k="${esc(ref.key)}" data-t="m" alt=""><span>${ref.kind === 'portrait' ? 'Folosește ca portret' : 'Folosește pentru corp'}</span></button>`).join('')}</div><button type="button" class="btn" data-close>Închide</button>`);
   hydrate(panel);
   panel.onclick = async e => {
     const button = e.target.closest('[data-studio-ref]'); if(!button) return;
@@ -1150,7 +1153,7 @@ function edGo(n){
   $('#edBack').style.visibility = edStep > 1 ? 'visible' : 'hidden';
   $('#edNext').textContent = edStep < 4 ? 'Continuă ›' : (ed && ed.id ? 'Salvează' : 'Creează personajul');
   $('#edSave').hidden = !(ed && ed.id);
-  $('#edScroll').scrollTop = 0;
+  if(!$('#vEdit').hidden) $('#edScroll').scrollTop = 0;   // 17.76: pe un ecran încă ascuns, derularea cere așezarea lui și Chrome rămâne uneori cu tot ecranul înghețat
   if(edStep === 3) drawEdPreview();
   if(edStep === 4) drawStudioReview();
   storeStudioDraft();
@@ -1180,7 +1183,7 @@ async function renderEdPhoto(){
   $('#edNoPhotoHint').hidden = !!u;
   $('#edSurprise').hidden = !!u || !!(ed && ed.id);
   $('#edGenWrap').hidden = S.imgProv === 'none';
-  $('#edGen').textContent = u ? '🎨 Altă poză din descriere (pasul 1)' : '🎨 Fă-i poza din descriere (pasul 1)';
+  $('#edGen').textContent = u ? '🎨 Altă poză din descriere' : '🎨 Fă-i poza din descriere';
   ownSync();
 }
 // 9.24: o poză de profil pusă altfel (urcată, portret din descriere, surpriză): poza întreagă și unghiurile nu mai sunt ale ei

@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.75.0">
+<meta name="taifas-version" content="17.76.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos. */
@@ -1735,9 +1735,33 @@ details.sadv>summary::after{content:'›';margin-left:auto;transition:transform 
 details.sadv[open]>summary::after{transform:rotate(90deg)}
 details.sadv>summary small{color:var(--tx3);font-weight:500;font-size:.75rem}
 details.sdanger>summary{color:var(--err)}
+/* 17.76: pornit/oprit pe un singur rând; rândul întreg comută */
+#vSet .swr{display:flex;align-items:center;gap:14px;padding:11px 0;cursor:pointer}
+#vSet .panel>.swr:first-child{padding-top:3px}
+#vSet .swr+.swr{border-top:1px solid var(--hair,var(--line))}
+#vSet .swr>label{flex:1;min-width:0;margin:0;cursor:pointer}
+#vSet .seg.sw{position:relative;flex:none;width:50px;height:30px;padding:0;border-radius:99px;background:var(--card);border:1px solid var(--line);transition:background .18s}
+#vSet .seg.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--tx2);transition:transform .18s var(--ease,ease),background .18s;pointer-events:none}
+#vSet .seg.sw.pe{background:var(--acc);border-color:transparent}
+#vSet .seg.sw.pe::after{transform:translateX(20px);background:#fff}
+#vSet .seg.sw button{position:absolute;inset:-7px;padding:0;color:transparent;background:none;box-shadow:none;font-size:0;border-radius:99px}
+#vSet .seg.sw button.on{visibility:hidden}
+#vSet .seg.sw button:focus-visible{outline:2px solid var(--acc2);outline-offset:-5px}
+#vSet .panel .swr+label,#vSet .panel .btns+label,#vSet .panel .hint+label,#vSet .panel .neur+label{margin-top:18px}
+#vSet .panel .seg+.seg{margin-top:6px}
+#vSet .panel .seg+.swr{margin-top:10px;border-top:1px solid var(--hair,var(--line))}
+#vSet input[type=date]{width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font:inherit;color-scheme:dark light}
+[data-theme=light] #vSet input[type=date]{color-scheme:light}[data-theme=dark] #vSet input[type=date]{color-scheme:dark}
+#vSet .smode{padding:0 0 14px;margin-bottom:14px;background:none;border-radius:0;border-bottom:1px solid var(--hair,var(--line))}
+#vSet .smodeh label{margin:0}
+#setList .scard{margin-bottom:8px}
+#setList .shealth:not(.warn){background:none;border:0;padding:0 14px;margin-bottom:12px;color:var(--tx2);font-size:.8rem}
+#setList .sdash{margin:0 0 16px}
+#setList .srow{padding:9px 14px;min-height:52px}
+#setList .srow small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sflash{animation:sflash 1.6s var(--ease,ease)}
 @keyframes sflash{0%,40%{box-shadow:0 0 0 3px var(--acc,#9b5cff);border-radius:12px}100%{box-shadow:0 0 0 0 transparent}}
-@media (max-width:360px){.sdash{grid-template-columns:1fr 1fr}}
+@media (max-width:360px){.sdash{gap:6px}.stile{padding:10px 8px}}
 /* 14.9.14: preserve natural colors in listening / reaction clips.
    Original source video is not graded by time/weather, and the image center
    stays clear; UI readability is maintained by narrow edge gradients. */
@@ -2096,7 +2120,6 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .callv.vid.v2 .cmrx { flex-wrap:wrap; justify-content:flex-start; }
 #setList .sgroup { margin-block:18px; }
 #setList .srow i { background:var(--card)!important; }
-#setList .srow { min-height:48px; }
 
 /* Galerie, album și apel pe tot ecranul */
 #homeChars { grid-template-columns:repeat(auto-fit,minmax(min(40%,166px),1fr)); gap:clamp(10px,2.5vw,22px); }
@@ -2226,6 +2249,14 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #edStudioWork.studio-upload #edStart,.studio-source-hidden {display:none!important}
 #edStudioWork .photo {height:clamp(180px,39dvh,360px)}
 .studioTools {flex-wrap:wrap;gap:6px}
+/* 17.76: editorul strâns pe secțiuni și meniurile pe grupe */
+.edNv{display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:end}#vEdit .edNv label{display:block;margin:0 0 6px}.edNv .lblrow{margin:0 0 6px}#vEdit .edNv .lblrow label{margin:0}#vEdit .edS{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}#vEdit .edS>summary{cursor:pointer;color:var(--tx2);font-size:.88rem;font-weight:600}#edVoiceSample{margin-top:10px}#vEdit input[type=number]{width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font:inherit}#vEdit .lh{display:block;font-weight:400;font-size:.78rem;color:var(--tx2);margin-top:2px}.edH{margin:4px 2px 8px;font-size:1rem}
+#vEdit .edF{padding:0}#vEdit .edF>summary{list-style:none;position:relative;padding:13px 40px 13px 14px;font-weight:650;color:var(--tx);font-size:.95rem;cursor:pointer}#vEdit .edF>summary::-webkit-details-marker{display:none}#vEdit .edF>summary::before{content:none}
+#vEdit .edF>summary::after{content:'›';position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--tx2);font-size:1.3rem;transition:transform .2s}#vEdit .edF[open]>summary::after{transform:translateY(-50%) rotate(90deg)}
+#vEdit .edF>summary small{display:block;font-weight:400;font-size:.78rem;color:var(--tx2);margin-top:2px}#vEdit .edF[open]{padding:0 14px 14px}#vEdit .edF[open]>summary{margin:0 -14px}#vEdit .edF .crea{margin-top:0}#vEdit .edF.in{border:1px solid var(--line);border-radius:14px;margin-top:14px}
+.sheet h5.mnH{margin:14px 8px 7px;font-size:.82rem;font-weight:650;color:var(--tx2);text-transform:none;letter-spacing:0}.sheet h5.mnH:first-of-type{margin-top:4px}
+.mnG{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 4px}.sheet .mnG .opt{flex-direction:column;gap:5px;padding:11px 4px 10px;min-height:74px;text-align:center;justify-content:center;font-size:.8rem;line-height:1.2;background:var(--card);border:1px solid var(--hair,var(--line))}.sheet .mnG .opt i{width:auto;font-size:1.35rem;line-height:1}
+@media(max-width:345px){.mnG{gap:6px}.sheet .mnG .opt{font-size:.7rem;padding:11px 1px 10px}}.mnL{padding:0 4px}.sheet .mnL .opt{padding:11px 10px;font-size:.95rem}.sheet .mnL .opt em{margin-left:auto;font-style:normal;font-size:.8rem;color:var(--tx2)}
 .studioPreviewCard {width:min(100%,380px);margin:0 auto 12px;overflow:hidden;border:1px solid var(--line);background:var(--bg2);border-radius:22px}
 .studioPreviewCard>img,.studioEmptyPortrait {display:grid;place-items:center;width:100%;height:clamp(150px,33dvh,340px);object-fit:cover;object-position:50% 27%;background:var(--card)}
 .studioPreviewCard h3,.studioPreviewCard p {margin:10px 14px}
@@ -2293,7 +2324,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .apseg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:6px}.apseg button{min-height:40px;border-radius:10px;font-size:1.05rem;opacity:.38;filter:grayscale(.7)}.apseg button.on{opacity:1;filter:none;background:color-mix(in srgb,var(--acc) 26%,transparent)}
 .apfoot{position:sticky;bottom:calc(-14px - var(--safe-b));background:var(--bg2);padding:10px 0 4px;margin-top:12px;border-top:1px solid var(--line);z-index:2}.apfoot .chk{margin:4px 0;font-size:.86rem}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.75.0">
+<link rel="stylesheet" href="worlds.css?v=17.76.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2380,8 +2411,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style>
-<link rel="stylesheet" href="bloc.css?v=17.75.0">
-<link rel="stylesheet" href="fabrica.css?v=17.75.0">
+<link rel="stylesheet" href="bloc.css?v=17.76.0">
+<link rel="stylesheet" href="fabrica.css?v=17.76.0">
 </head>
 <body>
 
@@ -2536,29 +2567,29 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     <h2 id="edTitle">Personaj nou</h2>
     <div style="display:flex;gap:6px;align-items:center"><button type="button" class="btn sm" id="edMode" aria-pressed="false">⚙️ Avansat</button><button class="btn sm pri" id="edSave">Salvează</button></div>
   </header>
-  <div class="steps" id="edSteps"><button type="button" data-s="1"><b>1</b>Identitate</button><button type="button" data-s="2"><b>2</b>Aspect</button><button type="button" data-s="3"><b>3</b>Voce</button><button type="button" data-s="4"><b>4</b>Verifică</button></div>
+  <div class="steps" id="edSteps"><button type="button" data-s="1"><b>1</b>Cine e</button><button type="button" data-s="2"><b>2</b>Aspect</button><button type="button" data-s="3"><b>3</b>Voce</button><button type="button" data-s="4"><b>4</b>Gata</button></div>
   <div class="status" id="edStatus"></div>
   <div class="scroll" id="edScroll"><div class="form">
     <div class="step" data-step="1">
       <button type="button" class="fisa-in" id="edJson"><b>Importă din JSON</b><span>Fișa, vârsta, prima replică și poza se completează singure.</span></button>
-      <div class="sec"><h3>Identitate</h3>        <div class="lblrow"><label for="edName">Nume</label><button type="button" class="btn sm" id="edNameGen">🎲 Alte nume</button></div>
-        <input id="edName" placeholder="ex. Ana" maxlength="40">
+      <div class="sec"><div class="edNv"><div><div class="lblrow"><label for="edName">Nume</label><button type="button" class="btn sm" id="edNameGen">🎲 Alte nume</button></div>
+        <input id="edName" placeholder="ex. Ana" maxlength="40"></div><div><label for="edAge">Vârsta</label><input id="edAge" type="number" inputmode="numeric" min="0" max="130" step="1" placeholder="ani"></div></div>
         <div class="namechips ed-extra" id="edNames"></div>
         <label class="ed-extra" for="edTag">Pe scurt</label>
         <input class="ed-extra" id="edTag" placeholder="o frază care apare pe card" maxlength="120">
-        <label for="edAge">Vârstă declarată (opțional)</label><input id="edAge" type="number" min="0" max="130" step="1" placeholder="Ani"><small>Metadată de profil; nu înlocuiește verificările de vârstă.</small>
+        <p class="hint">Cu vârsta scrisă, pozele o respectă mai bine.</p>
 </div>      <div class="sec">
-        <div class="lblrow"><label for="edPersona">Master Character Prompt</label><button type="button" class="btn sm" id="edDraft">✨ Completează</button></div>
-        <textarea id="edPersona" rows="10" placeholder="Lipește fișa completă: identitate, biografie, personalitate, relații și comportament."></textarea>
+        <div class="lblrow"><label for="edPersona">Cine e<small class="lh">Viața, firea, relațiile</small></label><button type="button" class="btn sm" id="edDraft">✨ Completează</button></div>
+        <textarea id="edPersona" rows="10" placeholder="ex. croitoreasă, caldă și directă, cu umor sec; are o soră în Sibiu. Poți lipi și o fișă întreagă."></textarea>
       </div>
 <div class="sec">        <label for="edGreet">Prima replică</label>
         <textarea id="edGreet" rows="3" placeholder="*zâmbește* Bună! Ce mai faci?"></textarea>
-        <label for="edSpeech">Stil conversațional <span style="font-weight:400;color:var(--tx3)">(opțional)</span></label>
+        <label for="edSpeech">Cum vorbește<small class="lh">Opțional. O poți lăsa goală.</small></label>
         <textarea id="edSpeech" rows="3" placeholder="Accent, vocabular, expresii, ritm și ton"></textarea>
 </div>
     </div>
     <div class="step" data-step="2" hidden>
-<h3>Metodă de creare a portretului</h3>
+<h3 class="edH">Portretul</h3>
       <div class="studioSources" id="edSource">
         <button type="button" data-studio="upload"><b>Încarcă un portret</b><span>Pornește de la imaginea ta.</span></button>
         <button type="button" data-studio="describe"><b>Creează din descriere</b><span>Alege portretul dintre variante.</span></button>
@@ -2578,23 +2609,14 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
         <button type="button" class="photo" id="edPhoto"><span><b>＋</b>Urcă o poză<br>Alege portretul de referință</span></button>
         <input type="file" id="edFile" accept="image/*" hidden>
         <div class="btns studioTools">
-          <button type="button" class="btn sm" id="edAnalyze">Analizează portretul cu AI</button>
-          <button type="button" class="btn sm" id="edUploadBody">Încarcă un reper corp întreg</button><input type="file" id="edBodyFile" accept="image/*" hidden>
-          <button type="button" class="btn sm" id="edUseBody">Folosește poza și pentru corp</button>
-          <button type="button" class="btn sm" id="edReferenceHistory" hidden>Repere anterioare</button>
+          <button type="button" class="btn sm" id="edAnalyze">🔎 Descrie-l după poză</button>
+          <button type="button" class="btn sm" id="edReferenceHistory" hidden>Portrete de dinainte</button>
         </div>
-        <label for="edOutfit">Ținută fixă în poze (opțional)</label>
-        <textarea id="edOutfit" maxlength="500" rows="2" placeholder="ex. aceeași rochie verde, croi drept, pantofi negri"></textarea>
-        <label class="chk"><input id="edStrict" type="checkbox"> Verificare strictă la avatarele de stare, la fundalul apelului și la scenele speciale</label>
-        <small class="hint">Pozele solo din chat se verifică oricum, cu sau fără bifa asta.</small>
-        <p class="hint">Portretul fixează fața. Reperul întreg ajută la păstrarea proporțiilor, inclusiv bustul, talia și șoldurile. Verificarea ținutei poate folosi analiza AI.</p>
-        <div class="crea own" id="edOwn" hidden>
-          <label>📷 Din poza ta</label>
-          <div class="hint">Poza ta se citește pe zone și pe butoanele de corp (doar ce se vede). Corectezi ce nu e bine; la salvare intră în „Cum arată, pentru poze” și în pozele din chat, ca la creator.</div>
-          <div class="btns"><button type="button" class="btn sm" id="edOwnRead">🔎 Citește poza pe zone</button><button type="button" class="btn sm pri" id="edOwnAdj">🪄 Ajustează corpul pe poza ta</button></div>
-          <div id="edOwnSlot"></div>
-        </div>
-        <div class="idcard" id="edIdCard" hidden></div>
+        <div class="hint" id="edCreaOff" hidden>Pornește pozele din Setări → Poze ca AI-ul să-i poată face poza din descriere.</div>
+        <div class="hint" id="edNoPhotoHint">N-ai poză? Descrie-o mai jos, iar AI-ul îi face portretul. Sau lasă AI-ul să inventeze tot:</div>
+        <button type="button" class="surprise" id="edSurprise"><b>🎲 Personaj surpriză</b><small>Alegi genul și atmosfera, AI-ul inventează restul (cu portret)</small></button>
+      </div>
+      <details class="sec edF" id="edFoldCreate"><summary>✨ Fă-i portretul din descriere<small>AI-ul îl desenează, tu alegi varianta</small></summary>
         <div class="crea" id="edCrea">
           <label for="edPrompt">✨ Descrie cum arată, iar AI-ul îi face poza</label>
           <textarea id="edPrompt" rows="3" maxlength="2500" placeholder="ex. brunetă de 28 de ani, 1,70 m, atletică, păr lung ondulat, ochi verzi, rochie verde de vară, pe o terasă la apus"></textarea>
@@ -2623,11 +2645,41 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
             <div class="hint">Dacă îl scrii tu, se folosește exact cum e (fără fețele variate automat). Când schimbi descrierea sau zonele, se reface din ele.</div>
           </details>
         </div>
-        <div class="hint" id="edCreaOff" hidden>Pornește pozele din Setări → Poze ca AI-ul să-i poată face poza din descriere.</div>
-        <div class="hint" id="edNoPhotoHint">N-ai poză? Continuă: la pasul 2 scrii ideea, iar AI-ul îi poate genera portretul. Sau lasă AI-ul să inventeze tot:</div>
-        <button type="button" class="surprise" id="edSurprise"><b>🎲 Personaj surpriză</b><small>Alegi genul și atmosfera, AI-ul inventează restul (cu portret)</small></button>
-      </div>
+      </details>
+      <details class="sec edF" id="edFoldBody"><summary>🧍 Corpul și hainele<small>o poză cu tot corpul, proporții, ținută fixă</small></summary>
+        <div class="btns studioTools">
+          <button type="button" class="btn sm" id="edUploadBody">Urcă o poză cu tot corpul</button><input type="file" id="edBodyFile" accept="image/*" hidden>
+          <button type="button" class="btn sm" id="edUseBody">Corpul e în portret</button>
+        </div>
+        <p class="hint">O poză din cap până în picioare păstrează cel mai bine proporțiile.</p>
+        <div class="crea own" id="edOwn" hidden>
+          <label>📷 Din poza ta</label>
+          <div class="hint">Poza ta se citește pe zone și pe butoanele de corp (doar ce se vede). Corectezi ce nu e bine; la salvare intră în „Cum arată, pentru poze” și în pozele din chat, ca la creator.</div>
+          <div class="btns"><button type="button" class="btn sm" id="edOwnRead">🔎 Citește poza pe zone</button><button type="button" class="btn sm pri" id="edOwnAdj">🪄 Ajustează corpul pe poza ta</button></div>
+          <div id="edOwnSlot"></div>
+        </div>
+        <label for="edOutfit">Aceleași haine în toate pozele<small class="lh">Opțional. Lasă gol ca să poarte ce se potrivește scenei.</small></label>
+        <textarea id="edOutfit" maxlength="500" rows="2" placeholder="ex. aceeași rochie verde, croi drept, pantofi negri"></textarea>
+      </details>
+      <details class="sec edF" id="edFoldRefs"><summary>🧬 Ce folosesc pozele din chat<small>fața, corpul, verificarea, descrierea în engleză</small></summary>
+        <div class="idcard" id="edIdCard" hidden></div>
+        <label class="chk"><input id="edStrict" type="checkbox"> Verifică mai strict și fundalul apelului, și scenele speciale</label>
+        <small class="hint">Pozele solo din chat se verifică oricum, cu sau fără bifa asta.</small>
+      <details class="edS">
+        <summary>Descrierea pentru poze, în engleză</summary>
+        <label for="edLook">Se scrie singură din „Cum arată”</label>
+        <textarea id="edLook" rows="4"></textarea>
+        <label for="edStil" hidden>Stil</label>
+        <select id="edStil" hidden><option value="photo">Fotografie realistă</option><option value="anime">Anime</option><option value="illustration">Ilustrație</option><option value="3d">3D</option></select>
+      </details>
+      </details>
     </div>
+      <div class="sec">
+        <div class="lblrow"><label for="edAspect">Cum arată, mereu la fel</label><span style="display:flex;gap:6px"><button type="button" class="btn sm" id="edCheck">🔍 Verifică</button><button type="button" class="btn sm" id="edRedesc">↻ Din nou</button></span></div>
+        <textarea id="edAspect" rows="5" placeholder="Se completează singur din poză sau din ✨ Completează. Poți corecta orice."></textarea>
+        <div class="btns" id="edGenWrap"><button type="button" class="btn sm" id="edGen">🎨 Generează portretul din descriere</button></div>
+        <div class="hint">Așa se descrie și în conversații. Fața din poze vine din portret.</div>
+      </div>
 
 
       <div class="sec ed-extra" id="edDuoSec">
@@ -2644,24 +2696,11 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
           <p class="hint">Pentru două poze de profil, vocea fiecăreia și duo din personajele tale: ＋ 👯 Duo nou pe Acasă, sau „✏️ Editează fișele” în profil.</p>
         </div>
       </div>
-      <div class="sec">
-        <div class="lblrow"><label for="edAspect">Aspect fizic permanent</label><span style="display:flex;gap:6px"><button type="button" class="btn sm" id="edCheck">🔍 Verifică</button><button type="button" class="btn sm" id="edRedesc">↻ Din nou</button></span></div>
-        <textarea id="edAspect" rows="5" placeholder="Se completează singur din poză sau din ✨ Completează. Poți corecta orice."></textarea>
-        <div class="btns" id="edGenWrap"><button type="button" class="btn sm" id="edGen">🎨 Generează portretul din descriere</button></div>
-        <div class="hint">Personajul se va descrie mereu așa, iar pozele generate pornesc de la aceeași față.</div>
-      </div>
-      <details class="sec">
-        <summary>Prompt vizual pentru fotografii</summary>
-        <label for="edLook">Prompt vizual (engleză)</label>
-        <textarea id="edLook" rows="4"></textarea>
-        <label for="edStil" hidden>Stil</label>
-        <select id="edStil" hidden><option value="photo">Fotografie realistă</option><option value="anime">Anime</option><option value="illustration">Ilustrație</option><option value="3d">3D</option></select>
-      </details>
     </div>
 
     <div class="step" data-step="3" hidden>
       <div class="sec">
-        <label for="edCallLang">Limba vorbită în apel</label>
+        <label for="edCallLang">Limba din apeluri</label>
         <select id="edCallLang">
           <option value="">Automat · limba personajului</option>
           <option value="ro">Română</option><option value="en">Engleză americană</option>
@@ -2669,7 +2708,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
           <option value="es">Spaniolă</option><option value="fr">Franceză</option>
           <option value="it">Italiană</option><option value="de">Germană</option>
         </select>
-        <label for="edElVoice">ElevenLabs Voice ID (doar apel audio; gol = voce existentă)</label><input id="edElVoice" maxlength="80" autocomplete="off" placeholder="Voice ID"><label for="edElModel">Model ElevenLabs</label><select id="edElModel"><option value="eleven_flash_v2_5">Flash v2.5</option><option value="eleven_turbo_v2_5">Turbo v2.5</option><option value="eleven_multilingual_v2">Multilingual v2</option><option value="eleven_v4">Eleven v4 · fidelitate originală</option></select><small>Eleven v4: limbă Auto, MP3 44,1 kHz / 128 kbps, replică completă; viteza și expresivitatea adaptivă sunt ignorate. Pentru Vanessa: stabilitate 0,60 și similaritate 0,70.</small><details class="sec"><summary>Setări vocale avansate</summary><label for="edElSpeed">ElevenLabs · viteză (0,7–1,2)</label><input id="edElSpeed" type="number" min="0.7" max="1.2" step="0.05" value="0.95"><label for="edElStability">Stabilitate (0–1)</label><input id="edElStability" type="number" min="0" max="1" step="0.05" value="0.4"><label for="edElSimilarity">Similaritate (0–1)</label><input id="edElSimilarity" type="number" min="0" max="1" step="0.05" value="0.85"><label for="edElAdaptive">Expresivitate adaptivă (experimental)</label><select id="edElAdaptive"><option value="off">Oprită</option><option value="on">Activă</option></select></details><button type="button" class="btn sm" id="edVoiceSample">Ascultă vocea din apel</button><div class="edPrev" id="edPrev"></div>
+        <button type="button" class="btn sm" id="edVoiceSample">🔊 Ascultă vocea</button><div class="edPrev" id="edPrev"></div>
+        <details class="edF in" id="edFoldEl"><summary>🎙️ Voce ElevenLabs<small>doar dacă folosești contul tău ElevenLabs</small></summary><label for="edElVoice">Codul vocii (Voice ID)<small class="lh">Doar pentru apelul audio. Gol: vocea pe care o are acum.</small></label><input id="edElVoice" maxlength="80" autocomplete="off" placeholder="Voice ID"><label for="edElModel">Modelul</label><select id="edElModel"><option value="eleven_flash_v2_5">Flash v2.5</option><option value="eleven_turbo_v2_5">Turbo v2.5</option><option value="eleven_multilingual_v2">Multilingual v2</option><option value="eleven_v4">Eleven v4 · fidelitate originală</option></select><small>Eleven v4: limbă Auto, MP3 44,1 kHz / 128 kbps, replică completă; viteza și expresivitatea adaptivă sunt ignorate. Pentru Vanessa: stabilitate 0,60 și similaritate 0,70.</small><details class="edS"><summary>Viteză, stabilitate, asemănare</summary><label for="edElSpeed">Viteza (0,7–1,2)</label><input id="edElSpeed" type="number" min="0.7" max="1.2" step="0.05" value="0.95"><label for="edElStability">Stabilitate (0–1)</label><input id="edElStability" type="number" min="0" max="1" step="0.05" value="0.4"><label for="edElSimilarity">Similaritate (0–1)</label><input id="edElSimilarity" type="number" min="0" max="1" step="0.05" value="0.85"><label for="edElAdaptive">Expresivitate adaptivă (experimental)</label><select id="edElAdaptive"><option value="off">Oprită</option><option value="on">Activă</option></select></details></details>
       </div>
       <div class="sec ed-extra">
         <h3>Culori în conversație</h3>
@@ -2680,8 +2720,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
       <div class="btns" id="edDelWrap"><button type="button" class="btn dan" id="edDel">Șterge personajul</button></div>
     </div>
     <div class="step" data-step="4" hidden><div class="studioReview" id="edReview"></div>
-      <label class="chk"><input id="edPrepareRefs" type="checkbox"> Generează reperele după salvare, în limita plafonului pentru poze</label>
-      <p class="hint">Generarea reperelor poate consuma credite. Poți face asta și mai târziu din profil.</p>
+      <label class="chk"><input id="edPrepareRefs" type="checkbox"> Pregătește-i fața din mai multe unghiuri după salvare</label>
+      <p class="hint">Pozele îi vor semăna mai bine. Consumă din plafonul zilnic; se poate face și mai târziu, din profil.</p>
     </div>
   </div></div>
   <div class="wiz"><button type="button" class="btn" id="edBack">‹ Înapoi</button><button type="button" class="btn pri" id="edNext">Continuă ›</button></div>
@@ -2696,60 +2736,53 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <div class="scroll" id="stScroll"><div class="form">
     <div id="setList">
       <div class="scard"><span class="av" id="stMeAv">?</span><div><b id="stMeName">Tu</b><small id="stMeSub"></small></div></div>
+      <button class="shealth" id="stHealth" type="button"></button>
+      <div class="sfind"><input id="stFind" type="text" inputmode="search" placeholder="🔎 Caută: voce, plafon, temă, backup…" autocomplete="off" enterkeyhint="search"><div id="stFindRes"></div></div>
       <div class="sdash">
         <button class="stile" data-p="ai"><i>🧠</i><b id="dAi">…</b><small>Claude și chei</small></button>
         <button class="stile" data-p="img"><i>📸</i><b id="dImg">…</b><small id="dImgSub">Poze</small></button>
-        <button class="stile" data-p="cost"><i>💰</i><b id="dCost">…</b><small>Consum luna asta</small></button>
+        <button class="stile" data-p="cost"><i>💰</i><b id="dCost">…</b><small>Consum · <span id="dMode"></span></small></button>
       </div>
-      <button class="shealth" id="stHealth" type="button"></button>
-      <div class="smode">
-        <div class="smodeh"><b>Mod rapid</b><small id="stModeNow"></small></div>
-        <div class="seg" id="stMode"><button data-v="eco">🌱 Economic</button><button data-v="bal">⚖️ Echilibrat</button><button data-v="max">💎 Maxim</button></div>
-        <p class="hint" id="stModeHint"></p>
-      </div>
-      <div class="sfind"><input id="stFind" type="text" inputmode="search" placeholder="🔎 Caută o setare: voce, plafon, temă, backup…" autocomplete="off" enterkeyhint="search"><div id="stFindRes"></div></div>
       <div class="sgroup"><h4>Personajele</h4>
-        <button class="srow" data-p="chat"><i style="background:linear-gradient(135deg,#22c3a6,#16a085)">💬</i><span><b>Răspunsuri</b><small id="sum_chat"></small></span><em>›</em></button>
-        <button class="srow" data-p="life"><i style="background:linear-gradient(135deg,#7bc96f,#3f9e5a)">🌱</i><span><b>Viața personajelor</b><small id="sum_life"></small></span><em>›</em></button>
-        <button class="srow" data-p="voice"><i style="background:linear-gradient(135deg,#f5a623,#e5732f)">🎙️</i><span><b>Voce</b><small id="sum_voice"></small></span><em>›</em></button>
-        <button class="srow" data-p="calls"><i style="background:linear-gradient(135deg,#ff5e7e,#d63a8c)">📞</i><span><b>Apeluri</b><small id="sum_calls"></small></span><em>›</em></button>
+        <button class="srow" data-p="chat"><i>💬</i><span><b>Răspunsuri</b><small id="sum_chat"></small></span><em>›</em></button>
+        <button class="srow" data-p="life"><i>🌱</i><span><b>Viața personajelor</b><small id="sum_life"></small></span><em>›</em></button>
+        <button class="srow" data-p="voice"><i>🎙️</i><span><b>Voce</b><small id="sum_voice"></small></span><em>›</em></button>
+        <button class="srow" data-p="calls"><i>📞</i><span><b>Apeluri</b><small id="sum_calls"></small></span><em>›</em></button>
       </div>
       <div class="sgroup"><h4>Tu și aplicația</h4>
-        <button class="srow" data-p="me"><i style="background:linear-gradient(135deg,#4f8cff,#2f6bff)">👤</i><span><b>Despre tine</b><small id="sum_me"></small></span><em>›</em></button>
-        <button class="srow" data-p="look"><i style="background:linear-gradient(135deg,#ffb020,#ff8a00)">🎨</i><span><b>Aspect</b><small id="sum_look"></small></span><em>›</em></button>
-        <button class="srow" data-p="push"><i style="background:linear-gradient(135deg,#ffb020,#ff6a3d)">🔔</i><span><b>Notificări</b><small id="sum_push"></small></span><em>›</em></button>
-        <button class="srow" data-p="lock"><i style="background:linear-gradient(135deg,#3ac2a0,#1f8f78)">🔒</i><span><b>Blocare</b><small id="sum_lock"></small></span><em>›</em></button>
+        <button class="srow" data-p="me"><i>👤</i><span><b>Despre tine</b><small id="sum_me"></small></span><em>›</em></button>
+        <button class="srow" data-p="look"><i>🎨</i><span><b>Aspect</b><small id="sum_look"></small></span><em>›</em></button>
+        <button class="srow" data-p="push"><i>🔔</i><span><b>Notificări</b><small id="sum_push"></small></span><em>›</em></button>
+        <button class="srow" data-p="lock"><i>🔒</i><span><b>Blocare</b><small id="sum_lock"></small></span><em>›</em></button>
       </div>
       <div class="sgroup"><h4>Datele tale</h4>
-        <button class="srow" data-p="data"><i style="background:linear-gradient(135deg,#8a8f9c,#5e6370)">💾</i><span><b>Backup și restaurare</b><small id="sum_data">Personaje, conversații, poze</small></span><em>›</em></button>
-        <button class="srow" data-p="jurnal"><i style="background:linear-gradient(135deg,#6f7787,#454b59)">🩺</i><span><b>Jurnal de erori</b><small id="sum_jurnal">De trimis când ceva nu merge</small></span><em>›</em></button>
+        <button class="srow" data-p="data"><i>💾</i><span><b>Backup și restaurare</b><small id="sum_data">Personaje, conversații, poze</small></span><em>›</em></button>
+        <button class="srow" data-p="jurnal"><i>🩺</i><span><b>Jurnal de erori</b><small id="sum_jurnal">De trimis când ceva nu merge</small></span><em>›</em></button>
       </div>
       <div class="updRow"><span class="hint" id="stVer"></span><button class="btn sm" id="stUpd">⟳ Caută actualizare</button></div>
     </div>
 
     <div class="panel sec" data-panel="ai" data-title="Claude și chei" hidden>
       <div class="welcome" id="stWelcome" hidden><b>Lipsește cheia Anthropic</b>Fără ea, personajele nu pot răspunde.<br><button type="button" class="btn" id="stGuide" style="margin-top:10px">Te ajut pas cu pas</button></div>
-      <h3 class="sh" style="margin-top:0">🔑 Cheile</h3>
+      <label id="stModelL">🧠 Modelul personajelor<small class="lh">Scrie replicile. Înăuntru vezi prețul și cât de bun e fiecare.</small></label>
+      <button type="button" class="mdlBtn" id="stModelBtn" aria-labelledby="stModelL stModelBtn" aria-haspopup="dialog"></button>
+      <input id="stModel" type="hidden">
+      <div id="stThinkWrap" hidden><label>Cât se gândește înainte să răspundă<small class="lh">Gândirea se plătește ca text scris.</small></label>
+      <div class="seg" id="stThink"><button data-v="low">Puțin</button><button data-v="std">Cât are nevoie</button></div></div>
+      <h3 class="sh">🔑 Cheile</h3>
       <div id="stAnt">
         <label for="stKey">Anthropic<small class="lh">Pentru conversații.</small></label>
         <input id="stKey" type="password" placeholder="sk-ant-…" autocomplete="off">
       </div>
       <label for="stRwKey">Runware<small class="lh">Pentru poze, clipuri și vocea reală.</small></label>
       <input id="stRwKey" type="password" placeholder="cheia Runware" autocomplete="off">
-      <div class="btns"><button type="button" class="btn" id="stTest">Testează conversațiile</button></div>
+      <div class="btns"><button type="button" class="btn sm" id="stTest">Testează conversațiile</button></div>
       <div class="status" id="stTestRes"></div>
-      <h3 class="sh">🧠 Modelul personajelor</h3>
-      <label id="stModelL">Scrie replicile<small class="lh">Vezi prețul și cât de bun e fiecare.</small></label>
-      <button type="button" class="mdlBtn" id="stModelBtn" aria-labelledby="stModelL stModelBtn" aria-haspopup="dialog"></button>
-      <input id="stModel" type="hidden">
-      <div id="stThinkWrap" hidden><label>Cât se gândește înainte să răspundă<small class="lh">Gândirea se plătește ca text scris.</small></label>
-      <div class="seg" id="stThink"><button data-v="low">Puțin</button><button data-v="std">Cât are nevoie</button></div></div>
       <details class="sadv smore" id="stMoreAi"><summary>⚙️ Mai multe reglaje <small>costuri, ElevenLabs</small></summary>
       <label id="stAuxL">Modelul din fundal<small class="lh">Rezumate, planuri, verificarea pozelor.</small></label>
       <button type="button" class="mdlBtn" id="stAuxBtn" aria-labelledby="stAuxL stAuxBtn" aria-haspopup="dialog"></button>
-      <label>⚡ Amestec<small class="lh">Mesajele simple le scrie modelul din fundal, mult mai ieftin. Emoția, scenele, sfaturile și pozele rămân pe modelul principal.</small></label>
-      <div class="seg" id="stSmart"><button data-v="off">Doar principal</button><button data-v="putin">Puțin</button><button data-v="echilibrat">Echilibrat</button><button data-v="mult">Mult</button></div>
-      <p class="hint">Fiecare personaj poate avea nivelul lui, din profil. Dacă o voce se schimbă de la un mesaj la altul, alege „Doar principal”.</p>
+      <label>⚡ Amestec<small class="lh">Cât scrie modelul din fundal, mult mai ieftin: doar mesajele simple. Dacă o voce se schimbă, alege „Deloc”. Se poate și pe personaj, din profil.</small></label>
+      <div class="seg" id="stSmart"><button data-v="off">Deloc</button><button data-v="putin">Puțin</button><button data-v="echilibrat">Echilibrat</button><button data-v="mult">Mult</button></div>
       <label>🧾 Câte mesaje recente primește personajul<small class="lh">Restul e în rezumat. Mai multe costă mai mult.</small></label>
       <div class="seg" id="stCtx"><button data-v="20">20</button><button data-v="30">30</button><button data-v="60">60</button></div>
       <label for="stElKey">Cheie ElevenLabs<small class="lh">Doar pentru apelurile audio cu voce ElevenLabs.</small></label>
@@ -2758,38 +2791,32 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     </div>
 
     <div class="panel sec" data-panel="img" data-title="Poze" hidden>
-      <div class="seg" id="stImg"><button data-v="none">Oprite</button><button data-v="runware">Pornite</button></div>
+      <div class="swr"><label>📸 Poze de la personaje</label><div class="seg sw" id="stImg"><button type="button" data-v="none">Oprite</button><button type="button" data-v="runware">Pornite</button></div></div>
       <div class="hint sneed" id="stImgNeed" hidden></div>
       <div id="stChatWrap">
-        <div id="stRwMain">
-          <label>Modelul pozelor<small class="lh">Klein e de vreo zece ori mai ieftin. FLUX 3 ține mai bine aceeași persoană când modifici o poză.</small></label>
-          <div class="seg" id="stPhotoModel"><button data-v="klein">⚡ Klein 9B · ~$0,003</button><button data-v="flux3">💎 FLUX 3 · ~$0,041</button></div>
-          <label>Cel mult pe zi</label>
-          <div class="seg" id="stRwCap"><button data-v="0.25">$0,25</button><button data-v="0.5">$0,50</button><button data-v="1">$1</button><button data-v="none">Fără</button></div>
-          <div class="neur" id="stRwDay" style="margin-top:8px"></div>
-        </div>
-        <label>📸 Poze spontane<small class="lh">Îți trimit singure poze.</small></label>
+        <label>Poze spontane<small class="lh">Îți trimit singure poze. „Nu-mi mai trimite poze” le oprește într-o conversație.</small></label>
         <div class="seg" id="stSpont"><button data-v="off">Niciodată</button><button data-v="rar">Rar</button><button data-v="des">Des</button></div>
         <div id="stVidMain">
-          <label>🎬 Clipuri video<small class="lh">Scurte, fără sunet, făcute din poza ei. Pe orice poză: ține apăsat → „🎬 Animează”.</small></label>
-          <div class="seg" id="stVid"><button data-v="off">Oprit</button><button data-v="cerere">La cerere</button><button data-v="on">Și când vrea ea (rar)</button></div>
+          <label>🎬 Clipuri video<small class="lh">Scurte, fără sunet. Pe orice poză: ține apăsat → „Animează”.</small></label>
+          <div class="seg" id="stVid"><button data-v="off">Oprit</button><button data-v="cerere">La cerere</button><button data-v="on">Și singură, rar</button></div>
+        </div>
+        <div id="stRwMain">
+          <label>💰 Cel mult pe zi<small class="lh">Plafonul Runware: poze, clipuri și voce.</small></label>
+          <div class="seg" id="stRwCap"><button data-v="0.25">$0,25</button><button data-v="0.5">$0,50</button><button data-v="1">$1</button><button data-v="none">Fără</button></div>
+          <div class="neur" id="stRwDay" style="margin-top:8px"></div>
+          <label>Modelul pozelor<small class="lh">FLUX 3 ține mai bine persoana când modifici o poză, dar costă de vreo zece ori mai mult.</small></label>
+          <div class="seg" id="stPhotoModel"><button data-v="klein">⚡ Klein 9B · ~$0,003</button><button data-v="flux3">💎 FLUX 3 · ~$0,041</button></div>
         </div>
       <details class="sadv smore" id="stMoreImg"><summary>⚙️ Mai multe reglaje <small>variante, cadru, clipuri, test</small></summary>
-        <label>Variante la fiecare poză<small class="lh">Cu două, rămâne cea mai apropiată de profil. Costă dublu la prima încercare. Doar pentru Klein.</small></label>
-        <div class="seg" id="stPair"><button data-v="on">Două, o aleg pe cea mai fidelă</button><button data-v="off">Una</button></div>
-        <label>🎬 Cadrul propus<small class="lh">Înainte de o poză cerută de tine vezi ce a înțeles și poți corecta.</small></label>
-        <div class="seg" id="stShotPrev"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
-        <label>👁️ Din ochii tăi<small class="lh">Când ești lângă ea în scenă, poza e din perspectiva ta, nu selfie.</small></label>
-        <div class="seg" id="stPov"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
-        <label>👥 Oamenii din viața ei<small class="lh">Poze și cu sora, prietena, colegul…</small></label>
-        <div class="seg" id="stPeople"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
+      <div class="swr"><label>Două variante la fiecare poză<small class="lh">Rămâne cea mai apropiată de profil. Dublează costul primei încercări; doar la Klein.</small></label><div class="seg sw" id="stPair"><button type="button" data-v="off">Una</button><button type="button" data-v="on">Două</button></div></div>
+      <div class="swr"><label>🎬 Cadrul propus<small class="lh">Înainte de o poză cerută, vezi ce a înțeles și poți corecta.</small></label><div class="seg sw" id="stShotPrev"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
+      <div class="swr"><label>👁️ Din ochii tăi<small class="lh">Când sunteți împreună în scenă, poza e văzută de tine, nu selfie.</small></label><div class="seg sw" id="stPov"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
+      <div class="swr"><label>👥 Oamenii din viața ei<small class="lh">Poze și cu sora, prietena, colegul…</small></label><div class="seg sw" id="stPeople"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
         <div id="stVidMore">
           <label>🎬 Calitatea și durata clipurilor</label>
-          <div class="seg" id="stVidFid" style="margin-top:6px"><button data-v="max">🎯 Fidelitate verificată</button><button data-v="eco">💰 Economic</button></div>
-          <div style="height:6px"></div>
-          <div class="seg" id="stVidQ" style="margin-top:6px"><button data-v="rapid">Ciornă</button><button data-v="clar">Standard</button></div>
-          <div style="height:6px"></div>
-          <div class="seg" id="stVidS" style="margin-top:6px"><button data-v="auto">Auto</button><button data-v="4">4 s</button><button data-v="5">5 s</button><button data-v="6">6 s</button><button data-v="7">7 s</button><button data-v="8">8 s</button></div>
+          <div class="seg" id="stVidFid"><button data-v="max">🎯 Fidelitate verificată</button><button data-v="eco">💰 Economic</button></div>
+          <div class="seg" id="stVidQ"><button data-v="rapid">Ciornă</button><button data-v="clar">Standard</button></div>
+          <div class="seg" id="stVidS"><button data-v="auto">Auto</button><button data-v="4">4 s</button><button data-v="5">5 s</button><button data-v="6">6 s</button><button data-v="7">7 s</button><button data-v="8">8 s</button></div>
           <p class="hint" id="stVidHint"></p>
         </div>
       <details class="sadv" id="stTestDet"><summary>🧪 Test</summary>
@@ -2801,82 +2828,69 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     </div>
 
     <div class="panel sec" data-panel="chat" data-title="Răspunsuri" hidden>
-      <label>🗣️ Felul de a vorbi<small class="lh">În conversațiile private. Vocea fiecăruia o vezi și o corectezi din meniul conversației → „Cum vorbește”.</small></label>
-      <div class="seg" id="stTalk"><button data-v="nou">Nou</button><button data-v="vechi">Cel dinainte</button></div>
-      <div class="btns"><button type="button" class="btn" id="stVoiceTest">🧪 Testul orb: care sună mai bine?</button></div>
-      <p class="hint" id="stVoiceInfo"></p>
       <label>Lungimea răspunsurilor</label>
       <div class="seg" id="stLen"><button data-v="scurt">Scurte</button><button data-v="mediu">Medii</button><button data-v="lung">Lungi</button></div>
-      <label>💬 Stilul conversațiilor<small class="lh">Implicit pentru conversațiile noi; fiecare îl poate schimba din meniul ei.</small></label>
-      <div class="seg" id="stChatMode"><button data-v="rp">🎭 Roleplay (*acțiuni*)</button><button data-v="chat">📱 Chat pe telefon</button></div>
-      <label>💞 Tonul apropierii<small class="lh">În conversațiile dintre adulți.</small></label>
-      <div class="seg" id="stRpStyle" aria-label="Tonul conversației"><button data-v="natural">Natural</button><button data-v="romantic">Romantic</button><button data-v="open">🔥 Deschis la flirt și intimitate</button></div>
-      <p class="hint">Alege tonul personajului. Imaginile au verificări separate, iar furnizorii își aplică regulile de conținut.</p>
-      <details class="sadv smore" id="stMoreChat"><summary>⚙️ Mai multe reglaje <small>ritm, sugestii, variante</small></summary>
-      <label>✂️ Lungimea urmează mesajul tău<small class="lh">La un mesaj scurt de-al tău, răspuns scurt.</small></label>
-      <div class="seg" id="stLenAuto"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
-      <label>⌨️ Ritm real de scris<small class="lh">„Scrie…” cât ar dura mesajul pe telefon, apoi apare întreg.</small></label>
-      <div class="seg" id="stTypeReal"><button data-v="on">Pornit</button><button data-v="off">Oprit (textul curge imediat)</button></div>
-      <label>💡 Sugestii de răspuns</label>
-      <div class="seg" id="stSugg"><button data-v="off">Doar la 💡</button><button data-v="auto">După fiecare mesaj</button></div>
+      <label>💬 Stilul conversațiilor noi<small class="lh">Roleplay are *acțiuni*. Fiecare conversație îl poate schimba din meniul ei.</small></label>
+      <div class="seg" id="stChatMode"><button data-v="rp">🎭 Roleplay</button><button data-v="chat">📱 Chat pe telefon</button></div>
+      <label>💞 Tonul apropierii<small class="lh">Doar între adulți. Flirt: primește și invitații intime. Pozele au verificările lor.</small></label>
+      <div class="seg" id="stRpStyle" aria-label="Tonul conversației"><button data-v="natural">Natural</button><button data-v="romantic">Romantic</button><button data-v="open">🔥 Flirt</button></div>
+      <details class="sadv smore" id="stMoreChat"><summary>⚙️ Mai multe reglaje <small>ritm, sugestii, voce</small></summary>
+      <div class="swr"><label>✂️ Lungimea urmează mesajul tău<small class="lh">La un mesaj scurt, răspuns scurt.</small></label><div class="seg sw" id="stLenAuto"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
+      <div class="swr"><label>⌨️ Ritm real de scris<small class="lh">„Scrie…” cât ar dura pe telefon. Oprit: textul curge imediat.</small></label><div class="seg sw" id="stTypeReal"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
+      <div class="swr"><label>💡 Sugestii după fiecare mesaj<small class="lh">Oprit: apar doar când atingi 💡.</small></label><div class="seg sw" id="stSugg"><button type="button" data-v="off">Doar la 💡</button><button type="button" data-v="auto">După fiecare mesaj</button></div></div>
       <label>↻ Butonul de sub răspuns</label>
-      <div class="seg" id="stRegen"><button data-v="off">O variantă nouă</button><button data-v="on">🎰 +2 variante la cerere</button></div>
+      <div class="seg" id="stRegen"><button data-v="off">O variantă nouă</button><button data-v="on">🎰 +2 variante</button></div>
+      <label>🗣️ Felul de a vorbi<small class="lh">În privat. Vocea fiecăruia o corectezi din meniul conversației → „Cum vorbește”.</small></label>
+      <div class="seg" id="stTalk"><button data-v="nou">Nou</button><button data-v="vechi">Cel dinainte</button></div>
+      <div class="btns"><button type="button" class="btn sm" id="stVoiceTest">🧪 Testul orb: care sună mai bine?</button></div>
+      <p class="hint" id="stVoiceInfo"></p>
       </details>
     </div>
 
     <div class="panel sec" data-panel="calls" data-title="Apeluri" hidden>
-      <label>📵 Ca un om<small class="lh">Noaptea poate dormi, la volan sau în ședință respinge și te sună ea după.</small></label>
-      <div class="seg" id="stCallReal"><button data-v="on">Pornit</button><button data-v="off">Răspunde mereu</button></div>
-      <label>📲 Te sună și ea<small class="lh">Uneori, sau când ți-a promis în conversație. O poți opri și pe personaj, din profil.</small></label>
-      <div class="seg" id="stCallIn"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
-      <label>👁️ Te vede în apelul video<small class="lh">La fiecare replică primește un cadru din camera ta. Nu se salvează. Se schimbă și din apel.</small></label>
-      <div class="seg" id="stCallSee"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
-      <p class="hint">În apelul video vezi poza ei pentru locul în care e, îi auzi vocea și vorbiți liber. Poza de apel se face o dată pentru fiecare loc, apoi se refolosește.</p>
+      <div class="swr"><label>📵 Ca un om<small class="lh">Poate dormi sau fi ocupată și te sună ea după. Oprit: răspunde mereu.</small></label><div class="seg sw" id="stCallReal"><button type="button" data-v="off">Răspunde mereu</button><button type="button" data-v="on">Pornit</button></div></div>
+      <div class="swr"><label>📲 Te sună și ea<small class="lh">Uneori, sau când ți-a promis. Se poate opri și pe personaj, din profil.</small></label><div class="seg sw" id="stCallIn"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
+      <div class="swr"><label>👁️ Te vede în apelul video<small class="lh">Primește câte un cadru din camera ta, care nu se salvează.</small></label><div class="seg sw" id="stCallSee"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
+      <p class="hint">Poza din apelul video se face o dată pentru fiecare loc, apoi se refolosește.</p>
       <details class="sadv smore" id="stMoreCalls"><summary>⚙️ Mai multe reglaje <small>întreruperi, curățenie</small></summary>
-      <label>✋ O poți întrerupe vorbind<small class="lh">Dacă vocea ei nu se mai aude cu căști Bluetooth, oprește-l; atingerea ecranului o întrerupe oricum.</small></label>
-      <div class="seg" id="stCallBarge"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
+      <div class="swr"><label>✋ O poți întrerupe vorbind<small class="lh">Oprește-l dacă nu-i mai auzi vocea în căști Bluetooth. Atingerea ecranului o întrerupe oricum.</small></label><div class="seg sw" id="stCallBarge"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
       <div id="stCallOld" style="margin-top:14px" hidden><button type="button" class="btn sm" id="stCallOldDel">🧹 Șterge clipurile vechi de apel</button><p class="hint" id="stCallOldHint"></p></div>
       </details>
     </div>
 
     <div class="panel sec" data-panel="voice" data-title="Voce" hidden>
-      <label>🎙️ Voce reală de femeie<small class="lh">HeyGen prin Runware, cu cheia Runware din telefon: în apeluri, mesaje vocale și 🔊. ~$0,004 la 1.000 de caractere. Vocea se alege după fire; o asculți și o schimbi din profil → 🎙️ Vocea.</small></label>
-      <div class="seg" id="stVoiceReal"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
+      <div class="swr"><label>🎙️ Voce reală de femeie<small class="lh">Prin Runware, în apeluri, mesaje vocale și 🔊. Circa $0,004 la 1.000 de caractere.</small></label><div class="seg sw" id="stVoiceReal"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
       <p class="hint" id="rvHint"></p>
-      <div class="btns"><button class="btn sm" id="stRvChars">🎙️ Vocea fiecărui personaj</button><button class="btn sm" id="stRvTest">🧪 Testează vocea reală</button></div>
-      <label>🔊 Citește mesajele cu voce<small class="lh">La 🔊 sau automat, cu vocea reală (dacă e pornită) sau a telefonului.</small></label>
+      <div class="btns"><button class="btn sm" id="stRvChars">🎙️ Vocea fiecărui personaj</button></div>
+      <label>🔊 Citește mesajele cu voce</label>
       <div class="seg" id="stVoice"><button data-v="off">Oprit</button><button data-v="tap">La 🔊</button><button data-v="auto">Automat</button></div>
       <label>🎤 Mesaje vocale de la personaj</label>
       <div class="seg" id="stVmsg"><button data-v="off">Niciodată</button><button data-v="rar">Rar</button><button data-v="des">Des</button></div>
-      <p class="hint" id="ttsHint">Fără voce reală (sau când Runware nu răspunde): vocea telefonului, gratuită. Tonul (mai grav / mai subțire) se alege din profilul fiecărui personaj → 🎙️ Vocea.</p>
-      <div class="btns"><button class="btn sm" id="stTtsTest">🔊 Ascultă un test</button></div>
+      <p class="hint" id="ttsHint">Fără voce reală vorbește vocea telefonului, gratuit. Tonul se alege din profilul personajului → 🎙️ Vocea.</p>
+      <details class="sadv" id="stMoreVoice"><summary>🧪 Ascultă și testează</summary>
+        <div class="btns" style="margin-top:4px"><button class="btn sm" id="stTtsTest">🔊 Ascultă un test</button><button class="btn sm" id="stRvTest">🧪 Testează vocea reală</button></div>
+      </details>
     </div>
 
     <div class="panel sec" data-panel="life" data-title="Viața personajelor" hidden>
-      <h3 class="sh" style="margin-top:0">📲 Cu tine</h3>
-      <label>💬 Îți scrie prima<small class="lh">După 8 ore de pauză.</small></label>
-      <div class="seg" id="stPro"><button data-v="off">Nu</button><button data-v="on">Da</button></div>
+      <div class="swr"><label>💬 Îți scrie prima<small class="lh">După 8 ore de pauză.</small></label><div class="seg sw" id="stPro"><button type="button" data-v="off">Nu</button><button type="button" data-v="on">Da</button></div></div>
+      <div class="swr"><label>📸 Stories<small class="lh">O poză pe zi, cel mult 3 în total, între 9 și 23. Dispar după 24 de ore.</small></label><div class="seg sw" id="stStory"><button type="button" data-v="off">Oprite</button><button type="button" data-v="on">Pornite</button></div></div>
+      <div class="swr"><label>📔 Jurnalul personajului<small class="lh">O intrare pe zi, automat.</small></label><div class="seg sw" id="stJrn"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
       <label>📱 Statusuri în Noutăți<small class="lh">Personajele postează ce fac.</small></label>
       <div class="seg" id="stFeed"><button data-v="off">Oprite</button><button data-v="text">Doar text</button><button data-v="poze">Cu poze</button></div>
-      <label>📸 Stories<small class="lh">O poză pe zi de la cele cu care vorbești; dispare după 24 de ore. Cel mult 3 pe zi, între 9 și 23.</small></label>
-      <div class="seg" id="stStory"><button data-v="off">Oprite</button><button data-v="on">Pornite</button></div>
-      <label>📔 Jurnalul personajului<small class="lh">O intrare pe zi, automat.</small></label>
-      <div class="seg" id="stJrn"><button data-v="off">Oprit</button><button data-v="on">Pornit</button></div>
-      <h3 class="sh">👯 Între ele</h3>
-      <label>👯 Viața dintre ele<small class="lh">Se cunosc, își comentează postările, își transmit mesaje, își spun veștile mari, pun la cale surprize de ziua ta. „Și cu poze”: rar, câte o poză împreună (cel mult una la 2–3 zile).</small></label>
+      <label>👯 Viața dintre ele<small class="lh">Se cunosc, își scriu, își comentează postările, îți pregătesc surprize. Cu poze: cel mult una împreună la 2–3 zile.</small></label>
       <div class="seg" id="stSocMode"><button data-v="off">Nu</button><button data-v="on">Da</button><button data-v="pics">Da, și cu poze</button></div>
-      <div class="btns" style="margin-top:8px"><button class="btn" id="stSocMap" type="button">🕸️ Harta relațiilor</button></div>
+      <div class="btns"><button class="btn sm" id="stSocMap" type="button">🕸️ Harta relațiilor</button></div>
     </div>
 
     <div class="panel sec" data-panel="me" data-title="Despre tine" hidden>
       <label for="stUser">Cum să-ți spună personajele</label>
       <input id="stUser" placeholder="ex. Costi">
-      <label for="stAbout">Despre tine (pentru toate personajele)</label>
+      <label for="stAbout">Despre tine<small class="lh">Ce știe orice personaj.</small></label>
       <textarea id="stAbout" rows="3" placeholder="ce vrei să știe orice personaj despre tine"></textarea>
-      <label for="stBday">🎂 Ziua ta de naștere (anul nu contează)</label>
+      <label for="stBday">🎂 Ziua ta de naștere<small class="lh">Îți scriu primele să-ți ureze. Anul nu contează.</small></label>
       <input id="stBday" type="date">
-      <p class="hint">În ziua ta, personajele îți scriu primele să-ți ureze.</p>
-      <label style="margin-top:14px">Poza ta (pentru pozele împreună cu personajele)</label>
+      <label style="margin-top:14px">Poza ta<small class="lh">Pentru pozele împreună.</small></label>
       <div class="mephoto"><div class="mpimg" id="stMeImg">🙂</div><div><div class="btns" style="margin-top:0"><button type="button" class="btn sm" id="stMePick">📷 Alege poza</button><button type="button" class="btn sm dan" id="stMeDel" hidden>Șterge</button></div><small id="stMeInfo">O poză clară, cu fața ta, din față. Rămâne doar în telefon și intră în backup.</small></div></div>
       <input type="file" id="fMe" accept="image/*" hidden>
     </div>
@@ -2884,19 +2898,23 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
     <div class="panel sec" data-panel="look" data-title="Aspect" hidden>
       <label>Temă</label>
       <div class="seg" id="stTheme"><button data-v="auto">Automat</button><button data-v="dark">Întunecată</button><button data-v="light">Luminoasă</button></div>
+      <label>Culori</label>
       <div class="seg" id="stPalette" aria-label="Paletă"><button data-v="classic">Clasică</button><button data-v="petrol">Crem și petrol</button></div>
       <label>Mărime text</label>
       <div class="seg" id="stFont"><button data-v="15">Mic</button><button data-v="16">Normal</button><button data-v="18">Mare</button></div>
-      <label>Efecte (inimioare, confetti, ploaie sau zăpadă după scenă)</label>
-      <div class="seg" id="stFx"><button data-v="on">Pornite</button><button data-v="off">Oprite</button></div>
-      <label>🌅 Cer viu în conversație (ora și vremea reală din orașul personajului)</label>
-      <div class="seg" id="stSky"><button data-v="on">Pornit</button><button data-v="off">Oprit</button></div>
+      <div class="swr"><label>Efecte<small class="lh">Inimioare, confetti, ploaie sau zăpadă după scenă.</small></label><div class="seg sw" id="stFx"><button type="button" data-v="off">Oprite</button><button type="button" data-v="on">Pornite</button></div></div>
+      <div class="swr"><label>🌅 Cer viu în conversație<small class="lh">Ora și vremea reală din orașul personajului.</small></label><div class="seg sw" id="stSky"><button type="button" data-v="off">Oprit</button><button type="button" data-v="on">Pornit</button></div></div>
     </div>
 
     <div class="panel sec" data-panel="cost" data-title="Consum" hidden>
+      <div class="smode">
+        <div class="smodeh"><label>Mod rapid</label><small id="stModeNow"></small></div>
+        <div class="seg" id="stMode"><button data-v="eco">🌱 Economic</button><button data-v="bal">⚖️ Echilibrat</button><button data-v="max">💎 Maxim</button></div>
+        <p class="hint" id="stModeHint"></p>
+      </div>
       <div class="cost" id="stCost"></div>
       <div id="stStat"></div>
-      <p class="hint">E o estimare făcută din tokenii raportați de Anthropic, nu factura oficială. Prețul unui model îl poți corecta din Claude și chei → Modelele de text.</p>
+      <p class="hint">E o estimare făcută din tokenii raportați de Anthropic, nu factura oficială. Prețul unui model îl poți corecta din Claude și chei → Modelul personajelor.</p>
       <div class="btns"><button type="button" class="btn sm" id="stCostReset">Resetează contorul</button></div>
     </div>
 
@@ -2912,27 +2930,24 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
       <div class="seg" id="stBkAuto"><button data-v="folder">Folder</button><button data-v="dl">Descărcări</button><button data-v="off">Oprit</button></div>
       <p class="hint" id="stAutoInfo"></p>
       <p class="hint" id="stAutoHint"></p>
-      <div class="btns"><button type="button" class="btn" id="stAutoNow">Salvează acum</button><button type="button" class="btn" id="stAutoDir">Alt folder</button><button type="button" class="btn" id="stAutoAgain">Ia-o de la capăt</button></div>
-      <label style="margin-top:16px">Copie în afara telefonului</label>
+      <div class="btns"><button type="button" class="btn sm" id="stAutoNow">Salvează acum</button><button type="button" class="btn sm" id="stAutoDir">Alt folder</button><button type="button" class="btn sm" id="stAutoAgain">Ia-o de la capăt</button></div>
+      <label>Copie în afara telefonului</label>
       <p class="hint" id="stBkInfo"></p>
-      <div class="btns"><button type="button" class="btn" id="stSend">📤 Trimite ce e nou (Drive, e-mail…)</button><button type="button" class="btn" id="stOutAgain">Ia-o de la capăt</button></div>
-      <label style="margin-top:16px">Restaurare</label>
-      <div class="btns" style="margin-top:0"><button type="button" class="btn" id="stImport">⬆ Restaurează</button><button type="button" class="btn" id="stLost">Caută poze fără conversație</button></div>
-      <p class="hint">Alege toate fișierele „Taifas” pe care le ai. Backup-ul conține personajele, conversațiile și pozele. Cheile API nu intră în el.</p>
-      <p class="hint" id="stSpace"></p>
-      <details class="sadv"><summary>Backup complet și altele</summary>
-        <div class="btns"><button type="button" class="btn" id="stExport">⬇ Un singur fișier cu tot</button><button type="button" class="btn" id="stExportShare">📤 Trimite-l</button></div>
+      <div class="btns"><button type="button" class="btn sm" id="stSend">📤 Trimite ce e nou (Drive, e-mail…)</button><button type="button" class="btn sm" id="stOutAgain">Ia-o de la capăt</button></div>
+      <label>Restaurare<small class="lh">Alege toate fișierele „Taifas” pe care le ai. Cheile API nu sunt în ele.</small></label>
+      <div class="btns"><button type="button" class="btn sm" id="stImport">⬆ Restaurează</button></div>
+      <details class="sadv" id="stMoreData"><summary>Backup complet și altele <small>import, poze</small></summary>
+        <div class="btns"><button type="button" class="btn sm" id="stExport">⬇ Un singur fișier cu tot</button><button type="button" class="btn sm" id="stExportShare">📤 Trimite-l</button></div>
         <p class="hint" id="stFullInfo"></p>
-        <label>Amintire pe Acasă</label>
-        <div class="seg" id="stBkEvery"><button data-v="week">Pornită</button><button data-v="off">Oprită</button></div>
-        <p class="hint">După 7 zile fără nicio copie. Cu backup-ul automat pornit, după 30 de zile fără o copie în afara telefonului.</p>
-        <div class="btns"><button type="button" class="btn" id="stCardImp">📥 Importă un personaj (JSON sau card)</button></div>
+      <div class="swr"><label>Amintire pe Acasă<small class="lh">După 7 zile fără nicio copie. Cu backup-ul automat pornit: după 30 de zile fără una în afara telefonului.</small></label><div class="seg sw" id="stBkEvery"><button type="button" data-v="off">Oprită</button><button type="button" data-v="week">Pornită</button></div></div>
+        <div class="btns"><button type="button" class="btn sm" id="stCardImp">📥 Importă un personaj (JSON sau card)</button><button type="button" class="btn sm" id="stLost">Caută poze fără conversație</button></div>
       </details>
       <input type="file" id="stImpFile" accept=".zip,.json,application/zip,application/json" multiple hidden>
       <input type="file" id="stCardFile" accept=".json,application/json" hidden>
       <details class="sadv sdanger"><summary>⚠️ Zona periculoasă</summary>
         <div class="btns"><button type="button" class="btn dan" id="stWipe">Șterge tot</button></div>
       </details>
+      <p class="hint" id="stSpace"></p>
     </div>
   </div></div>
 </section>
@@ -2945,55 +2960,55 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </section>
-<script src="jurnal.js?v=17.75.0"></script>
-<script src="native.js?v=17.75.0"></script>
-<script src="conversation-core.js?v=17.75.0"></script>
-<script src="memory-core.js?v=17.75.0"></script>
-<script src="app.js?v=17.75.0"></script>
-<script src="app-pastrare.js?v=17.75.0"></script>
-<script src="app-modele.js?v=17.75.0"></script>
-<script src="app-poze.js?v=17.75.0"></script>
-<script src="app-intentie.js?v=17.75.0"></script>
-<script src="app-fidelitate.js?v=17.75.0"></script>
-<script src="app-cerere.js?v=17.75.0"></script>
-<script src="app-grupuri.js?v=17.75.0"></script>
-<script src="app-conversatie.js?v=17.75.0"></script>
-<script src="app-studio.js?v=17.75.0"></script>
-<script src="app-mesaje.js?v=17.75.0"></script>
-<script src="app-profil.js?v=17.75.0"></script>
-<script src="app-apel.js?v=17.75.0"></script>
-<script src="app-editor.js?v=17.75.0"></script>
-<script src="app-backup.js?v=17.75.0"></script>
-<script src="app-voce.js?v=17.75.0"></script>
-<script src="app-memorie.js?v=17.75.0"></script>
-<script src="app-pornire.js?v=17.75.0"></script>
-<script src="app-clipuri.js?v=17.75.0"></script>
-<script src="app-scena.js?v=17.75.0"></script>
-<script src="app-logica.js?v=17.75.0"></script>
-<script src="app-legaturi.js?v=17.75.0"></script>
-<script src="app-infatisare.js?v=17.75.0"></script>
-<script src="app-corp.js?v=17.75.0"></script>
-<script src="app-tinuta.js?v=17.75.0"></script>
-<script src="app-context.js?v=17.75.0"></script>
-<script src="app-apropiere.js?v=17.75.0"></script>
-<script src="app-credit.js?v=17.75.0"></script>
-<script src="app-scrise.js?v=17.75.0"></script>
-<script src="app-vorba.js?v=17.75.0"></script>
-<script src="app-android.js?v=17.75.0"></script>
-<script src="app-portrete.js?v=17.75.0"></script>
-<script src="app-import.js?v=17.75.0"></script>
-<script src="app-vizor.js?v=17.75.0"></script>
-<script src="app-setari.js?v=17.75.0"></script>
-<script src="factory-core.js?v=17.75.0"></script>
-<script src="worlds-core.js?v=17.75.0"></script>
-<script src="factory-life.js?v=17.75.0"></script>
-<script src="catalog-core.js?v=17.75.0"></script>
-<script src="catalog.js?v=17.75.0"></script>
-<script src="worlds.js?v=17.75.0"></script>
-<script src="backup-zip.js?v=17.75.0"></script>
-<script src="living-core.js?v=17.75.0"></script>
-<script src="evenimente-core.js?v=17.75.0"></script>
-<script src="evenimente.js?v=17.75.0"></script>
-<script src="pregatire.js?v=17.75.0"></script>
-<script src="community.js?v=17.75.0"></script></body>
+<script src="jurnal.js?v=17.76.0"></script>
+<script src="native.js?v=17.76.0"></script>
+<script src="conversation-core.js?v=17.76.0"></script>
+<script src="memory-core.js?v=17.76.0"></script>
+<script src="app.js?v=17.76.0"></script>
+<script src="app-pastrare.js?v=17.76.0"></script>
+<script src="app-modele.js?v=17.76.0"></script>
+<script src="app-poze.js?v=17.76.0"></script>
+<script src="app-intentie.js?v=17.76.0"></script>
+<script src="app-fidelitate.js?v=17.76.0"></script>
+<script src="app-cerere.js?v=17.76.0"></script>
+<script src="app-grupuri.js?v=17.76.0"></script>
+<script src="app-conversatie.js?v=17.76.0"></script>
+<script src="app-studio.js?v=17.76.0"></script>
+<script src="app-mesaje.js?v=17.76.0"></script>
+<script src="app-profil.js?v=17.76.0"></script>
+<script src="app-apel.js?v=17.76.0"></script>
+<script src="app-editor.js?v=17.76.0"></script>
+<script src="app-backup.js?v=17.76.0"></script>
+<script src="app-voce.js?v=17.76.0"></script>
+<script src="app-memorie.js?v=17.76.0"></script>
+<script src="app-pornire.js?v=17.76.0"></script>
+<script src="app-clipuri.js?v=17.76.0"></script>
+<script src="app-scena.js?v=17.76.0"></script>
+<script src="app-logica.js?v=17.76.0"></script>
+<script src="app-legaturi.js?v=17.76.0"></script>
+<script src="app-infatisare.js?v=17.76.0"></script>
+<script src="app-corp.js?v=17.76.0"></script>
+<script src="app-tinuta.js?v=17.76.0"></script>
+<script src="app-context.js?v=17.76.0"></script>
+<script src="app-apropiere.js?v=17.76.0"></script>
+<script src="app-credit.js?v=17.76.0"></script>
+<script src="app-scrise.js?v=17.76.0"></script>
+<script src="app-vorba.js?v=17.76.0"></script>
+<script src="app-android.js?v=17.76.0"></script>
+<script src="app-portrete.js?v=17.76.0"></script>
+<script src="app-import.js?v=17.76.0"></script>
+<script src="app-vizor.js?v=17.76.0"></script>
+<script src="app-setari.js?v=17.76.0"></script>
+<script src="factory-core.js?v=17.76.0"></script>
+<script src="worlds-core.js?v=17.76.0"></script>
+<script src="factory-life.js?v=17.76.0"></script>
+<script src="catalog-core.js?v=17.76.0"></script>
+<script src="catalog.js?v=17.76.0"></script>
+<script src="worlds.js?v=17.76.0"></script>
+<script src="backup-zip.js?v=17.76.0"></script>
+<script src="living-core.js?v=17.76.0"></script>
+<script src="evenimente-core.js?v=17.76.0"></script>
+<script src="evenimente.js?v=17.76.0"></script>
+<script src="pregatire.js?v=17.76.0"></script>
+<script src="community.js?v=17.76.0"></script></body>
 </html>

@@ -1361,6 +1361,12 @@ function sheet(opts){
   openSheet(opts.map((o, k) => `<button class="opt ${o[3] || ''}" data-k="${k}"><i>${o[0]}</i>${esc(o[1])}</button>`).join(''));
   $$('.sheet .opt').forEach(b => b.onclick = () => { closeSheet(); opts[+b.dataset.k][2](); });
 }
+/* 17.76: meniu pe grupe. Un rând: [icon, nume scurt, ce face, clasă, numele întreg, ce e ales acum]; `g` = dale, altfel listă. */
+function menuSheet(groups){
+  const all = [], put = (o, tile) => { const k = all.push(o) - 1; return `<button class="opt ${o[3] || ''}" data-k="${k}"${o[4] ? ` aria-label="${esc(o[4])}"` : ''}><i>${o[0]}</i><span>${esc(o[1])}</span>${!tile && o[5] ? `<em>${esc(o[5])}</em>` : ''}</button>`; };
+  openSheet(groups.filter(g => g.o.length).map(g => `${g.h ? `<h5 class="mnH">${esc(g.h)}</h5>` : ''}<div class="${g.g ? 'mnG' : 'mnL'}">${g.o.map(o => put(o, g.g)).join('')}</div>`).join(''));
+  $$('.sheet .opt').forEach(b => b.onclick = () => { closeSheet(); all[+b.dataset.k][2](); });
+}
 function confirmSheet(text, okLabel, fn){
   openSheet(`<h4>${esc(text)}</h4><div class="pad btns"><button class="btn" data-close>Renunță</button><button class="btn pri" id="shOk">${esc(okLabel)}</button></div>`);
   $('#shOk').onclick = () => { closeSheet(); fn(); };

@@ -323,7 +323,7 @@ async function openGroup(id, push = true){
   await DB.set('grp:' + id,gchat);
   grp = g; cur = null; chat = null; gReply = null; $('#gReplyBar').hidden = true;
   if(g.unread){ g.unread = 0; saveGroups(); }
-  renderGroup(true); show('vGroup', push);
+  show('vGroup', push); renderGroup(true);   // 17.76: întâi se arată, apoi se umple și se derulează (ca la conversații); altfel Chrome putea îngheța ecranul
   if(gMembers(g).length < 2) setTimeout(() => toast('În grup a rămas ' + (gMembers(g).length ? 'un singur personaj' : 'niciun personaj') + '. Adaugă altele din 👥.', 4000), 400);   // 9.57: după ștergerea unui personaj
   if(push) history.replaceState({v:'vGroup', g:id}, '');
   const q = g.pendingQ; if(q && !gbusy){ delete g.pendingQ; saveGroups(); setTimeout(() => { if(grp === g && !gbusy) gRespond(q.text, false, false, {bomb:q.bomb}).catch(e => jErr(e,'openGroup')); }, 500); return; }   // 9.57: mesajul tău rămas fără răspuns
