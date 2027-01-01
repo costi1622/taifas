@@ -1,7 +1,7 @@
 /* Taifas 2 — service worker
    Pagina vine din rețea întâi (versiunea nouă se vede imediat), cache-ul e doar plasă offline.
    API-urile și orice alt domeniu trec direct la rețea. */
-const VER = '17.72.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
+const VER = '17.73.0';                 // scris de tools/sync-version.mjs din version.json — nu edita manual
 const CACHE = 'taifas2-' + VER;
 // 17.24.1: modelele din vendor/ (~45 MB) au cache propriu, păstrat între versiuni; amprenta se schimbă doar când se schimbă fișierele
 const VENDOR = '86760a5c71';                    // scris de tools/sync-version.mjs — nu edita manual

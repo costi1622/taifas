@@ -22,11 +22,12 @@ const ROM_ROOM = {
   sofa:[/\b(?:canapea\w*|sofa|couch)\b/, 'on the sofa in the living room'],
   chair:[/\b(?:fotoliu\w*|armchair)\b/, 'in an armchair'],
   glass:[/\b(?:geam\w*|fereastr\w*|window)\b/, 'by the window'],
-  bath:[/\b(?:baie|bathroom|dus|shower)\b/, 'in the bathroom'],
+  bath:[/\b(?:baie|bathroom|shower|(?:la|sub|dupa|un|fac|faci|facut|fac un|din) dus(?:ul)?)\b/, 'in the bathroom'],
   living:[/\b(?:living|sufragerie)\b/, 'in the living room'],
   kitchen:[/\b(?:bucatarie|kitchen)\b/, 'in the kitchen'],
   bedroom:[/\b(?:dormitor\w*|bedroom)\b/, 'in the bedroom']
 };
+const ROM_OUT = /\b(?:plaj\w*|la mare|malul|marii|beach|sea(?:side)?|parc(?:ul)?|park|padure\w*|forest|munt\w*|mountain\w*|strad\w*|street|oras(?:ul)?|city|restaurant\w*|cafene\w*|cafe|terasa|terrace|rooftop|gradin\w*|garden|curte\w*|balcon\w*|balcony|masina|car|lac(?:ul)?|lake|camp(?:ul)?|field|pod(?:ul)?|piata|nunt\w*|wedding|petrecere\w*|party|concert\w*|teatru\w*|afara|outside|outdoors?|sala (?:de sport|de fitness)|la sala|gym|birou\w*|office|magazin\w*|shop|tren\w*|avion\w*|aeroport\w*|biseric\w*|piscin\w*|pool)\b/;
 const ROM_LIGHT = {
   dawn:[/\b(?:dimineata|rasarit|morning|sunrise)\b/, 'soft early morning light'],
   candle:[/\b(?:lumanari\w*|candle\w*)\b/, 'soft candlelight and gentle fill on the face'],
@@ -48,16 +49,37 @@ const romPick = (map, list, idx=0) => {
   }
   return '';
 };
-const ROM_DIRECT = /\b(?:boudoir|intim[ae]?|romantic[ae]?|senzual[ae]?|dupa dus|sub cearsaf\w*|de noapte|doar pentru (?:noi|mine))\b/;
+const ROM_DIRECT = /\b(?:boudoir|intim[ae]?|romantic[ae]?|senzual[ae]?|dupa dus|sub cearsaf\w*|(?:camas\w*|rochi\w*|tinut\w*|haine\w*) (?:ta |mea )?de noapte|doar pentru (?:noi|mine))\b/;
 const ROM_STOP = /\b(?:nu (?:mai )?(?:vreau|trimite|imi trimite|face|pot|doresc)|nu[- ]mi (?:mai )?trimite|fara poze|nu acum|m-am razgandit|mai bine nu|prefer sa nu|stop|no photos?|do not send)\b/;
-const romWear = s => romPick(ROM_WEAR,[s.replace(/\b(?:pantaloni\w* de pijama|pajama pants)\b/g,'trousers')],1);
-const photoComment=s=>/\b(?:poza (?:aia|aceea|ta|trecuta|de ieri)|pozele tale|ultima (?:poza|fotografie)|imi place (?:mult )?poza|ce (?:frumoasa|draguta|superba) (?:e |este )?(?:poza|fotografia)|mersi (?:de|pentru) poza|multumesc (?:de|pentru) poza)\b/.test(s) && !/\b(?:trimite|alta poza|inca o|mai vreau|mai faci)\b/.test(s);
+// 17.73: sutienul sport, „in body-hugging dress” și „body language” nu sunt lenjerie
+const romWear = s => romPick(ROM_WEAR,[s.replace(/\b(?:pantaloni\w* de pijama|pajama pants)\b/g,'trousers').replace(/\bsports? bras?\b|\bbustier\w* (?:de )?sport\b/g,'sports top').replace(/\bbody[- ](?=hugging|con\b|language|facing|turned|position|angled|relaxed|slightly)/g,'figure ')],1);
+/* 17.73: refuzul și cererea se citesc pe bucăți de propoziție, ultima hotărăște. Înainte, orice „nu” sau „fără” aflat la cel mult 40 de
+   litere de „poză” era refuz („Fără glumă, trimite-mi o poză”), iar pozele spontane se opreau de tot în firul acela. */
+const PH_N = '(?:poz(?:a|e|ele|ei|elor)|foto\\w*|selfie\\w*|imagin\\w*|photos?|pictures?)';
+const PH_NO = new RegExp('(?<!\\bde ce )\\b(?:sa nu(?: |-)?(?:mi |imi )?(?:mai )?(?:trimiti|faci) (?:alte |nicio |nici |o )?'+PH_N+'|nu(?: |-)?(?:mi |imi )?(?:mai |vreau |doresc |sa |imi |mi |primesc |trimite |trimit |face |facem |fa |alte |nicio |nici |o ){1,7}'+PH_N+'|(?:fara|gata cu|ajunge cu|opreste|termina cu|destul cu) (?:alte |nicio |o |mai multe )?'+PH_N+'(?! de fundal)|nu (?:mai )?(?:vreau|doresc|trimite)[^.!?,;]{0,30}(?:intim\\w*|romantic\\w*)|(?:stop|no(?: more)?) '+PH_N+'|do not send|don.t send|nu(?:-mi)? mai trimite nimic)\\b');
+const PH_YES = new RegExp('\\b(?:trimite|trimiti|trimite-mi|fa|fa-mi|faci|face|da-mi|dai|vreau|as vrea|arata-mi|mi-ar placea|astept|pot sa vad|poti|send|take|show)\\b[^.!?;]{0,60}\\b'+PH_N+'\\b|\\b(?:trimite|trimiti|trimite-mi|fa|fa-mi|faci|vreau|da-mi|send me) (?:si |iar |mai |te rog |acum )*(?:una|alta|inca una|another|one)\\b');
+const phParts = s => String(s || '').split(/[.!?;,\n]+|\s+(?:dar|insa|ci|si|but|and)\s+/).filter(Boolean);
+const photoRefused = s => { let no = false; for(const p of phParts(s)){ if(PH_NO.test(p)) no = true; else if(PH_YES.test(p)) no = false; } return no; };
+const photoAgain = s => phParts(s).some(p => PH_YES.test(p) && !PH_NO.test(p));
+// personajul refuză poza: nu a pus-o în mesaj și o spune („nu pot să cred” nu e refuz)
+const CHAR_NO = /\bnu (?:mai )?(?:vreau|pot|doresc)(?: acum| azi| inca)?(?=\s*(?:[.!,;?…]|$))|\bnu (?:mai |prea |iti |ti |o |pot |vreau |am cum |am chef |sa |sa-ti |sa iti )*(?:trimit|fotografiez|pozez|fac (?:poz|foto|selfie|una))|\b(?:nu acum|nu azi|nu astazi|nu inca|nu e momentul|mai bine nu|m-am razgandit|prefer sa nu|lasa pe alta data|nu (?:ma simt|sunt) (?:in stare|pregatit\w*|aranjat\w*)|nu am chef|nu sunt de acord|not now|i don.t want)\b/;
+const charRefused = (ch, m) => !!m && !(ch?.nextShot?.mid === m.id && m.id) && !PHOTO_PROMISE.test(m.text || '') && (CHAR_NO.test(wardSaid(m)) || photoRefused(wardSaid(m)));
+/* Cererea ține de răspunsul acesta: e în ultimul tău mesaj, ai trimis mai multe la rând, sau personajul abia acum pune poza promisă. */
+function photoFresh(ch, m){
+  const ask = photoAsk(ch, m); if(!ask) return '';
+  const i = ch.msgs.indexOf(m), before = i < 0 ? ch.msgs : ch.msgs.slice(0, i);
+  for(let k = before.length - 1; k >= 0; k--){ const x = before[k]; if(x.role === 'ai' && !x.pendingImg) break; if(x.role === 'user' && x.text && !x.err && x.text.trim().slice(0, 900) === ask) return ask; }
+  return m?.text && (PHOTO_PROMISE.test(m.text) || ch.nextShot?.mid === m.id) ? ask : '';
+}
+const photoComment=s=>/\b(?:am (?:gasit|vazut|primit|pus|sters) (?:o |niste |si |acum )*(?:poza|poze|fotografie|fotografii)|ma uit(?:am)? la (?:poze\w*|poza\w*|o poza|fotografi\w*)|ti-am trimis (?:o |si )?(?:poza|poze)|poza (?:aia|aceea|ta|trecuta|de ieri)|pozele tale|ultima (?:poza|fotografie)|imi place (?:mult )?poza|ce (?:frumoasa|draguta|superba) (?:e |este )?(?:poza|fotografia)|mersi (?:de|pentru) poza|multumesc (?:de|pentru) poza)\b/.test(s) && !/\b(?:trimite|alta poza|inca o|mai vreau|mai faci)\b/.test(s) && !photoAgain(s);
 const romSpecial = s => ['set','body','gown'].includes(romWear(s)) || ROM_DIRECT.test(s);
 const ROM_ASK = /\b(?:te vad|poza|poze|foto|fotograf\w*|selfie|pictures?|photos?|arata[- ]mi(?: cum)?|show me)\b/;
 const romNoPhoto = s => ROM_STOP.test(s) || /\b(?:nu vreau sa|nu trimit|nu ma simt|nu sunt pregatit\w*|nu am chef|nu sunt de acord|nu astazi|nu e momentul|nu as vrea|n-as vrea|lasa pe alta data|not now|i don.t want)\b/.test(s);
 const romUnsafe = s => exposureMode(s)!=='clothed' || /\b(?:transparent\w*|see.through|sheer|goala|dezbrac\w*)\b/.test(romNorm(s));
 const romLocal = message => Object.assign(new Error(message), {photoKind:'local'});
 const ROM_COVER = 'Pentru o fotografie romantică, alege lenjerie opacă, o cămașă de noapte sau un halat închis.';
+// „romantic” fără haine de noapte, lenjerie sau cadru intim: o poză obișnuită, doar cu altă atmosferă
+const romPlain = s => !['set','body','gown','robe','sheet','pj'].includes(romWear(s)) && !/\b(?:boudoir|intim\w*|senzual\w*|dupa dus|sub cearsaf\w*|doar pentru (?:noi|mine))\b/.test(s);
 function romIntent(c, ch, exclude, base=null, proposal=null){
   const list = [];
   for(let i=ch.msgs.length-1; i>=0 && list.length<9; i--){
@@ -75,8 +97,14 @@ function romIntent(c, ch, exclude, base=null, proposal=null){
   const own=proposal ? '' : romWear(ask);
   const generic=!own && !/\b(?:imbracat\w*|blugi|fusta|portret|doar fata|normal\w*|obisnuit\w*|fara lenjerie|no lingerie|fully clothed)\b/.test(ask);
   if(!proposal && !romSpecial(ask) && !(generic && privateWear(current))) return null;
-  if(romNoPhoto(ask) || answer.some(romNoPhoto)) return {stop:true};
+  if(photoRefused(ask) || romNoPhoto(ask) && !photoAgain(ask) || list.slice(0,i).some(m=>charRefused(ch,m))) return {stop:true};
   if(romUnsafe(ask)) return {blocked:true};
+  if(!proposal && romPlain(ask) && !privateWear(current) && clearlyAdultCharacter(c) && intimOk(c)){   // 17.73: „poză romantică la mare” ieșea în dormitor, iar „cu noi doi la cină” era refuzată
+    if(/\b(?:impreuna|amando\w*|ambele|cu noi|noi doi|noi doua|together|couple)\b/.test(ask)) return null;
+    if(!romAdult(c)) return null;   // personaj adult desenat sau de duo: poza obișnuită, ca înainte
+    const note0=ch.nextShot?.mid && ch.nextShot.mid===lastSaid(ch)?.id ? romNorm(ch.nextShot.t) : '', fr0=frameFresh(ch);
+    for(const s of [ask,note0,...answer,romNorm(fr0?.loc),...recent]){ if(ROM_OUT.test(s)) return null; if(romPick(ROM_ROOM,[s])) break; }
+  }
   if(!proposal && /\b(?:impreuna|amando\w*|ambele|cu mine|cu noi|cu voi|together|couple)\b/.test(ask)) return {multiple:true};
   const said=lastSaid(ch), note=said?.id && ch.nextShot?.mid===said.id ? romNorm(ch.nextShot.t) : '';
   const wear=own || (!proposal && ask.includes('dupa dus')?'robe':'') || base?.wear || current?.wear || romWear(note) || 'gown';
@@ -238,41 +266,51 @@ function wardrobeText(w){
   const lower=ROM_TOP.includes(w.wear) ? [color(w.bottomColor),Object.hasOwn(ROM_BOTTOM,w.bottom)?w.bottom:w.wear==='shirt'?'sleep shorts':'trousers'].filter(Boolean).join(' ') : '';
   return upper+(w.lace?', lace trim over opaque lining':'')+(w.skirt?', with a knee-length skirt':'')+(lower?' and '+lower:'');
 }
+// plecat de acasă: hainele de casă nu mai sunt valabile; la sală, la înot sau la nuntă nu mai e valabilă nicio ținută veche
+const WARD_OUT=/\b(?:am ajuns|am plecat|am iesit|ies(?:im)? (?:la|in|pe)|sunt (?:afara|la|in|pe)|suntem (?:la|in|pe|afara)) ?(?:acum |deja )?(?:la |in |pe )?(?:afara|plaj\w*|mare|parc\w*|oras\w*|strad\w*|restaurant\w*|cafene\w*|birou\w*|serviciu|munca|magazin\w*|teras\w*|piat\w*|munte\w*|tren\w*|autobuz\w*|masin\w*|petrecere\w*|nunt\w*|concert\w*|sala|piscin\w*|bazin\w*|inot)\b/;
+const WARD_NEW=/\b(?:(?:la|in|din|de la|spre) (?:sala|mare|nunt\w*|petrecere\w*|inot)|piscin\w*|bazin\w*|plaj\w*)\b/;
+const ROM_COLOR_RO={gray:'gri',turquoise:'turcoaz',beige:'bej',yellow:'galben',brown:'maro',navy:'bleumarin',black:'negru',white:'alb',red:'roșu',burgundy:'vișiniu',pink:'roz',blue:'albastru',green:'verde',purple:'mov'};
+const ROM_BOTTOM_RO={jeans:'blugi',skirt:'fustă',leggings:'colanți',shorts:'pantaloni scurți',trousers:'pantaloni'};
+const wardrobeRo=w=>[ROM_WEAR[w.wear][0].toLowerCase()+(ROM_COLOR_RO[w.color]?' (culoare: '+ROM_COLOR_RO[w.color]+')':''),
+  ROM_TOP.includes(w.wear) && ROM_BOTTOM_RO[w.bottom]?ROM_BOTTOM_RO[w.bottom]+(ROM_COLOR_RO[w.bottomColor]?' (culoare: '+ROM_COLOR_RO[w.bottomColor]+')':''):''].filter(Boolean).join(', ');
 const wardrobeReset=/\b(?:a doua zi|ziua urmatoare|alta zi|peste cateva zile|next day|next morning|schimbam scena|scena noua|a trecut o zi)\b/;
 const wardSaid=m=>romNorm(stripMood(m?.text || '')).replace(/„[^”]*”|"[^"]*"|«[^»]*»/g,'');
 function wardrobeOf(ch,exclude){
-  const now=Date.now();
+  const now=Date.now(); let out='', shot=false;   // shot = o poză mai nouă, fără haine citite: lenjeria pomenită înaintea ei nu mai e sigură
+  const keep=w=>w && shot && privateWear(w) ? null : w && out && (out==='new' || ['gown','robe','sheet','pj','set','body'].includes(w.wear)) ? null : w;
   for(let i=ch.msgs.length-1;i>=Math.max(0,ch.msgs.length-80);i--){
     const m=ch.msgs[i];
     if(m===exclude || m.err || m.pendingImg || m.guest || m.via) continue;
     if(m.ts && now-m.ts>12*36e5 || m.role==='sys') break;
     if(m.role==='ai' && m.img && !m.together && !m.people && m.who==null){
-      if(m.romScene && Object.hasOwn(ROM_WEAR,m.romScene.wear)) return {...m.romScene,photo:true};
+      if(m.romScene && Object.hasOwn(ROM_WEAR,m.romScene.wear)) return keep({...m.romScene,photo:true});
       const g=romNorm(m.garm || m.wear), key=romWear(g);
-      if(key && !romUnsafe(g)) return {...wardrobeParts(g,key),photo:true};
+      if(key && !romUnsafe(g)) return keep({...wardrobeParts(g,key),photo:true});
       if(g) break;
+      shot=true;
     }
     const s=wardSaid(m);
     const lines=s.split(/[.!?;\n]|,\s*(?=dar |iar |acum )/).reverse();
     for(const line of lines){
       if(wardrobeReset.test(line) && !romWear(line)) return null;
-      if(/\b(?:maine|ieri|mai tarziu|as purta|as pune|poate|daca|voi purta|o sa|vreau sa|iti place|ai vrea|sa port|nu port|n-am pe mine|nu sunt in|nu mi-am|yesterday|tomorrow|would wear)\b/.test(line)) continue;
-      const hit=m.role==='ai' ? /\b(?:port|am pe mine|sunt (?:imbracata? )?in|stau in|mi-am pus|imi pun|m-am (?:imbracat|schimbat) (?:cu|in)|ma imbrac (?:cu|in)|am ramas in|raman in|wearing|i put on)\b/.exec(line) :
+      if(/\b(?:maine|ieri|mai tarziu|as purta|as pune|poate|daca|voi purta|o sa|vreau sa|iti place|ai vrea|sa port|as vrea|mi-ar plac\w*|abia astept|cand (?:port|ma|te)|de obicei|mereu|intotdeauna|niciodata|sa te vad|imi place sa|nu port|n-am pe mine|nu sunt in|nu mi-am|yesterday|tomorrow|would wear)\b/.test(line)) continue;
+      const hit=m.role==='ai' ? /\b(?:port|am pe mine|sunt (?:imbracata? )?in|stau in|mi-am pus|mi-am luat(?: pe mine)?|imi pun|m-am (?:imbracat|schimbat) (?:cu|in)|ma imbrac (?:cu|in)|am ramas in|raman in|wearing|i put on)\b/.exec(line) :
         /\b(?:te-ai (?:imbracat|schimbat) in|te vad (?:imbracata )?in|esti imbracata in|ai pe tine|\*te imbraci in)\b/.exec(line);
       if(hit){
         const part=line.slice(hit.index+hit[0].length).trim().split(/\b(?:tu porti|iar tu|dar tu|tu ai|si tu porti|iar el|iar ea|si maine|iar maine)\b/)[0], key=romWear(part);
         if(romUnsafe(part)) return null;
-        if(key) return wardrobeParts(part,key);
+        if(key) return keep(wardrobeParts(part,key));
         if(WEAR_RO.test(part)) return null;
       }
+      if(m.role==='ai' && !out && WARD_OUT.test(line)) out=WARD_NEW.test(line)?'new':'out';
       if(m.role==='ai' && /\b(?:mi-am dat jos|mi-am scos|m-am schimbat|ma schimb|am scos|nu mai port|imi dau jos)\b/.test(line)) return null;
     }
     if(m.role==='ai'){
       const tag=[...String(m.text||'').matchAll(FRAME_RE)].pop();
       const f=tag?parseFrame(tag[1],m.id):m.id && ch.frame?.mid===m.id?frameFresh(ch):null;
       if(f?.out){
-        const out=romNorm(f.out), key=romWear(out);
-        return key && !romUnsafe(out)?wardrobeParts(out,key):null;
+        const worn=romNorm(f.out), key=romWear(worn);
+        return key && !romUnsafe(worn)?keep(wardrobeParts(worn,key)):null;
       }
     }
     if(wardrobeReset.test(s)) break;
@@ -281,6 +319,7 @@ function wardrobeOf(ch,exclude){
 }
 function everydayWear(ch,exclude,request){
   if(OUTFIT_ASKED.test(wearNorm(request)) && !/aceeasi tinuta|aceleasi haine|same outfit/.test(romNorm(request))) return '';
+  if(WARD_NEW.test(romNorm(request))) return '';   // „poza de la piscină” nu se face în hainele de acasă
   const w=wardrobeOf(ch,exclude);
   return w && !privateWear(w) && w.wear!=='sheet'?wearList(wardrobeText(w)):'';
 }
@@ -289,14 +328,14 @@ function everydayWear(ch,exclude,request){
 const ROM_WARM=/\b(?:te iubesc|si eu te iubesc|mi[- ](?:e|a fost) dor de tine|mi-a fost dor|mi-e dor|te sarut|te pup|te strang in brate|te tin in brate|te imbratisez|ma cuibaresc|te alint|te ador|te sarut si eu|mi-ai lipsit|imi lipsesti|te iau in brate|iti dau un sarut|iubit(?:o|ule|a mea|ul meu)|dragostea mea|sufletul meu|i love you|i miss you|kiss you|hug you)\b|😘|🥰/;
 const ROM_PRIVATE=/\b(?:doar (?:noi|tu si eu)|numai noi|intre noi|singur[ai]? (?:acasa|in camera)|acasa|in dormitor|in pat|pe canapea|in sufragerie|at home|in bed|bedroom|just us)\b/;
 const ROM_PAUSE=/\b(?:nu (?:mai |prea )?(?:vreau|pot|acum|sunt singur\w*|sunt acasa|te iubesc|e cazul|te sarut|azi)|fara poze|nu[- ]mi|opreste\w*|mai tarziu|lasa-ma|te rog nu|nu e momentul|nu am intimitate|la (?:munca|serviciu|birou|scoala|masa cu)|birou|sedinta|colegi\w*|lume|musafiri\w*|oaspeti\w*|copi[il]\w*|familia|parintii|minor\w*|scoala|pe strada|public\w*|autobuz|metrou|restaurant|cafenea|magazin|conduc|spital|bolnav\w*|ma doare|trist\w*|supar\w*|cearta|certam|stres\w*|plang|funeralii|at work|office|kids|not alone|not now|stop)\b/;
-const ROM_REFUSE=/\b(?:nu[- ]mi (?:mai )?trimite|nu (?:imi |mai )?(?:trimite|vreau|doresc|trimit|face|facem|imi trimite)|fara|opreste)\b[^.!?]{0,40}\b(?:poze\w*|poza|foto\w*|selfie\w*|imagini\w*|intim\w*|romanti\w*)\b|\b(?:stop photos|no photos|do not send|nu mai trimite nimic)\b/;
+const ROM_REFUSE_INTIM=/\b(?:stop photos|no photos|do not send|nu mai trimite nimic)\b/;
 const ROM_RESUME=/\b(?:poti (?:sa )?(?:imi |sa-mi )?trimiti|poti trimite|vreau (?:iar |din nou )?|trimite-mi |imi trimiti |as vrea )[^.!?]{0,32}\b(?:poz[ea]|fotograf\w*|selfie)\b/;
 function photosPaused(ch){
   for(let i=ch.msgs.length-1;i>=0;i--){
     const m=ch.msgs[i];
     if(m.role!=='user' || m.err || !m.text || !/poz|foto|selfie|imagin|intim|romant|trimite|photo|send/i.test(m.text)) continue;
     const s=wardSaid(m);
-    if(ROM_REFUSE.test(s)) return true;
+    if(photoRefused(s) || ROM_REFUSE_INTIM.test(s)) return true;
     if(ROM_RESUME.test(s) && !romNoPhoto(s) && (romSpecial(s) || /iar |din nou |poti /.test(s))) return false;
   }
   return false;
@@ -337,7 +376,7 @@ function romEligible(c,ch,m,opts={},target=null){
 function privateTurnNote(c,ch,m,opts,target){
   if(duoOn(c) || opts.via || opts.tag==='apel') return '';
   const w=wardrobeOf(ch,m);
-  let note=w && (!privateWear(w) || romAdult(c)) ? ' (Ținuta ta confirmată în această scenă este '+wardrobeText(w)+'. Păstreaz-o în replici, acțiuni și fotografii până când te schimbi efectiv. Hainele interlocutorului și planurile de mai târziu sunt separate.)' : '';
+  let note=w && (!privateWear(w) || romAdult(c)) ? ' (Ținuta ta confirmată în această scenă este: '+wardrobeRo(w)+'. Păstreaz-o în replici, acțiuni și fotografii până când te schimbi efectiv. Hainele interlocutorului și planurile de mai târziu sunt separate.)' : '';
   if(!romEligible(c,ch,m,opts,target)) return note;
   return note+' (Poți lua inițiativa numai dacă momentul e privat, tandru și reciproc. Decide în stilul tău dacă un portret ar adăuga ceva acum. De cele mai multe ori ajunge un gest sau câteva cuvinte. Dacă alegi fotografia, păstrează ținuta și locul, fără promisiuni, adaugă la sfârșit [poză: romantic | descriere scurtă în engleză a poziției, luminii și expresiei]. Dacă simți ezitare, te limitezi la dialog.)';
 }
@@ -354,8 +393,9 @@ function romAutoPlan(c,ch,m,opts={},target=null){
 // Nu lăsăm o propunere privată respinsă să intre în loteria pozelor obișnuite.
 function privateMoment(ch,m){
   const tag=currentShot(ch,m), w=wardrobeOf(ch);
-  return !!(romTagged(tag) || romSpecial(tag) || romUnsafe(tag) || WEAR_SKIP.test(tag) ||
-    photoComment(wardSaid(ch.msgs.at(-2))) || privateWear(w) || ['robe','sheet','pj'].includes(w?.wear) || romSpecial(wardSaid(m)) || ROM_WARM.test(wardSaid(ch.msgs.at(-2))));
+  // 17.73: „iubito”, „mi-e dor” sau o pijama nu mai opresc o poză obișnuită; înainte personajul scria „îți trimit o poză” și nu venea nimic
+  return !!(romTagged(tag) || romSpecial(tag) || romUnsafe(tag) || WEAR_SKIP.test(tag.replace(/\bsports? bras?\b/g,'')) ||
+    photoComment(wardSaid(ch.msgs.at(-2))) || privateWear(w) || w?.wear==='sheet' || romSpecial(wardSaid(m)));
 }
 
 // Acceptăm detalii suplimentare de croi și accesorii când piesele și culorile coincid.

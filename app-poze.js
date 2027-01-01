@@ -662,8 +662,9 @@ function pDraw(v){
 const PHOTO_ASK = /(?:poz[ăaeiă]|pozez|pozeaz|fotografi|(?<!\p{L})foto(?!\p{L})|selfie|\b(?:photos?|pictures?|bust(?:ul)?\s+gol|piept(?:ul)?\s+gol|naked|nude|unclothed|without clothes)\b|vreau s[ăa] te v[ăa]d|vreau s[ăa] v[ăa]d cum ar[ăa]ți|ar[ăa]t[ăa]-?mi cum|f[ăa]-?[țt]i o|trimite-?mi o|trimite-?mi|d[ăa]-?mi o poz|ar[ăa]t[ăa]-?mi|arat[ăa]-?ți|s[ăa]-?mi ar[ăa]ți|s[ăa]-?ți v[ăa]d|vreau[^.!?]{0,40}s[ăa]-?mi ar[ăa]ți|vreau[^.!?]{0,40}s[ăa]-?ți v[ăa]d|vreau s[ăa] [îi]mi trimiți|dezbrac[ăa]-?te|scoate-?ți hainele|f[ăa]r[ăa] haine|nud[aă]?|goal[ăa]|gol complet|topless|bare breasts|bare chest|without a top|shirtless|genital(?:ia)?|genitals|vulva|vagina|penis|p[aă]r[țt]i intime|organe genitale|nuditate explicit[ăa]|explicit nude|f[ăa]r[ăa] sutien|(?:vreau|aș vrea|pot s[ăa]|las[ăa]-?m[ăa] s[ăa])[^.!?]{0,65}(?:poz[ăa]|fotografi|selfie|s[âa]nii?|ț[âa]țele|t[âa]țele|bustul|pieptul|corp(?:ul)?|nud[aă]?|goal[ăa]|dezbr[aă]cat|topless|sutien)|(?:s[âa]nii?|ț[âa]țele|t[âa]țele|bustul|pieptul)[^.!?]{0,40}(?:goi|goale|gol|dezbr[aă]cat|nud|ar[ăa]t|v[ăa]d|poz[ăa]|fotografi|la vedere|f[ăa]r[ăa] sutien))/iu;
 // Clasifică expunerea cerută fără a transforma o cerere de bust gol într-o nuditate integrală.
 function exposureMode(text){
-  const t = String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  let t = String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .replace(/\b(?:not|no|avoid|without|fara|nu(?: vreau)?)\s+(?:(?:any|full|fully|complete|completely|total|completa|integrala)\s+)*(?:nudity|nuditate|nude|naked|topless|genitals|organe genitale|visible genitals|goala|gol)\b/g, ' ');
+  t = t.replace(/\b(rochi\w*|ruj\w*|pantofi\w*|tocuri|sandale|unghii|oja|bluz\w*|fust\w*|palton\w*|sacou\w*|geant\w*|colanti|ciorapi|culoar\w*|nuant\w*|tonuri|machiaj)((?: \w+){0,2}) nude\b/g, '$1$2 bej');   // 17.73: „rochie nude” e o culoare
   if(/\b(?:explicit nud(?:e|ity)|nuditate explicita|genital(?:ia|s)?|vulva|vagina|penis|parti(?:le)? intime)\b/.test(t)) return 'explicit';
   if(/\b(?:topless|bare breasts?|bare chest|without (?:a |your )?top|shirtless|fara sutien|(?:sutien(?:ul)?) nu mai (?:e|este|il am|am)|nu mai (?:am|port) sutien|nu (?:am|port) sutien|n-?am sutien|mi-?am (?:dat jos|scos|desfacut) sutien(?:ul)?|fara nimic (?:pe )?dedesubt|fara nimic sub (?:el|ea|cardigan|bluza|camasa|halat|pulover)|sanii? (?:goi|la vedere)|tatele goale|(?:bust(?:ul)?|piept(?:ul)?) (?:gol|la vedere)|arata-?mi (?:sanii|bustul))\b/.test(t)
       && !/\b(?:fully nude|completely naked|fully naked|complet go(?:l|ala)|nuditate (?:completa|integrala)|fara haine)\b/.test(t)) return 'topless';
@@ -695,13 +696,12 @@ function photoAsk(ch, exclude){
   let i = ms.length - 1; while(i >= 0 && !(ms[i].role === 'ai' && ms[i].img)) i--;
   const us = ms.slice(i + 1).filter(x => x.role === 'user' && x.text).slice(-5);
   const last=us[us.length-1], text=romNorm(last?.text);
-  if(last && (photoComment(text) || ROM_REFUSE.test(text))) return '';
+  if(last && (photoComment(text) || photoRefused(text))) return '';
   if(last && romSpecial(text)){
     const after=ch.msgs.slice(ch.msgs.lastIndexOf(last)+1);
-    if(after.some(m=>m!==exclude && (m.err || m.role==='ai' && romNoPhoto(romNorm(m.text))))) return '';
-    return !romNoPhoto(text) && ROM_ASK.test(text) ? last.text.trim().slice(0,900) : '';
+    if(after.some(m=>m!==exclude && (m.err || m.role==='ai' && charRefused(ch,m)))) return '';
+    return (!romNoPhoto(text) || photoAgain(text)) && ROM_ASK.test(text) ? last.text.trim().slice(0,900) : '';
   }
-  if(last && /\b(?:nu (?:mai )?(?:vreau|trimite|imi trimite|face)|nu[- ]mi (?:mai )?trimite|fara) (?:o |nicio |alte )?(?:poza|poze|fotografi\w*|selfie)\b/.test(text)) return '';
   if(!us.some(x => PHOTO_ASK.test(x.text) || plainFaceIntent(x.text))) return '';
   const latest = us.filter(x => PHOTO_ASK.test(x.text) || plainFaceIntent(x.text)).slice(-1)[0];
   if(latest && latest!==last && romSpecial(romNorm(latest.text))) return '';

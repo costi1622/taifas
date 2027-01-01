@@ -748,7 +748,8 @@ async function askPhoto0(spont, target, mode, opt = {}){
   let reviewScene = '', published = false;
   try{
     const editRom=target && mode==='edit' && opt.edit && (target.romScene || romSpecial(romNorm(opt.edit.ro)));
-    const rom = automatic || (opt.clip ? null : target && mode==='same' ? target.romScene :
+    const askRom = romNorm(photoAsk(ch,m)), softDuo = (duo || opt.together) && !target && romPlain(askRom) && clearlyAdultCharacter(c) && intimOk(c);   // 17.73: „poză romantică” la duo sau „împreună” e o poză obișnuită
+    const rom = automatic || (opt.clip || softDuo ? null : target && mode==='same' ? target.romScene :
       target && mode==='edit' ? (editRom ? romEdit(c,target,opt.edit) : null) : romIntent(c,ch,m));
     if(rom && (duo || opt.together || target?.together || target?.people || (spont && !automatic) || opt.communityVisit)) throw romLocal('Fotografiile romantice se cer în conversația individuală, doar cu personajul.');
     if(!opt.clip && !automatic && exposureMode(target && mode==='edit' ? opt.edit?.ro : target && mode==='same' ? target.scene : photoAsk(ch,m))!=='clothed') throw romLocal(ROM_COVER);

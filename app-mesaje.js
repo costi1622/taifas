@@ -1631,7 +1631,7 @@ function tagRules(c, ch, u){
     stare:`${ch ? `- Starea ta: DOAR când ți se schimbă față de cea notată la ultimul mesaj (sau dacă nu e notată niciuna), adaugă la final, pe un rând separat: [stare: un emoji și 1-3 cuvinte], de exemplu [stare: 😊 bine dispusă]. Dacă e aceeași, nu mai scrie eticheta. Starea evoluează firesc din ce se întâmplă și din pauze, fără salturi bruște fără motiv.\n- Scena: DOAR când începe o activitate nouă sau trece la alt pas față de scena notată, adaugă pe rândul următor: [acum: activitatea sau planul în curs › pasul de acum], de exemplu [acum: ieșim la o cafenea › mă îmbrac, aleg ce să port]. Când scena notată s-a încheiat, scrie o dată [acum: discuție liberă]. Altfel nu scrie eticheta.\n- Cadrul: DOAR când se schimbă ceva din el față de cadrul notat (sau dacă nu e notat niciunul), adaugă pe rândul următor: [cadru: unde ești și pe ce stai | poziția corpului | ce porți | ce ții în mâini | cu ${u}: da sau nu], de exemplu [cadru: sufragerie, pe canapea | așezată, cu picioarele strânse sub tine | pulover gri și blugi | o cană de ceai | cu ${u}: nu]. „cu ${u}: da” doar când el e fizic lângă tine în scenă. Scurt și concret, doar ce s-ar vedea într-o fotografie. Dacă nu s-a schimbat nimic, nu scrie eticheta.\n` : ''}`,
     react:`- Dacă un mesaj al lui ${u} te amuză sau te emoționează, poți începe răspunsul cu o reacție scrisă exact așa: [❤️] [😂] [😮] [😢] [👍] [🔥] sau [🥰]. Cel mult o dată la câteva mesaje, nu de fiecare dată.`,
     pic:`${vidRule(c, u)}${canRequestPhoto(c)
-  ? `- La o cerere directă de fotografie, răspunde în vocea ta. Pentru o fotografie acceptată, scrie la final *îți trimite o poză* și pe un rând separat [poză: framing, location, posture, hands, outfit, expression, light]. Scrie descrierea în engleză, maximum 60 de cuvinte, fără descrierea feței. Respectă locul, ultimul gest și hainele din dialog. Lasă tot capul în cadru.
+  ? `- La o cerere directă de fotografie, răspunde în vocea ta. Când ${u} îți cere o poză obișnuită, nu răspunde doar în text: trimite-o. Pentru o fotografie acceptată, scrie la final *îți trimite o poză* și pe un rând separat [poză: framing, location, posture, hands, outfit, expression, light]. Scrie descrierea în engleză, maximum 60 de cuvinte, fără descrierea feței. Poza arată exact ce se întâmplă acum: locul, poziția corpului, ce faci cu mâinile, ultimul gest și hainele din dialog. Implicit arată-te cu tot corpul (full body sau mirror selfie) sau măcar de la cap până la genunchi; close-up doar dacă ${u} îți cere fața sau scena e chiar despre față. Lasă tot capul în cadru. Nu promite poze în alt fel.
 ${romAdult(c) ? 'Fotografiile romantice te arată doar pe tine. Le trimiți la cerere sau când nota acestei ture îți permite să iei inițiativa. Alege haine opace, cu acoperire completă. Dacă refuzi, spune clar „nu vreau” sau „nu acum” și omite marcajul foto.' : 'Numai fotografii obișnuite, în haine de zi.'} Pentru nuditate sau scene explicite, omite marcajul foto și propune o ținută acoperită. Nu anunța că poza a reușit înainte de a o vedea.${WEAR_PROMISE}`
   : '- Nu poți trimite poze în această conversație. Nu spune că trimiți, că faci sau că ai trimis o poză.'}`
   };
@@ -2290,7 +2290,7 @@ async function reply(target, opts = {}){
       const vidQ = vidReady() && canRequestPhoto(c) && !duoOn(c) && clipRequest(ch, m);
       if(vidQ || (ch.nextVid && ch.nextVid.mid === m.id && S.vid === 'on')){ const pl = clipAsk(c, ch, m, vidQ); if(pl) planPrefetch(c, ch, !vidQ, pl); }   // 17.41: și filmarea se planifică din timp
       else {
-        if(canRequestPhoto(c) && um?.text && photoAsk(ch,m)===um.text.trim().slice(0,900)) planPrefetch(c,ch,false);
+        if(canRequestPhoto(c) && um?.text && !charRefused(ch,m) && photoFresh(ch,m)) planPrefetch(c,ch,false);
         else if(S.spont!=='off' && canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))) planPrefetch(c, ch, true);
       }
     }
@@ -2347,15 +2347,15 @@ async function reply(target, opts = {}){
     // Nu depinde de faptul că personajul a promis explicit o poză în replică.
     const romRequest = romIntent(c,ch,null);
     const currentUser=ch.msgs.slice(0,idx).findLast(x=>x.role==='user' && x.text && !x.err);
-    const freshRequest=!opts.pro && !opts.cont && !opts.via && !opts.sched && currentUser && photoAsk(ch,m)===currentUser.text.trim().slice(0,900);
-    const directPhotoRequest = canRequestPhoto(c) && freshRequest && !romRequest?.stop && !ROM_REFUSE.test(wardSaid(currentUser));
+    const freshRequest=!opts.pro && !opts.cont && !opts.via && !opts.sched && currentUser && !!photoFresh(ch,m);
+    const directPhotoRequest = canRequestPhoto(c) && freshRequest && !romRequest?.stop && !photoRefused(wardSaid(currentUser));
     const autoRom=!directPhotoRequest && !joinNm && romAutoPlan(c,ch,m,opts,target);
     const vidReq = vidReady() && canRequestPhoto(c) && !duoOn(c) ? clipRequest(ch, m) : '';   // 13.5: „trimite-mi un video”
     if(vidReq || (ch.nextVid && ch.nextVid.mid === m.id && (S.vid === 'on' || vidReq))){
       ch.sinceImg = 0; if(!(ch.nextVid && ch.nextVid.mid === m.id)) ch.nextVid = {mid:m.id, motion:''};
       setTimeout(() => { if(chat === ch && !busy) askVideo(!vidReq, {useShot:ch.nextShot?.mid === m.id, request:vidReq, clip:clipAsk(c, ch, m, vidReq)}); }, 250);
     }
-    else if(romRequest?.stop || ROM_REFUSE.test(wardSaid(currentUser)) || romNoPhoto(wardSaid(m))){
+    else if(romRequest?.stop || photoRefused(wardSaid(currentUser)) || charRefused(ch,m)){
       if(ch.nextShot?.mid===m.id) delete ch.nextShot;
     }
     else if(directPhotoRequest){
@@ -2368,7 +2368,7 @@ async function reply(target, opts = {}){
         if(!busy && chat===ch && ch.msgs.at(-1)===m) askPhoto(true,null,null,{dest:{c,ch},romMid:m.id});
       },250);
     }
-    else if(S.spont==='off' || photosPaused(ch) || privateMoment(ch,m) || romNoPhoto(wardSaid(currentUser))){
+    else if(S.spont==='off' || photosPaused(ch) || privateMoment(ch,m) || CHAR_NO.test(wardSaid(currentUser))){
       if(ch.nextShot?.mid===m.id) delete ch.nextShot;
     }
     else if(S.spont!=='off' && canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))){
