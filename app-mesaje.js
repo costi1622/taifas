@@ -2015,7 +2015,7 @@ const ECO_HEAVY = /\*|\b(te iubesc|iubit|dor|trist|pl[âa]ng|sup[ăa]r|sup[ăa]r
 function ecoSimple(um, ch, idx){
   if(!um || um.img || um.gift || um.sticker || um.reply) return false;
   const t = plain(String(um.text || '')).trim(); if(!t) return false;
-  if(t.length > 42 || ECO_HEAVY.test(t) || PHOTO_ASK.test(t)) return false;
+  if(t.length > 42 || ECO_HEAVY.test(t) || photoWant(t) === 'da') return false;
   if(/\?/.test(t) && t.length > 22) return false;
   // după un mesaj al ei lung sau care a pus o întrebare serioasă, răspunsul contează mai mult: rămâne pe modelul principal
   const prevAi = [...ch.msgs.slice(0, idx)].reverse().find(x => x.role === 'ai' && x.text && !x.err);
@@ -2049,7 +2049,7 @@ function mixPick(um, ch, idx, c){
   if(impreuna(ch, idx)) return no('sunteți împreună');   // 17.69: un „da” într-o îmbrățișare nu e un mesaj simplu
   if(window.TaifasNatural.moment(ch.msgs.slice(0, idx))) return no('moment care contează');
   if(t.length > P.len) return no('mesaj lung');
-  if(MIX_HEAVY.test(t) || PHOTO_ASK.test(t)) return no('subiect important');
+  if(MIX_HEAVY.test(t) || photoWant(t) === 'da') return no('subiect important');
   if(/\?/.test(t) && t.length > P.q) return no('întrebare serioasă');
   if(/\*/.test(t) && (!P.act || t.length > 60)) return no('acțiune în scenă');
   const prev = ch.msgs.slice(0, idx).filter(x => !x.err && (x.role === 'user' || x.role === 'ai'));
@@ -2287,8 +2287,8 @@ async function reply(target, opts = {}){
       const vidQ = vidReady() && canRequestPhoto(c) && !duoOn(c) && clipRequest(ch, m);
       if(vidQ || (ch.nextVid && ch.nextVid.mid === m.id && S.vid === 'on')){ const pl = clipAsk(c, ch, m, vidQ); if(pl) planPrefetch(c, ch, !vidQ, pl); }   // 17.41: și filmarea se planifică din timp
       else {
-        if(canRequestPhoto(c) && photoAsk(ch, m)) planPrefetch(c, ch, false);
-        else if(canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))) planPrefetch(c, ch, true);
+        if(canRequestPhoto(c) && photoFresh(ch, m)) planPrefetch(c, ch, false);
+        else if(canAutoPhoto(c) && photoSaid(ch, m) && !photosPaused(ch)) planPrefetch(c, ch, true);
       }
     }
     if(pace){
@@ -2342,7 +2342,7 @@ async function reply(target, opts = {}){
     if(ch.factCount >= 6){ ch.factCount = 0; bgAnalyze(c, ch); }   // 8.17: fapte + relație într-un singur apel
     // 9.39: cererile directe de fotografie din chat declanșează imaginea chiar dacă personajul a răspuns doar în text.
     // Nu depinde de faptul că personajul a promis explicit o poză în replică.
-    const directPhotoRequest = canRequestPhoto(c) && !!photoAsk(ch, m);
+    const directPhotoRequest = canRequestPhoto(c) && !!photoFresh(ch, m), paused = photosPaused(ch);   // 17.74
     const vidReq = vidReady() && canRequestPhoto(c) && !duoOn(c) ? clipRequest(ch, m) : '';   // 13.5: „trimite-mi un video”
     if(vidReq || (ch.nextVid && ch.nextVid.mid === m.id && (S.vid === 'on' || vidReq))){
       ch.sinceImg = 0; if(!(ch.nextVid && ch.nextVid.mid === m.id)) ch.nextVid = {mid:m.id, motion:''};
@@ -2353,7 +2353,8 @@ async function reply(target, opts = {}){
       ch.sinceImg = 0;
       setTimeout(() => { if(chat === ch && !busy) askPhoto(false); }, 250);   // 17.13: 900 → 250 ms
     }
-    else if(canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))){
+    else if(paused){ if(ch.nextShot?.mid === m.id) delete ch.nextShot; }
+    else if(canAutoPhoto(c) && photoSaid(ch, m)){
       ch.sinceImg = 0;
       setTimeout(() => { if(chat === ch && !busy) askPhoto(true); }, 250);
     }

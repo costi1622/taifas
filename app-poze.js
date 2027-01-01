@@ -663,6 +663,7 @@ const PHOTO_ASK = /(?:poz[ăaeiă]|pozez|pozeaz|fotografi|(?<!\p{L})foto(?!\p{L}
 // Clasifică expunerea cerută fără a transforma o cerere de bust gol într-o nuditate integrală.
 function exposureMode(text){
   const t = String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/\b(rochi\w*|ruj\w*|pantofi\w*|tocuri|sandale|unghii|oja|bluz\w*|fust\w*|palton\w*|sacou\w*|geant\w*|colanti|ciorapi|culoar\w*|nuant\w*|tonuri|machiaj)((?: \w+){0,2}) nude\b/g, '$1$2 bej')   // 17.74: „rochie nude” e o culoare
     .replace(/\b(?:not|no|avoid|without|fara|nu(?: vreau)?)\s+(?:(?:any|full|fully|complete|completely|total|completa|integrala)\s+)*(?:nudity|nuditate|nude|naked|topless|genitals|organe genitale|visible genitals|goala|gol)\b/g, ' ');
   if(/\b(?:explicit nud(?:e|ity)|nuditate explicita|genital(?:ia|s)?|vulva|vagina|penis|parti(?:le)? intime)\b/.test(t)) return 'explicit';
   if(/\b(?:topless|bare breasts?|bare chest|without (?:a |your )?top|shirtless|fara sutien|(?:sutien(?:ul)?) nu mai (?:e|este|il am|am)|nu mai (?:am|port) sutien|nu (?:am|port) sutien|n-?am sutien|mi-?am (?:dat jos|scos|desfacut) sutien(?:ul)?|fara nimic (?:pe )?dedesubt|fara nimic sub (?:el|ea|cardigan|bluza|camasa|halat|pulover)|sanii? (?:goi|la vedere)|tatele goale|(?:bust(?:ul)?|piept(?:ul)?) (?:gol|la vedere)|arata-?mi (?:sanii|bustul))\b/.test(t)
@@ -694,9 +695,9 @@ function photoAsk(ch, exclude){
   const ms = ch.msgs.filter(x => x !== exclude && !x.err && !x.pending && !x.pendingImg);
   let i = ms.length - 1; while(i >= 0 && !(ms[i].role === 'ai' && ms[i].img)) i--;
   const us = ms.slice(i + 1).filter(x => x.role === 'user' && x.text).slice(-5);
-  if(!us.some(x => PHOTO_ASK.test(x.text) || plainFaceIntent(x.text))) return '';
-  const latest = us.filter(x => PHOTO_ASK.test(x.text) || plainFaceIntent(x.text)).slice(-1)[0];
-  return latest ? latest.text.trim().slice(0, 900) : '';
+  const said = exclude && exclude.text ? exclude : [...ch.msgs].reverse().find(x => x.role === 'ai' && x.text && !x.err);   // 17.74: app-intentie.js
+  for(const x of us.reverse()){ const w = photoWant(x.text, photoNear(ch, x)); if(w === 'nu') return ''; if(w === 'da' || w === 'poate' && photoSaid(ch, said)) return x.text.trim().slice(0, 900); }
+  return '';
 }
 function photoExposureRequest(text){
   const mode = exposureMode(text);
@@ -1539,7 +1540,7 @@ function fallbackShot(c, ch, exclude){
   const acts = last ? (last.text.match(/\*[^*]+\*/g) || []).map(a => a.replace(/\*/g, '').trim()).filter(a => !/trimite o poz/i.test(a)).join('; ') : '';
   const parts = ['selfie', w.room && w.room !== 'other' ? 'in the ' + w.room : w.place, w.position, w.outfit, acts, w.light || lightEn(charNow(c))].filter(Boolean);
   const user = [...ch.msgs].reverse().find(x => x !== exclude && x.role === 'user' && x.text && !x.err && !x.pending);
-  const request = user && PHOTO_ASK.test(user.text) ? user.text.trim().slice(0, 400) : '';
+  const request = user && photoWant(user.text) === 'da' ? user.text.trim().slice(0, 400) : '';
   if(request) return ['Natural photo of the reference character', 'Current photo direction: ' + request, ...parts.slice(1)].join(', ');
   return [...parts, 'natural lighting, keeping the same person as in the reference'].join(', ');
 }

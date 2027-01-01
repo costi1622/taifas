@@ -806,7 +806,7 @@ async function gRespond(text, more, forcePhoto, x = {}){
    // 9.61: dacă tocmai ai vorbit cu una în privat (fără schimbări: doar o citire locală)
   const lastU = [...gc.msgs].reverse().find(m => m.role === 'user');
   const push = msg => { gc.msgs.push(msg); if(!gViewing(g) && msg.role === 'ai'){ g.unread = (g.unread || 0) + 1; } };   // 9.48: răspunsurile ajung în grupul lor, chiar dacă ai ieșit
-  const photoAsk = forcePhoto || (!!text && PHOTO_ASK.test(text) && S.imgProv !== 'none');
+  const photoAsk = forcePhoto || (!!text && S.imgProv !== 'none' && photoWant(text, gc.msgs.slice(-4, -1).some(m => m.img)) === 'da');
   try{
     const named = text ? gMentioned(text, ms, true) : [];   // 9.57: numele pomenite au prioritate față de „toți”
     const toAll = !!text && ((!named.length && G_ALL.test(text)) || !!x.bomb), mentioned = toAll ? [] : named;   // „fetelor”: pentru toate, dar nu e obligatoriu să răspundă toate

@@ -13,7 +13,8 @@ const clipOne = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n
 function clipRequest(ch, m){
   const i = ch.msgs.indexOf(m), us = ch.msgs.slice(0, i < 0 ? undefined : i).reverse().filter(x => x.role === 'user' && x.text), um = us[0]; if(!um) return '';
   if(ch.msgs.slice(ch.msgs.indexOf(um) + 1, i < 0 ? undefined : i).some(x => x !== m && x.role === 'ai' && !x.pending)) return '';   // 17.42: la cererea asta a răspuns deja; un mesaj scris de ea mai târziu nu e o cerere nouă
-  if(vidAsked(um.text)) return um.text;
+  const vw = videoWant(um.text); if(vw === 'da' || vw === 'poate' && m && ch.nextVid?.mid === m.id) return um.text;   // 17.74
+  if(vw === 'nu'){ delete ch.vidWant; return ''; }
   const w = ch.vidWant; if(!w) return '';
   if(us.filter(x => x.ts > w.ts).length > 2 || Date.now() - w.ts > 36e5 || !(um.ts > w.ts)){ delete ch.vidWant; return ''; }
   return `${w.t}\n(then, after being asked:) ${um.text}`;
