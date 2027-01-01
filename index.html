@@ -2,7 +2,7 @@
 <html lang="ro">
 <head>
 <meta charset="utf-8">
-<meta name="taifas-version" content="17.73.0">
+<meta name="taifas-version" content="17.70.0">
 <script>
 /* 8.20: politica de securitate (CSP), pusă înainte de orice alt script. Pagina poate încărca scripturi doar de pe site
    și poate trimite date doar spre serviciile de mai jos. */
@@ -162,10 +162,6 @@ button{cursor:pointer;border:0;background:none}
 .iq-label{font-size:.75rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--tx2);margin:8px 0 6px}
 .iq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .iq-grid button{padding:10px 9px;border-radius:12px;border:1px solid var(--hair);background:var(--bg2);color:var(--tx);font-size:.84rem;text-align:left;line-height:1.25;min-height:40px}
-.iq-profile{color:var(--tx2);font-size:.82rem;line-height:1.45;margin:4px 0 11px;overflow-wrap:anywhere}
-.iq-grid.iq-photos button{min-height:46px;background:color-mix(in srgb,var(--acc) 10%,var(--bg2));border-color:color-mix(in srgb,var(--acc) 30%,var(--hair));font-weight:600;overflow-wrap:anywhere}
-[data-rom-grid] .iq-note,.iq-profile{padding-left:0;padding-right:0}[data-rom-grid] .iq-photos+.iq-note{margin-top:10px}
-.iq-grid.iq-photos button:focus-visible{outline:2px solid var(--acc)}
 .iq-grid button:active{transform:scale(.98);border-color:var(--acc)}.iq-note{font-size:.72rem;line-height:1.35;color:var(--tx3);margin:9px 0 0}
 @media(min-width:640px){.iq-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #composer{display:flex;align-items:flex-end;gap:6px;padding:8px 10px calc(8px + var(--safe-b));background:linear-gradient(#0e0c1200,#0e0c12 30%);position:relative;z-index:2;flex:none}
@@ -2297,7 +2293,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 .apseg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:6px}.apseg button{min-height:40px;border-radius:10px;font-size:1.05rem;opacity:.38;filter:grayscale(.7)}.apseg button.on{opacity:1;filter:none;background:color-mix(in srgb,var(--acc) 26%,transparent)}
 .apfoot{position:sticky;bottom:calc(-14px - var(--safe-b));background:var(--bg2);padding:10px 0 4px;margin-top:12px;border-top:1px solid var(--line);z-index:2}.apfoot .chk{margin:4px 0;font-size:.86rem}
 </style>
-<link rel="stylesheet" href="worlds.css?v=17.73.0">
+<link rel="stylesheet" href="worlds.css?v=17.70.0">
 <style>.bub .pic,.prof .hero img,.gal img,.hero img{object-fit:contain!important;object-position:center!important}.bub .pic{aspect-ratio:auto!important;height:auto;max-height:70vh}.prof .hero{background:var(--card)}#bcPhoneRows .opt{display:flex;align-items:center;gap:10px;width:100%}#bcPhoneRows .opt[hidden]{display:none!important}</style><style>#vProf .profileOverview .pfHero img{object-fit:contain!important;object-position:center!important;transform:none!important;animation:none!important}#vChat.bg-clar .bg{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;background-color:var(--bg)}.profileAlbumTiles img,.pfGal img{object-fit:contain!important}.hero:not(.clear) img{animation:none!important;transform:none!important}</style><style id="portrait-polish">
 #vProf .profileOverview .pfHero,.prof .hero,.hero:not(.clear){isolation:isolate;background:var(--card);}
 #vProf .profileOverview .pfHero::before,.prof .hero::before,.hero:not(.clear)::before{content:"";position:absolute;inset:-24px;background:var(--portrait-ambient,none) center/cover no-repeat;filter:blur(28px) brightness(.78);transform:scale(1.12);z-index:-1;pointer-events:none}
@@ -2384,8 +2380,8 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
 #livingWorlds .lw-profile-gallery img{aspect-ratio:auto;height:auto;object-fit:contain;border-radius:8px;background:#ffffff08}
 @media(prefers-reduced-motion:reduce){#vChat.bg-clar .bg{transition:none}}
 </style>
-<link rel="stylesheet" href="bloc.css?v=17.73.0">
-<link rel="stylesheet" href="fabrica.css?v=17.73.0">
+<link rel="stylesheet" href="bloc.css?v=17.70.0">
+<link rel="stylesheet" href="fabrica.css?v=17.70.0">
 </head>
 <body>
 
@@ -2467,26 +2463,6 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <div id="sugg"></div>
   <template id="intimacyQuick">
     <div class="iq-head"><b>💗 Apropiere & fotografii</b><button type="button" data-close aria-label="Închide">✕</button></div>
-    <div class="iq-label">Fotografii romantice · 18+</div>
-    <p class="iq-profile" data-rom-status></p>
-    <div data-rom-grid>
-      <label style="display:flex;align-items:center;gap:10px;padding:8px 0;font-weight:600"><input type="checkbox" data-rom-auto aria-describedby="romAutoInfo" style="width:20px;height:20px;accent-color:var(--acc)">Poze romantice din proprie inițiativă</label>
-      <p class="iq-note" id="romAutoInfo" data-rom-info></p>
-      <div class="iq-grid iq-photos">
-        <button type="button" data-intimacy="Îmi trimiți o poză doar pentru mine, în lenjerie opacă, acolo unde ești acum?">Lenjerie opacă</button>
-        <button type="button" data-intimacy="Mi-ar plăcea o fotografie romantică în cămașa ta de noapte, cu lumina veiozei.">Cămașă de noapte</button>
-        <button type="button" data-intimacy="Îmi trimiți o poză în body opac, cu un zâmbet jucăuș?">Body opac</button>
-        <button type="button" data-intimacy="Vreau o poză romantică în oglindă, cu tine în halat închis.">Halat în oglindă</button>
-        <button type="button" data-intimacy="Îmi trimiți o poză după duș, cu părul umed și halatul legat?">După duș</button>
-        <button type="button" data-intimacy="Îmi faci o poză romantică pe pat, în pijama sub cearșaf, la lumina dimineții?">Sub cearșaf</button>
-        <button type="button" data-intimacy="Mi-ar plăcea un selfie romantic cu tine în pijama, pe canapea.">Pe canapea</button>
-        <button type="button" data-intimacy="Îmi trimiți o fotografie boudoir în rochie de satin, lângă fereastră, la apus?">La fereastră</button>
-        <button type="button" data-intimacy="Mi-ar plăcea o poză romantică în cămașă lejeră, cu un zâmbet timid.">Cămașă lejeră</button>
-        <button type="button" data-intimacy="Îmi trimiți o fotografie romantică doar cu tine, așa cum ești acum? Alege tu cadrul.">Alege tu scena</button>
-      </div>
-      <p class="iq-note">Atinge o ținută și editează mesajul înainte să-l trimiți. Poți preciza culoarea, locul sau lumina. TAIFAS verifică fața, corpul și ținuta înainte de afișare. Runware poate taxa și o poză respinsă la verificare.</p>
-    </div>
-    <div data-rom-talk>
     <div class="iq-label">Roleplay</div>
     <div class="iq-grid">
       <button type="button" data-intimacy="*Mă apropii de tine și te îmbrățișez tandru.* Vreau să petrecem un moment doar al nostru." >🤗 Îmbrățișează-mă</button>
@@ -2503,8 +2479,22 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
       <button type="button" data-intimacy="Hai să construim treptat o scenă de preludiu consensuală între personaje adulte, cu săruturi, atingeri tandre și tensiune romantică, fără descrieri grafice. Tu alegi reacțiile și ritmul personajului tău.">🔥 Preludiu</button>
       <button type="button" data-intimacy="Continuă scena intimă dintre noi într-un mod natural și interactiv, ca personaje adulte care își exprimă dorințele și limitele. Nu rezuma; răspunde în rol, pas cu pas, fără detalii sexuale grafice.">🎭 Continuă scena</button>
     </div>
+    <div class="iq-label">Cere o fotografie</div>
+    <div class="iq-grid">
+      <button type="button" data-intimacy="Trimite-mi o fotografie senzuală, ca o ședință boudoir elegantă: privire expresivă, lumină caldă, haine elegante, postură naturală. Păstrează exact identitatea feței, vârsta adultă și proporțiile corpului din referință; schimbă numai scena, ținuta și poziția." >✨ Boudoir elegant</button>
+      <button type="button" data-intimacy="Trimite-mi o fotografie în lenjerie elegantă, într-o cameră intimă cu lumină caldă, poză naturală și non-grafică. Păstrează exact aceeași identitate, vârstă adultă și proporții ca în referință; nu modifica fața sau corpul." >👙 În lenjerie</button>
+      <button type="button" data-intimacy="Trimite-mi o fotografie romantică pe pat, acoperită decent cu un cearșaf, cu umerii vizibili, lumină discretă și expresie tandră. Nuditate implicită, fără detalii anatomice explicite. Păstrează identitatea și proporțiile corpului din referință; personaj adult." >🌙 Sub cearșaf</button>
+      <button type="button" data-intimacy="Trimite-mi o fotografie artistică de tip siluetă, în contralumină, cu formele sugerate elegant și zonele intime complet ascunse de umbre și compoziție. Fără organe genitale vizibile sau act sexual. Păstrează identitatea și proporțiile personajului adult." >🖼️ Siluetă artistică</button>
+      <button type="button" data-intimacy="Trimite-mi o fotografie senzuală după duș, cu părul umed și un halat închis, umeri discret vizibili, lumină caldă și abur în fundal. Fără nuditate explicită. Păstrează exact identitatea feței și proporțiile corpului din referință; personaj adult." >🚿 După duș</button>
+      <button type="button" data-intimacy="Trimite-mi o fotografie topless artistică, numai dacă furnizorul permite și personajul este adult: cadru de bust cu sânii acoperiți de brațe, păr sau cearșaf, fără mameloane sau organe genitale vizibile. Păstrează identitatea și proporțiile corpului din referință." >📸 Topless artistic</button>
     </div>
-    </template>
+    <div class="iq-label">Controlează scena</div>
+    <div class="iq-grid">
+      <button type="button" data-intimacy="Trimite-mi o fotografie intimă, dar non-explicită, în care tu alegi o poziție naturală și o expresie coerentă cu personalitatea ta. Păstrează identitatea exactă din poza de profil, vârsta adultă, forma feței, părul, textura pielii și proporțiile corpului; nu copia fundalul sau hainele pozei de referință. Alege o compoziție clară, lumină realistă și mâini/anatomie naturale." >🎭 Alege tu scena</button>
+      <button type="button" data-intimacy="Refă ultima fotografie cu aceeași identitate și aceeași scenă, dar cu o compoziție mai clară, anatomie naturală, mâini corecte, iluminare realistă și fără schimbări ale feței sau proporțiilor corpului. Păstrează toate detaliile cerute anterior." >🔁 Refă mai bine</button>
+    </div>
+    <p class="iq-note">Alegerea adaugă text la ciornă. Îl poți edita înainte de trimitere. Preseturile foto urmăresc identitatea, proporțiile și o compoziție senzuală non-grafică; rezultatul depinde de referințe, model și regulile furnizorului. Numai personaje adulte; consimțământ reciproc.</p>
+  </template>
   <form id="composer" autocomplete="off">
     <button type="button" id="btnPlus" aria-label="Acțiuni de conversație" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     <input type="file" id="fGal" accept="image/*" hidden>
@@ -2778,7 +2768,7 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
           <div class="seg" id="stRwCap"><button data-v="0.25">$0,25</button><button data-v="0.5">$0,50</button><button data-v="1">$1</button><button data-v="none">Fără</button></div>
           <div class="neur" id="stRwDay" style="margin-top:8px"></div>
         </div>
-        <label>📸 Poze spontane<small class="lh">Pentru portrete romantice, personajul ține cont de apropiere, intimitate și ținută. Poți opri inițiativa separat în fiecare chat din meniul +.</small></label>
+        <label>📸 Poze spontane<small class="lh">Îți trimit singure poze.</small></label>
         <div class="seg" id="stSpont"><button data-v="off">Niciodată</button><button data-v="rar">Rar</button><button data-v="des">Des</button></div>
         <div id="stVidMain">
           <label>🎬 Clipuri video<small class="lh">Scurte, fără sunet, făcute din poza ei. Pe orice poză: ține apăsat → „🎬 Animează”.</small></label>
@@ -2955,55 +2945,54 @@ details[open]:not(.sadv)>summary::before{transform:rotate(90deg)}
   <p role="status"></p>
   <div class="lw-body"></div>
 </section>
-<script src="jurnal.js?v=17.73.0"></script>
-<script src="native.js?v=17.73.0"></script>
-<script src="conversation-core.js?v=17.73.0"></script>
-<script src="memory-core.js?v=17.73.0"></script>
-<script src="app.js?v=17.73.0"></script>
-<script src="app-pastrare.js?v=17.73.0"></script>
-<script src="app-modele.js?v=17.73.0"></script>
-<script src="app-poze.js?v=17.73.0"></script>
-<script src="app-fidelitate.js?v=17.73.0"></script>
-<script src="app-cerere.js?v=17.73.0"></script>
-<script src="app-grupuri.js?v=17.73.0"></script>
-<script src="app-conversatie.js?v=17.73.0"></script>
-<script src="app-studio.js?v=17.73.0"></script>
-<script src="app-mesaje.js?v=17.73.0"></script>
-<script src="app-profil.js?v=17.73.0"></script>
-<script src="app-apel.js?v=17.73.0"></script>
-<script src="app-editor.js?v=17.73.0"></script>
-<script src="app-backup.js?v=17.73.0"></script>
-<script src="app-voce.js?v=17.73.0"></script>
-<script src="app-memorie.js?v=17.73.0"></script>
-<script src="app-pornire.js?v=17.73.0"></script>
-<script src="app-clipuri.js?v=17.73.0"></script>
-<script src="app-scena.js?v=17.73.0"></script>
-<script src="app-logica.js?v=17.73.0"></script>
-<script src="app-legaturi.js?v=17.73.0"></script>
-<script src="app-infatisare.js?v=17.73.0"></script>
-<script src="app-corp.js?v=17.73.0"></script>
-<script src="app-tinuta.js?v=17.73.0"></script>
-<script src="app-romantic.js?v=17.73.0"></script>
-<script src="app-context.js?v=17.73.0"></script>
-<script src="app-apropiere.js?v=17.73.0"></script>
-<script src="app-credit.js?v=17.73.0"></script>
-<script src="app-scrise.js?v=17.73.0"></script>
-<script src="app-vorba.js?v=17.73.0"></script>
-<script src="app-android.js?v=17.73.0"></script>
-<script src="app-portrete.js?v=17.73.0"></script>
-<script src="app-import.js?v=17.73.0"></script>
-<script src="app-vizor.js?v=17.73.0"></script>
-<script src="app-setari.js?v=17.73.0"></script>
-<script src="factory-core.js?v=17.73.0"></script>
-<script src="worlds-core.js?v=17.73.0"></script>
-<script src="factory-life.js?v=17.73.0"></script>
-<script src="catalog-core.js?v=17.73.0"></script>
-<script src="catalog.js?v=17.73.0"></script>
-<script src="worlds.js?v=17.73.0"></script>
-<script src="backup-zip.js?v=17.73.0"></script>
-<script src="living-core.js?v=17.73.0"></script>
-<script src="evenimente-core.js?v=17.73.0"></script>
-<script src="evenimente.js?v=17.73.0"></script>
-<script src="pregatire.js?v=17.73.0"></script>
-<script src="community.js?v=17.73.0"></script></body>
+<script src="jurnal.js?v=17.70.0"></script>
+<script src="native.js?v=17.70.0"></script>
+<script src="conversation-core.js?v=17.70.0"></script>
+<script src="memory-core.js?v=17.70.0"></script>
+<script src="app.js?v=17.70.0"></script>
+<script src="app-pastrare.js?v=17.70.0"></script>
+<script src="app-modele.js?v=17.70.0"></script>
+<script src="app-poze.js?v=17.70.0"></script>
+<script src="app-fidelitate.js?v=17.70.0"></script>
+<script src="app-cerere.js?v=17.70.0"></script>
+<script src="app-grupuri.js?v=17.70.0"></script>
+<script src="app-conversatie.js?v=17.70.0"></script>
+<script src="app-studio.js?v=17.70.0"></script>
+<script src="app-mesaje.js?v=17.70.0"></script>
+<script src="app-profil.js?v=17.70.0"></script>
+<script src="app-apel.js?v=17.70.0"></script>
+<script src="app-editor.js?v=17.70.0"></script>
+<script src="app-backup.js?v=17.70.0"></script>
+<script src="app-voce.js?v=17.70.0"></script>
+<script src="app-memorie.js?v=17.70.0"></script>
+<script src="app-pornire.js?v=17.70.0"></script>
+<script src="app-clipuri.js?v=17.70.0"></script>
+<script src="app-scena.js?v=17.70.0"></script>
+<script src="app-logica.js?v=17.70.0"></script>
+<script src="app-legaturi.js?v=17.70.0"></script>
+<script src="app-infatisare.js?v=17.70.0"></script>
+<script src="app-corp.js?v=17.70.0"></script>
+<script src="app-tinuta.js?v=17.70.0"></script>
+<script src="app-context.js?v=17.70.0"></script>
+<script src="app-apropiere.js?v=17.70.0"></script>
+<script src="app-credit.js?v=17.70.0"></script>
+<script src="app-scrise.js?v=17.70.0"></script>
+<script src="app-vorba.js?v=17.70.0"></script>
+<script src="app-android.js?v=17.70.0"></script>
+<script src="app-portrete.js?v=17.70.0"></script>
+<script src="app-import.js?v=17.70.0"></script>
+<script src="app-vizor.js?v=17.70.0"></script>
+<script src="app-setari.js?v=17.70.0"></script>
+<script src="factory-core.js?v=17.70.0"></script>
+<script src="worlds-core.js?v=17.70.0"></script>
+<script src="factory-life.js?v=17.70.0"></script>
+<script src="catalog-core.js?v=17.70.0"></script>
+<script src="catalog.js?v=17.70.0"></script>
+<script src="worlds.js?v=17.70.0"></script>
+<script src="backup-zip.js?v=17.70.0"></script>
+<script src="living-core.js?v=17.70.0"></script>
+<script src="evenimente-core.js?v=17.70.0"></script>
+<script src="evenimente.js?v=17.70.0"></script>
+<script src="pregatire.js?v=17.70.0"></script>
+<script src="community.js?v=17.70.0"></script></body>
 </html>

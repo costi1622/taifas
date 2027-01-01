@@ -60,7 +60,7 @@ function garmGap(ch, m, garm){
 }
 // personajul află ce se vede în poza lui, ca să nu vorbească despre alte haine
 const garmNote = m => m && m.garm ? `(în poza pe care mi-ai trimis-o porți: ${m.garm}) ` : '';
-const WEAR_PROMISE = ' Hainele din mesaj sunt cele din poză. Dacă o fotografie anterioară are deja o descriere a hainelor vizibile, ține cont de ea.';
+const WEAR_PROMISE = ' Hainele din mesaj sunt cele din poză: spune doar ce porți cu adevărat acolo. Dacă ți se cere lenjerie sau costum de baie, nu anunța în mesaj că apari așa, poza poate ieși îmbrăcată.';
 
 /* ── culoarea părului, măsurată în telefon ──
    În lumină caldă, motorul deschidea părul (la o persoană cu păr aproape negru ieșea șaten), iar evaluatorul punea diferența pe seama luminii.

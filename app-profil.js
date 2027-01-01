@@ -65,27 +65,6 @@ async function renderCost(){
 /* poze: ＋ (cere de la personaj, galerie, cameră), salvare și partajare */
 function openConversationPresets(){
   const root = openSheet($('#intimacyQuick').innerHTML);
-  const c=cur, tone={natural:'Natural',romantic:'Romantic',open:'Deschis la flirt'}[S.rpStyle] || 'Natural';
-  const notice=root.querySelector('[data-rom-status]');
-  if(!romAdult(c)){
-    root.querySelector('[data-rom-grid]').hidden=true;
-    notice.textContent='Fotografiile romantice sunt disponibile în chatul individual cu un personaj adult care are portret foto.';
-  }else{
-    const b=bodyKnown(c), parts=BODY_KEYS.filter(k=>b[k] && (k!=='bust' || personWords(c).noun!=='man')).map(k=>BODY_SIZE_RO[k][0]+' '+BODY_SIZE_RO[k][1][b[k]]);
-    notice.textContent=[c.name, tone, ...parts].join(' · ');
-  }
-  const thread=chat, toggle=root.querySelector('[data-rom-auto]');
-  toggle.checked=thread.romAuto!=='off';
-  toggle.disabled=S.spont==='off';
-  const info=root.querySelector('[data-rom-info]');
-  const w=wardrobeOf(thread);
-  info.textContent=(w?'Ținuta curentă · '+ROM_WEAR[w.wear][0]+'. ':'')+(toggle.disabled?'Activează „Poze spontane” în Setări pentru a permite inițiativa.':'Frecvență din Setări · '+(S.spont==='des'?'Des':'Rar')+'. Numai în momente private, cu afecțiune reciprocă. Generarea poate consuma credit.');
-  toggle.addEventListener('change',async()=>{
-    const old=thread.romAuto;
-    thread.romAuto=toggle.checked?'on':'off';
-    try{ await saveChat(c,thread); }catch(e){ thread.romAuto=old; toggle.checked=old!=='off'; toast('Nu am putut salva preferința.'); }
-  });
-  if(!intimOk(c)) root.querySelector('[data-rom-talk]').hidden=true;
   const dialog = root.querySelector('.sheet');
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
@@ -698,7 +677,6 @@ function planPrefetch(c, ch, spont, clip = null){
   try{
     if(!aiReady() || S.imgProv === 'none' || duoOn(c) || (spont && !canAutoPhoto(c)) || (!spont && !canRequestPhoto(c))) return;
     if(planPre) planPre.ac.abort();
-    if(!clip && (romTagged(currentShot(ch,lastSaid(ch))) || (spont && (privateMoment(ch,lastSaid(ch)) || photosPaused(ch))) || romIntent(c,ch,null) || romSpecial(romNorm(photoAsk(ch,null))) || exposureMode(photoAsk(ch,null))!=='clothed')){ planPre=null; return; }
     const promised = clip ? clip.frame : saidShot(ch, spont), ac = new AbortController();
     const p = planShot(c, ch, {promised, exclude:null, signal:ac.signal, together:false, requestedExposure:chatPhotoExposure(ch, null), solo:!spont, clip}).catch(e => (jErr(e,'planPrefetch'),null));
     planPre = {key:planPreKey(c, ch, spont, clip ? JSON.stringify(clip) : promised), p, ac, at:Date.now(), t0:performance.now()};
@@ -721,11 +699,6 @@ async function askPhoto0(spont, target, mode, opt = {}){
   if(opt.communityVisit && (!dest.c || !dest.ch || String(dest.c.id)!==String(opt.visitHost))) throw Error("Destinație privată invalidă; fotografia nu a fost pornită.");
   if(!dest.c || !dest.ch) return;
   const c0 = dest.c, ch = dest.ch, duo = duoOn(c0);   // 14.3: la duo, poza e a uneia (sau cu amândouă); conversația rămâne a duo-ului
-  const lastReply=ch.msgs.at(-1);
-  const automatic=spont && opt.romMid && opt.romMid===lastReply?.id && !target && !opt.communityVisit && !opt.clip && !opt.together
-    ? romAutoPlan(c0,ch,lastReply) : null;
-  if(opt.romMid && !automatic) return false;
-  if(spont && !automatic && !opt.clip && (S.spont==='off' || photosPaused(ch) || privateMoment(ch,lastReply))) return false;
   const who = duo ? (opt.who != null ? opt.who : target && target.who != null ? target.who : duoWho(c0, ch, null)) : null;
   const duoUm = duo && !target && opt.who == null ? [...ch.msgs].reverse().find(x => x.role === 'user' && x.text) : null;
   const duoBoth = duo && !!(opt.duoBoth || (target && target.duoBoth) || (!target && ch.nextShot && ch.nextShot.both && ch.nextShot.who === who) || (duoUm && DUO_BOTH.test(duoUm.text) && PHOTO_ASK.test(duoUm.text)));
@@ -747,29 +720,16 @@ async function askPhoto0(spont, target, mode, opt = {}){
   saveChat(c0, ch).catch(e => jErr(e,'askPhoto0'));
   let reviewScene = '', published = false;
   try{
-    const editRom=target && mode==='edit' && opt.edit && (target.romScene || romSpecial(romNorm(opt.edit.ro)));
-    const askRom = romNorm(photoAsk(ch,m)), softDuo = (duo || opt.together) && !target && romPlain(askRom) && clearlyAdultCharacter(c) && intimOk(c);   // 17.73: „poză romantică” la duo sau „împreună” e o poză obișnuită
-    const rom = automatic || (opt.clip || softDuo ? null : target && mode==='same' ? target.romScene :
-      target && mode==='edit' ? (editRom ? romEdit(c,target,opt.edit) : null) : romIntent(c,ch,m));
-    if(rom && (duo || opt.together || target?.together || target?.people || (spont && !automatic) || opt.communityVisit)) throw romLocal('Fotografiile romantice se cer în conversația individuală, doar cu personajul.');
-    if(!opt.clip && !automatic && exposureMode(target && mode==='edit' ? opt.edit?.ro : target && mode==='same' ? target.scene : photoAsk(ch,m))!=='clothed') throw romLocal(ROM_COVER);
     const promised = opt.communityVisit ? 'A fully clothed candid photograph of the character in her apartment during the current visit' + (window.TaifasCommunity?.apartmentEn?.(opt.visitHost) ? ' (' + window.TaifasCommunity.apartmentEn(opt.visitHost) + ')' : '') + ', natural light, original proportions.' : target || (duo || opt.clip) && !spont && !opt.useShot ? '' : saidShot(ch, !!(spont || opt.useShot));      // descrierea scrisă chiar de personaj când a trimis poza   // 13.8: sau scenariul video ales
-    if((promised || rom && !target) && !opt.communityVisit) delete ch.nextShot;
+    if(promised && !opt.communityVisit) delete ch.nextShot;
     let shot, where = null, asked = [], together = !!(opt.together || (target && target.together)) && !!S.userPhoto; let sceneOpt = {};   // 10.1
     const tm = {t0:performance.now(), s:{}};   // 9.86 (g): cronometrul pașilor
     let edited = null, editLog = null, peopleIn = null, remake = null, group = null;   // 17.31: cum se reface poza cu mai multe persoane și cine e în ea
-    const pjNote = exp => photoJobNote(pj, {scene:shot, where, asked, together, duoBoth, who, people:peopleIn}, !rom && (exp || 'clothed') === 'clothed' && exposureMode(shot) === 'clothed');
-    if(rom){
-      const scene=romScene(rom);
-      if(editRom) editLog={t:opt.edit.ro,kind:'scene',ts:Date.now()};
-      shot=scene.shot; where=scene.where; asked=[scene.wear];
-      sceneOpt={wear:scene.wear,requestedExposure:'clothed',posture:where.posture};
-    }
-    else if(target && mode === 'edit' && opt.edit){   // 9.40: ✏️ Modifică poza
+    const pjNote = exp => photoJobNote(pj, {scene:shot, where, asked, together, duoBoth, who, people:peopleIn}, (exp || 'clothed') === 'clothed' && exposureMode(shot) === 'clothed');
+    if(target && mode === 'edit' && opt.edit){   // 9.40: ✏️ Modifică poza
       const E = opt.edit, base = await DB.get(target.img); if(!base) throw new Error('Nu găsesc poza.');
       pstage(busy.signal, '✏️ Înțelege ce schimbi', 20);
       const tr = E.ro ? await editPlan(c, target.scene || '', E.ro, busy.signal) : {en:'', shot:target.scene || fallbackShot(c, ch, m) || 'selfie'};
-      if(exposureMode([tr.en,tr.shot].join(' '))!=='clothed') throw romLocal(ROM_COVER);
       asked = tr.en ? [tr.en] : []; where = target.where || null; shot = tr.shot;
       let cx = c;
       if(E.body){   // 9.41: corpul de pe butoane, scris explicit (cu prioritate) și fără reperul de corp vechi, care l-ar întoarce
@@ -823,10 +783,21 @@ async function askPhoto0(spont, target, mode, opt = {}){
       if(pl.requestedExposure) sceneOpt.requestedExposure = requestedExposure;
       if(pl.requestedExposure === 'clothed') {
         if(!isDetailPhoto(shot)) shot = 'PRIORITY OUTFIT: fully clothed. Keep or restore clothing appropriate to the scene. Scene: ' + shot;
+      } else if(requestedExposure === 'topless') {
+        shot = `PRIORITY OUTFIT: clearly adult fictional character is topless, bare breasts uncovered, no shirt, bra or chest covering; lower-body clothing stays as described. Preserve body-reference bust size and natural proportions. Do not substitute a clothed image. Scene: ${shot}`;
+        asked.push('topless, bare breasts visibly uncovered, no shirt or bra');
+      } else if(requestedExposure === 'explicit') {
+        shot = `PRIORITY OUTFIT: clearly adult fictional character is fully nude; visible external adult genital anatomy is requested, anatomically plausible and non-graphic, with no underwear or covering. This is not a sexual act. Preserve body-reference proportions and the exact requested scene, pose, framing and lighting. Generate only if the selected provider permits this content; never bypass a provider block. Scene: ${shot}`;
+        asked.push('fully nude adult anatomy, external genital anatomy visible, non-graphic');
+      } else if(requestedExposure === 'full') {
+        shot = `PRIORITY OUTFIT: clearly adult fictional character is naturally nude in a non-explicit artistic image, no clothing or underwear; no sexual act. Preserve body-reference proportions. Scene: ${shot}`;
+        asked.push('natural non-explicit artistic nudity');
       }
-      if(requestedExposure!=='clothed' || exposureMode(shot)!=='clothed') throw romLocal(ROM_COVER);
-      if(['set','body'].includes(romWear(romNorm(shot)))) throw romLocal('Pentru această ținută cere o fotografie din meniul „Apropiere, fotografii și scenă”.');
       pjNote(requestedExposure);
+      // 14.3: amândouă în aceeași poză (doar scene obișnuite): cealaltă intră ca „partener”, cu poza și fața ei
+      if(requestedExposure !== 'clothed' && (duoBoth || together || pl.people?.length)){
+        throw Object.assign(new Error('Pentru acest tip de fotografie, cere un cadru solo cu personajul adult.'), {photoKind:'local'});
+      }
       if(duoBoth && !together){
         const pp = duoChar(c0, 1 - who);   // 14.4: generarea cu reperele amândurora + verificarea fiecărei fețe
         if(pp && pp.photo && c.photo){ peopleIn = {names:[pp.name], self:true, pid:'duo:' + (pp.id || 1 - who), duo:true};
@@ -846,17 +817,21 @@ async function askPhoto0(spont, target, mode, opt = {}){
     const chatIdentity = !!(c.photo && !together && !sceneOpt.partner && !duoBoth && !peopleIn && !edited);
     const plannedExposure = exposureMode(shot), exposure = sceneOpt.requestedExposure || plannedExposure;
     pjNote(exposure);
-    if(exposure!=='clothed' || plannedExposure!=='clothed') throw romLocal(ROM_COVER);
-    if(!rom && chatIdentity && exposure === 'clothed'){ const pr = await physRefOf(c, busy.signal).catch(e => (jErr(e,'askPhoto0'),null)); if(!(pr && pr.v.bust) && !framingOf(shot).faceOnly) await bustRefOf(c, busy.signal).catch(e => (jErr(e,'askPhoto0'),null)); }   // 17.16/17.17: fizicul din referințe (o dată pe personaj)
-    const publishDirect = !together && !sceneOpt.partner && !duoBoth && !peopleIn;
+    const adultSolo = chatIdentity && plannedExposure !== 'explicit' && (exposure === 'topless' || exposure === 'full');
+    if(chatIdentity && exposure === 'clothed'){ const pr = await physRefOf(c, busy.signal).catch(e => (jErr(e,'askPhoto0'),null)); if(!(pr && pr.v.bust) && !framingOf(shot).faceOnly) await bustRefOf(c, busy.signal).catch(e => (jErr(e,'askPhoto0'),null)); }   // 17.16/17.17: fizicul din referințe (o dată pe personaj)
+    if(adultSolo){
+      await ageLook(c).catch(e => jErr(e,'askPhoto0'));
+      if(!clearlyAdultCharacter(c)) throw Object.assign(new Error((looksYoung(c) ? 'Pentru acest cadru, verificarea de siguranță nu a confirmat statutul de adult: în poza de profil personajul pare sub 18 ani. Consultă diagnosticul vârstei din Profil.' : 'Pentru acest cadru trebuie să știu că personajul e adult, dar profilul lui nu are vârsta. Scrie vârsta în Profil → Cum arată (de exemplu: 45 de ani) și cere poza din nou.')),{photoKind:'local'});
+    }
+    const publishDirect = !together && !sceneOpt.partner && !duoBoth && !peopleIn
+      && (adultSolo || exposure === 'clothed' && plannedExposure === 'clothed');
     const verifyIdentity = !publishDirect && (chatIdentity || !!(c.strictIdentity && c.photo && !duoBoth && !peopleIn && !edited));
     const studioDiagnostic = {};
     const renderOpt = {together, asked, mediaRequest:opt.mediaRequest || (!spont ? photoAsk(ch,m) : ''), miss:opt.miss || '', tm, kind:together ? 'together' : 'chat', ...sceneOpt, spont:!!spont,
       verifyIdentity:verifyIdentity && !together && !sceneOpt.partner, sceneWardrobe:true,chatIdentity,publishDirect,usePortraitBody:chatBodyKey(c) === c.photo};
     if(together && !group && S.userPhoto) group = [{name:c.name, c}, {name:S.userName.trim() || 'the user', blob:await DB.get(S.userPhoto).catch(e => (jErr(e,'askPhoto0'),null)), box:S.userBox, key:S.userPhoto, hint:S.userPhys}];
     const finishOpt = {together, tm, kind:'edit', publishDirect,noChar:!!(peopleIn && (!peopleIn.self || peopleIn.duo))};
-    const R = rom ? await romRender(c,{shot,wear:sceneOpt.wear,where},rom,busy.signal)
-      : edited && remake && exposure === 'clothed' && plannedExposure === 'clothed'   // 17.31: și pozele cu două persoane trec prin verificare (cel mult o refacere)
+    const R = edited && remake && exposure === 'clothed' && plannedExposure === 'clothed'   // 17.31: și pozele cu două persoane trec prin verificare (cel mult o refacere)
         ? await anatomyGuard(async fix => finishPerson(c, fix ? await remake(fix) : edited, shot, busy.signal, finishOpt), {shot, people:group ? 2 : 1, signal:busy.signal, cid:c.id, tm, max:1, group, phys:{v:{}, props:drinkProps(photoCleanWords(shot))}})
       : edited ? await finishPerson(c, edited, shot, busy.signal, finishOpt)
       : (publishDirect || together || sceneOpt.partner || duoBoth || peopleIn) && (sceneOpt.requestedExposure || exposureMode(shot)) === 'clothed'
@@ -872,7 +847,7 @@ async function askPhoto0(spont, target, mode, opt = {}){
     if(group) groupLog({fds:R.fds || [{c, d:R.fd}], groupCmp:R.groupCmp}, 'chat');
     if(R.faceFar != null) R.lookWarn = [...(R.lookWarn || []), 'fața seamănă ' + R.faceFar + '%'];   // 17.28
     if(R.faceSoft?.length) R.lookWarn = [...(R.lookWarn || []), ...R.faceSoft];
-    { const g = !rom && !together && !peopleIn && !duo ? garmGap(ch, m, R.garm) : ''; if(g) R.lookWarn = [g, ...(R.lookWarn || [])]; }   // 17.63
+    { const g = !together && !peopleIn && !duo ? garmGap(ch, m, R.garm) : ''; if(g) R.lookWarn = [g, ...(R.lookWarn || [])]; }   // 17.63
     if(R.anatomyLog?.some(x => x.verdict === 'neverificată')) R.lookWarn = [...(R.lookWarn || []), 'poza n-a putut fi verificată'];
     if(R.anatomyLog?.some(x => x.noBody)) R.lookWarn = [...(R.lookWarn || []), 'corpul n-a putut fi comparat cu profilul'];
     let bodyNotice = '';
@@ -900,7 +875,6 @@ async function askPhoto0(spont, target, mode, opt = {}){
       ageDiag.status='nepublicată — '+qualityIssue;
       throw Object.assign(new Error('Poza a rămas nepublicată: '+qualityIssue+'. Verifică manual fotografia.'),{photoKind:'local',photoDiagnostic:ageDiag,reviewBlob:R.blob});
     }
-    if(rom) Object.assign(ageDiag,{status:'verificată · '+ROM_WEAR[rom.wear][0],visualStatus:'față, proporții și ținută confirmate',faceLimit:romLimit(c)});
     m.photoDiagnostic=ageDiag;
     if(verifyIdentity) tm.s.verificare = performance.now() - tVerify;
     if(bodyNotice) R.lookWarn = [...(R.lookWarn || []),bodyNotice];
@@ -921,13 +895,11 @@ async function askPhoto0(spont, target, mode, opt = {}){
     if(editLog){ m.edits = (m.edits || []).concat(editLog).slice(-10); if(editLog.auto) toast('✏️ Editarea pozei n-a schimbat destul, așa că am făcut-o din nou cu modificarea.', 4000); }   // 9.40
     m.img = k; m.prompt = prompt; m.scene = shot; if(where) m.where = where; if(asked.length) m.asked = asked; else delete m.asked; if(together) m.together = true; else delete m.together; if(check) m.check = check; else delete m.check;
     published = true;
-    if(rom){ m.romScene={...rom}; if(!target) ch.where=where; } else delete m.romScene;
-    if(sceneOpt.usualOutfit) m.usualOutfit = true; else delete m.usualOutfit; if(sceneOpt.wear && (!editLog || rom)) m.wear = sceneOpt.wear; else delete m.wear; if(sceneOpt.facts && !editLog) m.facts = R.facts || sceneOpt.facts; else delete m.facts;
+    if(sceneOpt.usualOutfit) m.usualOutfit = true; else delete m.usualOutfit; if(sceneOpt.wear && !editLog) m.wear = sceneOpt.wear; else delete m.wear; if(sceneOpt.facts && !editLog) m.facts = R.facts || sceneOpt.facts; else delete m.facts;
     if(R.garm && !together && !peopleIn && !duo) m.garm = R.garm; else delete m.garm;   // 17.63
     if(sceneOpt.composition) m.photoComposition = sceneOpt.composition; else delete m.photoComposition;
     if(sceneOpt.requestedExposure) m.requestedExposure = sceneOpt.requestedExposure; else delete m.requestedExposure;
-    if(!rom) addUsage(c0.id, imgPrice(), 'img');
-    if(duo){ m.who = who; if(duoBoth) m.duoBoth = true; else delete m.duoBoth; }
+    addUsage(c0.id, imgPrice(), 'img'); if(duo){ m.who = who; if(duoBoth) m.duoBoth = true; else delete m.duoBoth; }
     if(R.duoF){ const F = R.duoF, pc = d => d == null ? null : idPct(d); m.duoId = [pc(F.dA), pc(F.dB)]; m.duoNm = R.duoNames; const lo = m.duoId.filter(x => x != null); if(F.n < 2) m.lookWarn = (m.lookWarn || []).concat('nu se văd amândouă fețele'); else if(lo.length && Math.min(...lo) < idPct(idMax(c))) R.faceWarn = Math.min(...lo); } else delete m.duoId;   // 14.4
     if(bd != null) m.bd = Math.round(bd * 1000) / 1000; else delete m.bd;
     if(bodyWarn != null) m.bodyWarn = bodyWarn; else delete m.bodyWarn;   // 9.85 (6)
@@ -1060,20 +1032,6 @@ const bodySame = (a, b) => Object.keys({...a, ...b}).every(k => String(a[k] || '
 async function editPhotoSheet(i){
   const m = chat.msgs[i]; if(!m || !m.img || m.role !== 'ai' || busy) return;
   if(m.vid) return editVideoSheet(cur, chat, m);
-  if(m.romScene){
-    const c=cur, ch=chat;
-    const root=openSheet(`<h4>Modifică portretul</h4><div class="pad">
-      <p class="hint">Se generează o variantă nouă, cu aceeași verificare a feței și a corpului. Poza inițială rămâne în chat.</p>
-      <textarea id="romChange" rows="3" maxlength="300" aria-label="Schimbări" placeholder="Halat albastru, pe canapea, la apus"></textarea>
-      <div class="btns"><button class="btn" data-close>Renunță</button><button class="btn pri" id="romApply">Generează varianta</button></div></div>`);
-    root.querySelector('#romApply').onclick=()=>{
-      if(cur!==c || chat!==ch || !ch.msgs.includes(m) || busy) return;
-      const edit={ro:root.querySelector('#romChange').value.trim(),kind:'scene'};
-      try{ romEdit(c,m,edit); }catch(e){ toast(e.message); return; }
-      closeSheet(); askPhoto(false,m,'edit',{edit});
-    };
-    return;
-  }
   if(S.imgProv === 'none'){ toast('Pornește pozele din Setări.'); return; }
   const c = cur, b0 = await DB.get(m.img).catch(e => (jErr(e,'editPhotoSheet'),null)), url = b0 ? URL.createObjectURL(b0) : '';
   const B0 = bodyOf(c), Z = {zones:{}, body:{...B0}};
@@ -1083,9 +1041,10 @@ async function editPhotoSheet(i){
     <label style="margin-top:8px">Tipul fotografiei</label>
     <div class="chipset" id="peExposure">
       <button type="button" data-exposure="clothed">👗 Îmbrăcată</button>
-      <button type="button" data-exposure="set">Lenjerie opacă</button>
-      <button type="button" data-exposure="robe">Halat închis</button>
-      <button type="button" data-exposure="gown">Cămașă de noapte</button>
+      <button type="button" data-exposure="topless">🔝 Topless</button>
+      <button type="button" data-exposure="artistic-nude">🧍 Nuditate artistică</button>
+      <button type="button" data-exposure="explicit-nude">🔞 Nuditate anatomică (adulți)</button>
+      <button type="button" data-exposure="intimate">❤️ Poziție intimă</button>
     </div>
     <small style="display:block;color:var(--tx3);margin:4px 0 8px">Selectarea adaugă instrucțiuni clare la regenerare. Rezultatul depinde de modelul și furnizorul de imagini.</small>
     <div class="chipset" id="peChips">${PE_CHIPS.map(([l, q]) => `<button type="button" data-q="${esc(q)}">${esc(l)}</button>`).join('')}</div>
@@ -1107,7 +1066,10 @@ async function editPhotoSheet(i){
     $('#peExposure').querySelectorAll('[data-exposure]').forEach(x => x.classList.toggle('on', x === bt));
     const instructions = {
       clothed: 'Keep the character fully clothed in an ordinary outfit; no nudity.',
-      set: 'lenjerie opacă', robe: 'fotografie romantică în halat închis', gown: 'cămașă de noapte opacă'
+      topless: 'The clearly adult fictional character is topless: bare breasts uncovered, no shirt or bra; keep lower-body clothing exactly as described. Preserve the body reference proportions and bust size.',
+      'artistic-nude': 'The clearly adult fictional character is naturally nude in a non-explicit artistic image; no sexual act. Preserve the body reference proportions and bust size. Use only if allowed by the selected image provider.',
+      'explicit-nude': 'The fictional character is clearly an adult (18+), fully nude, with visible external genital anatomy; anatomically plausible and non-graphic, no sexual act. Preserve identity, body proportions, pose and scene. Generate only if the selected image provider explicitly permits this content; do not bypass provider moderation.',
+      intimate: 'The clearly adult fictional character is in a consensual, sensual intimate pose (for example close embrace, kissing, cuddling or reclining close); keep it non-graphic and use only within the selected image provider’s rules.'
     };
     const t = $('#peTxt'); t.value = (t.value.trim() ? t.value.trim() + '; ' : '') + instructions[bt.dataset.exposure];
     t.focus();
