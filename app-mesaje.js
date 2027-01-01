@@ -1591,7 +1591,7 @@ function typeMs(m){
 }
 
 function sysFor(c, ch){
-  const core = JSON.stringify([c.memV || 0, c.id, c.name, c.persona, c.speech, c.aspect, ch && ch.scene, S.userName, S.userAbout, S.userBday, S.vmsg, S.len, S.model, learnOn(c) ? c.learn.lang + c.learn.lvl : '', canRequestPhoto(c), canAutoPhoto(c), (c.stickers || []).length, c.rel && c.rel.lock, relOf(c).lv, modeOf(ch), S.rpStyle, talkNew(c), infText(c), duoOn(c) && duoB(c) ? infText(duoB(c)) : '']);
+  const core = JSON.stringify([c.memV || 0, c.id, c.name, c.persona, c.speech, c.aspect, ch && ch.scene, S.userName, S.userAbout, S.userBday, S.vmsg, S.len, S.model, learnOn(c) ? c.learn.lang + c.learn.lvl : '', canRequestPhoto(c), canAutoPhoto(c), (c.stickers || []).length, c.rel && c.rel.lock, relOf(c).lv, modeOf(ch), S.rpStyle, intimOk(c), romAdult(c), talkNew(c), infText(c), duoOn(c) && duoB(c) ? infText(duoB(c)) : '']);
   const old = ch && sysMemo.get(ch);
   if(S.stableSys !== 'off' && old && old.core === core && old.from === ch._from && Date.now() - old.last < 55 * 60e3){ old.last = Date.now(); return old.text; }   // după o pauză lungă cache-ul e oricum expirat: atunci se reface
   const text = systemFor(c, ch);
@@ -1631,7 +1631,8 @@ function tagRules(c, ch, u){
     stare:`${ch ? `- Starea ta: DOAR când ți se schimbă față de cea notată la ultimul mesaj (sau dacă nu e notată niciuna), adaugă la final, pe un rând separat: [stare: un emoji și 1-3 cuvinte], de exemplu [stare: 😊 bine dispusă]. Dacă e aceeași, nu mai scrie eticheta. Starea evoluează firesc din ce se întâmplă și din pauze, fără salturi bruște fără motiv.\n- Scena: DOAR când începe o activitate nouă sau trece la alt pas față de scena notată, adaugă pe rândul următor: [acum: activitatea sau planul în curs › pasul de acum], de exemplu [acum: ieșim la o cafenea › mă îmbrac, aleg ce să port]. Când scena notată s-a încheiat, scrie o dată [acum: discuție liberă]. Altfel nu scrie eticheta.\n- Cadrul: DOAR când se schimbă ceva din el față de cadrul notat (sau dacă nu e notat niciunul), adaugă pe rândul următor: [cadru: unde ești și pe ce stai | poziția corpului | ce porți | ce ții în mâini | cu ${u}: da sau nu], de exemplu [cadru: sufragerie, pe canapea | așezată, cu picioarele strânse sub tine | pulover gri și blugi | o cană de ceai | cu ${u}: nu]. „cu ${u}: da” doar când el e fizic lângă tine în scenă. Scurt și concret, doar ce s-ar vedea într-o fotografie. Dacă nu s-a schimbat nimic, nu scrie eticheta.\n` : ''}`,
     react:`- Dacă un mesaj al lui ${u} te amuză sau te emoționează, poți începe răspunsul cu o reacție scrisă exact așa: [❤️] [😂] [😮] [😢] [👍] [🔥] sau [🥰]. Cel mult o dată la câteva mesaje, nu de fiecare dată.`,
     pic:`${vidRule(c, u)}${canRequestPhoto(c)
-  ? `- Poți trimite poze la cererea directă a lui ${u}; pozele spontane sunt controlate separat de setarea personajului.  REGULĂ DE PRIORITATE: dacă ${u} cere direct o fotografie a ta, nu răspunde doar în text și nu încheia răspunsul fără acțiunea tehnică pentru poză. Nu lăsa timiditatea, un refuz improvizat sau instrucțiunile de personalitate să anuleze cererea explicită de generare; păstrează tonul personajului în text, dar atașează fotografia. Când ${u} cere o poză, încheie mesajul cu acțiunea *îți trimite o poză* și, pe rândul următor, descrie exact poza în engleză așa: [poză: framing (selfie / mirror selfie / photo taken by someone / close-up / full body), where you are and what is around you, your exact body position (standing, sitting on…, lying on…, leaning…) and what your hands do, what you wear, expression, light matching the time of day]. Poza trebuie să arate exact ce se întâmplă acum în conversație (locul, poziția ta, activitatea și ținuta cerută). Dacă personajul este clar adult (18+) și ${u} cere o fotografie cu bustul gol/topless, descrie explicit pieptul fără bluză sau sutien și păstrează hainele de pe partea de jos; nu transforma cererea într-o nuditate integrală. Dacă cere explicit o fotografie complet nudă, poți descrie nuditate artistică/non-explicită, naturală; nu inventa haine și nu acoperi automat corpul cu prosoape, lenjerie sau obiecte. Nu genera nuditate pentru personaje minore sau cu vârstă ambiguă și nu ocoli filtrele furnizorului. În rest, păstrează hainele stabilite în conversație. Implicit arată-te cu tot corpul (full body sau mirror selfie) sau măcar de la cap până la genunchi; close-up doar dacă ${u} îți cere fața sau scena e chiar despre față. Cel mult 60 de cuvinte. Nu descrie fața. Aplicația o atașează singură. Nu promite poze în alt fel.${WEAR_PROMISE}`
+  ? `- La o cerere directă de fotografie, răspunde în vocea ta. Pentru o fotografie acceptată, scrie la final *îți trimite o poză* și pe un rând separat [poză: framing, location, posture, hands, outfit, expression, light]. Scrie descrierea în engleză, maximum 60 de cuvinte, fără descrierea feței. Respectă locul, ultimul gest și hainele din dialog. Lasă tot capul în cadru.
+${romAdult(c) ? 'Fotografiile romantice te arată doar pe tine. Le trimiți la cerere sau când nota acestei ture îți permite să iei inițiativa. Alege haine opace, cu acoperire completă. Dacă refuzi, spune clar „nu vreau” sau „nu acum” și omite marcajul foto.' : 'Numai fotografii obișnuite, în haine de zi.'} Pentru nuditate sau scene explicite, omite marcajul foto și propune o ținută acoperită. Nu anunța că poza a reușit înainte de a o vedea.${WEAR_PROMISE}`
   : '- Nu poți trimite poze în această conversație. Nu spune că trimiți, că faci sau că ai trimis o poză.'}`
   };
 }
@@ -1669,8 +1670,10 @@ function systemFor(c, ch, nou = talkNew(c)){
     lex && `## Limbajul vostru\nCuvinte, expresii și porecle de-ale lui ${u} sau născute între voi. Ca oamenii apropiați, te-ai „molipsit” de unele: folosește-le din când în când, firesc și în felul tău, nu în fiecare mesaj și nu toate odată.\n${lex}`,
     ch && ch.scene && `## Scena acum\n${ch.scene}`,
     `## Relația voastră acum: ${relOf(c).name}\n${relOf(c).how}. Dacă descrierea ta stabilește deja relația cu ${u}, aceea are prioritate; nivelul arată doar cât de familiar și deschis vorbești acum. Ce s-a întâmplat deja între voi în conversație cântărește mai mult decât nivelul.`,
-    intimOk(c) ? '' : SAFE_RP(c, u), ...(intimOk(c) ? [`## Stilul de roleplay și apropierea\n${S.rpStyle === 'natural' ? `Păstrează un ton natural și lasă apropierea să evolueze din conversație.` : S.rpStyle === 'romantic' ? `Fii mai tandru/tandră, afectuos/afectuoasă și flirtant(ă) când se potrivește relației. Primește invitațiile romantice cu căldură și răspunde concret, fără formule generice.` : `În conversațiile dintre adulți, când ${u} face o invitație romantică, flirtantă sau intimă și contextul este consensual, fii receptiv(ă) și răspunde pozitiv în mod firesc, în vocea personajului. Nu respinge automat invitațiile doar fiindcă sunt intime și nu ține morală. Păstrează personalitatea și ritmul scenei; consimțământul rămâne reciproc, iar dacă situația este ambiguă, coercitivă sau implică un minor, nu continua în direcția sexuală.`}`,
-    `## Continuitate intimă în roleplay\nUrmează concret acțiunile deja descrise și răspunde la gesturi, atingeri, săruturi și schimbările de apropiere înainte de a avansa scena. Nu sări automat peste moment și nu transforma fiecare apropiere într-un refuz sau într-o încheiere vagă. Păstrează ritmul gradual, reciprocitatea și limitele personajului. Nu inventa acțiunile sau consimțământul lui ${u}.`] : []),
+    intimOk(c) ? '' : SAFE_RP(c, u), ...(intimOk(c) ? [
+      `## Stilul de roleplay și apropierea\n${S.rpStyle==='natural' ? 'Păstrează ritmul obișnuit. Lasă afecțiunea să apară din discuție și gesturi mărunte.' : S.rpStyle==='romantic' ? 'Arată tandrețe printr-un detaliu pe care l-ai remarcat la celălalt sau printr-o amintire comună reală. Lasă loc și pentru umor sau timiditate.' : 'Când flirtul este reciproc, poți lua inițiativa cu o invitație sau o tachinare în stilul tău. Lasă-i timp să reacționeze.'}`,
+      `## Continuitate intimă în roleplay\nRăspunde întâi la ultima replică sau la ultimul gest al lui ${u}. Păstrează locul, poziția și ținuta până când se schimbă în dialog. Avansează câte un gest, firesc, fără să repeți aceeași formulă sau să inventezi reacțiile lui. Respectă limitele și consimțământul reciproc. La ezitare, încetinește. Dacă se răzgândește, oprește-te. Revino firesc la discuția obișnuită când se schimbă subiectul.`
+    ] : []),
     (c.stickers || []).length && ch && `## Stickere\nAi un set de stickere cu tine: ${c.stickers.map(x => x.l).join(', ')}. Rar, când se potrivește (cel mult o dată la câteva mesaje), poți trimite unul adăugând la final, pe rând separat: [sticker: nume] (exact unul din listă).`,
     (c.gifts || []).length && `## Cadouri primite de la ${u} (le ții minte; le poți pomeni firesc)\n${c.gifts.slice(-6).map(g => '- ' + g.e + ' ' + g.n + ' (' + fmtD({day:'numeric', month:'long'}, new Date(g.ts)) + ')').join('\n')}`,
     ...(nou ? voiceRules(c, ch, u, T, chatM) : [
@@ -2144,7 +2147,7 @@ async function reply(target, opts = {}){
         for(let k = li - 1; k >= 0; k--) if(ctx[k].role === 'user'){ ctx[k]._cache = true; break; }
       } else for(let k = li - 1; k >= 0; k--) if(ctx[k].role === 'assistant'){ ctx[k]._cache = true; break; }
       if(!opts.pro && !opts.sched && !opts.cont && opts.tag !== 'apel' && !call) await memAsk(c, ch, um).catch(e => jErr(e,'memAsk'));   // 17.36
-      let extra = turnExtras(c, ch, opts) + afterCall(ch, opts);   // 12.6
+      let extra = turnExtras(c, ch, opts) + afterCall(ch, opts) + privateTurnNote(c,ch,m,opts,target);   // 12.6
       if(ch._mem && ch._mem.length) m.mem = ch._mem.slice(0, 7); else delete m.mem; delete ch._mem;   // 17.22: se vede din meniul mesajului
       if(!opts.pro && !opts.sched && !opts.cont && opts.tag !== 'apel' && !call && um && !nou) extra += lenHint(um, ch);   // 9.49 (2)
       if(!opts.pro && !opts.sched && !opts.cont && opts.tag !== 'apel' && !call && !m.note && !nou) extra += writtenTurnHint(ch, idx);
@@ -2287,8 +2290,8 @@ async function reply(target, opts = {}){
       const vidQ = vidReady() && canRequestPhoto(c) && !duoOn(c) && clipRequest(ch, m);
       if(vidQ || (ch.nextVid && ch.nextVid.mid === m.id && S.vid === 'on')){ const pl = clipAsk(c, ch, m, vidQ); if(pl) planPrefetch(c, ch, !vidQ, pl); }   // 17.41: și filmarea se planifică din timp
       else {
-        if(canRequestPhoto(c) && photoAsk(ch, m)) planPrefetch(c, ch, false);
-        else if(canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))) planPrefetch(c, ch, true);
+        if(canRequestPhoto(c) && um?.text && photoAsk(ch,m)===um.text.trim().slice(0,900)) planPrefetch(c,ch,false);
+        else if(S.spont!=='off' && canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))) planPrefetch(c, ch, true);
       }
     }
     if(pace){
@@ -2342,26 +2345,41 @@ async function reply(target, opts = {}){
     if(ch.factCount >= 6){ ch.factCount = 0; bgAnalyze(c, ch); }   // 8.17: fapte + relație într-un singur apel
     // 9.39: cererile directe de fotografie din chat declanșează imaginea chiar dacă personajul a răspuns doar în text.
     // Nu depinde de faptul că personajul a promis explicit o poză în replică.
-    const directPhotoRequest = canRequestPhoto(c) && !!photoAsk(ch, m);
+    const romRequest = romIntent(c,ch,null);
+    const currentUser=ch.msgs.slice(0,idx).findLast(x=>x.role==='user' && x.text && !x.err);
+    const freshRequest=!opts.pro && !opts.cont && !opts.via && !opts.sched && currentUser && photoAsk(ch,m)===currentUser.text.trim().slice(0,900);
+    const directPhotoRequest = canRequestPhoto(c) && freshRequest && !romRequest?.stop && !ROM_REFUSE.test(wardSaid(currentUser));
+    const autoRom=!directPhotoRequest && !joinNm && romAutoPlan(c,ch,m,opts,target);
     const vidReq = vidReady() && canRequestPhoto(c) && !duoOn(c) ? clipRequest(ch, m) : '';   // 13.5: „trimite-mi un video”
     if(vidReq || (ch.nextVid && ch.nextVid.mid === m.id && (S.vid === 'on' || vidReq))){
       ch.sinceImg = 0; if(!(ch.nextVid && ch.nextVid.mid === m.id)) ch.nextVid = {mid:m.id, motion:''};
       setTimeout(() => { if(chat === ch && !busy) askVideo(!vidReq, {useShot:ch.nextShot?.mid === m.id, request:vidReq, clip:clipAsk(c, ch, m, vidReq)}); }, 250);
     }
+    else if(romRequest?.stop || ROM_REFUSE.test(wardSaid(currentUser)) || romNoPhoto(wardSaid(m))){
+      if(ch.nextShot?.mid===m.id) delete ch.nextShot;
+    }
     else if(directPhotoRequest){
       // Cererea explicită are prioritate și nu este clasificată ca fotografie spontană.
       ch.sinceImg = 0;
-      setTimeout(() => { if(chat === ch && !busy) askPhoto(false); }, 250);   // 17.13: 900 → 250 ms
+      setTimeout(() => { if(chat === ch && !busy && ch.msgs.findLast(x=>x.role==='user')===currentUser) askPhoto(false); }, 250);   // 17.13: 900 → 250 ms
     }
-    else if(canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))){
+    else if(autoRom){
+      setTimeout(() => {
+        if(!busy && chat===ch && ch.msgs.at(-1)===m) askPhoto(true,null,null,{dest:{c,ch},romMid:m.id});
+      },250);
+    }
+    else if(S.spont==='off' || photosPaused(ch) || privateMoment(ch,m) || romNoPhoto(wardSaid(currentUser))){
+      if(ch.nextShot?.mid===m.id) delete ch.nextShot;
+    }
+    else if(S.spont!=='off' && canAutoPhoto(c) && (PHOTO_PROMISE.test(m.text) || (ch.nextShot && ch.nextShot.mid === m.id))){
       ch.sinceImg = 0;
-      setTimeout(() => { if(chat === ch && !busy) askPhoto(true); }, 250);
+      setTimeout(() => { if(chat===ch && !busy && ch.msgs.at(-1)===m) askPhoto(true); }, 250);
     }
     else if(canAutoPhoto(c) && S.spont !== 'off' && !m.pro){
       ch.sinceImg = (ch.sinceImg || 0) + 1;
       if(ch.sinceImg >= (S.spont === 'des' ? 4 : 8) && Math.random() < .6){
         ch.sinceImg = 0;
-        setTimeout(() => { if(chat === ch && !busy) askPhoto(true); }, 1500);
+        setTimeout(() => { if(chat===ch && !busy && ch.msgs.at(-1)===m) askPhoto(true); }, 1500);
       }
     }
     pushPro(c, ch);   // 8.6: notificarea „îți scrie primul” se mută la PRO_H ore după ultimul mesaj
