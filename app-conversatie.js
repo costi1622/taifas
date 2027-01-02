@@ -293,7 +293,7 @@ function memRecall(c, ch){
   let i = ms.length - 1; while(i >= 0 && !(ms[i].role === 'user' && !ms[i].err)) i--;
   const lu = ms[i]; if(!lu || !lu.text) return '';
   const before = ms.slice(Math.max(0, i - 3), i).filter(m => m.text && !m.err).map(m => plain(stripMood(m.text)).slice(0, 300)), now = plain(lu.text).slice(0, 1200);
-  const memo = sysMemo.get(ch), warm = memo && memo.from === ch._from && Date.now() - memo.last < 55 * 60e3 ? memo.text : '', sheet = new Set(M.sheet(c).map(f => f.t));
+  const memo = sysMemo.get(ch), warm = memo && memo.from === ch._from && Date.now() - memo.last < 55 * 60e3 ? memo.text : '', sheet = new Set([...M.sheet(c), ...M.own(c)].map(f => f.t));
   const inPrompt = t => warm ? warm.includes(t) : sheet.has(t);
   // aflate sau schimbate de când e înghețată fișa: le știe din prima, nu după o oră
   const fresh = warm ? (c.facts || []).filter(f => M.live(f) && f.k !== 'lex' && sheet.has(f.t) && !warm.includes(f.t)).slice(-5) : [];
@@ -301,16 +301,17 @@ function memRecall(c, ch){
   const pick = ch._pick && ch._pick.id === lu.id ? ch._pick : null; delete ch._pick;
   const asked = M.asks(now), said = new Map(); if(!asked) for(const m of ms.slice(-16)) for(const t of m.mem || []) said.set(t, (said.get(t) || 0) + 1);
   const dt = ts => ts ? fmtD({day:'numeric', month:'long', ...(new Date(ts).getFullYear() !== new Date().getFullYear() ? {year:'numeric'} : {})}, new Date(ts)) : 'mai demult', tired = t => (said.get(t) || 0) >= 2;
-  const facts = [...fresh, ...[...(pick ? pick.facts : []), ...M.facts(c, now, before, t => inPrompt(t) || fresh.some(f => f.t === t) || tired(t), 4)].filter((f, k, a) => a.indexOf(f) === k).slice(0, 5)];
+  const facts = [...fresh, ...[...(pick ? pick.facts : []), ...M.facts(c, now, before, t => inPrompt(t) || fresh.some(f => f.t === t) || tired(t), asked ? 6 : 4)].filter((f, k, a) => a.indexOf(f) === k).slice(0, asked ? 7 : 5)];
   const cards = [...(pick ? pick.cards : []), ...(pick && pick.cards.length ? [] : M.cards(epCards(ch), now, before).filter(x => !tired(dt(x.a) + ' · ' + x.t)))].slice(0, 4);
   const who = f => f.w != null && duoOn(c) ? `(doar ${duoNm(c, f.w)} știe asta) ` : '';
-  const old = f => f.k === 'urm' && Date.now() - (f.ts || 0) > 21 * 864e5 ? ` (plan de acum ${gapText(Date.now() - f.ts)})` : '';
+  const old = f => { const w = M.when(f); return w ? ` (${w})` : ''; }, ale = facts.filter(f => f.k === 'ea'), lui = facts.filter(f => f.k !== 'ea');   // 17.78
   const u = S.userName.trim() || 'utilizatorul', say = (m, n) => `${m.role === 'user' ? u : 'tu'}: „${plain(stripMood(stripReact(m.text))).replace(/\s+/g, ' ').trim().slice(0, n)}”`;
   const eps = M.episodes(ms, Math.min(ch._from || 0, i), now, before).filter(e => asked || !cards.some(x => ms[e.at].ts >= x.a && ms[e.at].ts <= x.b)).slice(0, cards.length ? 2 : 3).map(e => { const m = ms[e.at], nx = asked ? ms.slice(e.at + 1, e.at + 3).find(x => x.text && !x.err && x.role !== m.role && x.role !== 'sys') : null;
     return {d:dt(m.ts), t:say(m, 240) + (nx ? '; ' + say(nx, 160) : '')}; }).filter(e => !tired(e.d + ' · ' + e.t));
   ch._mem = [...facts.map(f => f.t), ...cards.map(x => dt(x.a) + ' · ' + x.t), ...eps.map(e => e.d + ' · ' + e.t)];
   let x = '';
-  if(facts.length) x += ` (din ce știi despre ${u}: ${facts.map(f => who(f) + f.t + old(f) + (f.rep ? ` [nu mai e valabil: ${f.rep}]` : '')).join('; ')})`;
+  if(ale.length) x += ` (din ce ai povestit tu despre tine: ${ale.map(f => f.t).join('; ')})`;
+  if(lui.length) x += ` (din ce știi despre ${u}: ${lui.map(f => who(f) + f.t + old(f) + (f.rep ? ` [nu mai e valabil: ${f.rep}]` : '')).join('; ')})`;
   if(cards.length) x += ` (din trecutul vostru: ${cards.map(x => dt(x.a) + ', ' + x.t).join(' | ')})`;
   if(eps.length) x += ` (îți amintești din conversațiile voastre mai vechi: ${eps.map(e => e.d + ', ' + e.t).join(' | ')})`;
   if(x) x += ' (folosește amintirile doar dacă se leagă firesc de ce spune acum; nu le enumera și nu spune că le-ai căutat)';
@@ -334,7 +335,7 @@ function turnExtras(c, ch, opts = {}){
   const gapNow = li > 0 ? ms[li].ts - ms[li - 1].ts : 0;
   const greu = freshTurn && /greu|ecou/.test(window.TaifasNatural.moment(ms));   // 17.69: la „a murit bunica” nu se amestecă noutăți, amintiri și aprecieri
   if(freshTurn && gapNow > 3 * 36e5 && !greu){
-    const f = (c.facts || []).find(z => z.k === 'urm' && !z.asked && !z.off && Date.now() - (z.ts || 0) > 6 * 36e5 && Date.now() - (z.ts || 0) < 21 * 864e5 && !((vbCand(vbN(z.t), z.ts || 0, null) || {at:0}).at > Date.now()));   // 17.69: „sâmbătă are examen” nu se întreabă miercuri
+    const f = (c.facts || []).find(z => z.k === 'urm' && !z.asked && !z.off && Date.now() - (z.ts || 0) > 6 * 36e5 && !window.TaifasMemory.past(z, Date.now()) && (z.at ? Date.now() > z.at + 6 * 36e5 : !((vbCand(vbN(z.t), z.ts || 0, null) || {at:0}).at > Date.now())));   // 17.78: după ziua lui, nu înainte
     if(f){ f.asked = Date.now(); saveChars(); x += ` (îți amintești că urma să i se întâmple: „${f.t}”. Întreabă-l firesc cum a fost, dacă se potrivește cu ce-ți scrie acum)`; }
     if((!nou || Math.random() < .35) && !vbOpen(ch).length) x += ' (între timp, în ziua ta s-a întâmplat ceva mărunt, potrivit cu programul și viața ta; dacă se leagă, povestește-i scurt, din proprie inițiativă)';
   }
@@ -1222,44 +1223,36 @@ function applyBond(c, j){
   }
 }
 async function bgAnalyze(c, ch){
-  if(!aiReady()) return;
-  const u = S.userName.trim() || 'utilizatorul';
-  const last = ch.msgs.filter(m => (m.text || m.gift) && !m.err && !m.pending).slice(-14).map(m => spk(m, u, c.name) + ': ' + (m.to != null && duoOn(c) ? `(către ${duoNm(c, m.to)}) ` : '') + (m.gift ? `[i-a dăruit ${m.gift.n}] ` : '') + plain(stripMood(m.text || '')).slice(0, 300)).join('\n');
-  if(!last) return;
-  const b = bondOf(c), gap = (() => { const us = ch.msgs.filter(m => m.role === 'user' && m.ts); return us.length > 1 ? (us[us.length - 1].ts - us[us.length - 2].ts) / 864e5 : 0; })();
-  const known = knownFacts(c, last);
+  if(!aiReady()) return; const x = memNew(ch); if(!x.part.length) return;
+  const was = ch.fAt || 0, to = Math.max(was, x.part[x.part.length - 1].ts || 0);
   try{
-    await later('analiza', c.id, 'Analizezi o conversație dintr-o poveste: ce informații noi apar și cum evoluează relația. Răspunzi DOAR cu JSON valid, în română.',
+    ch.fAt = to; if(x.more) ch.factCount = 5;   // 17.78: dacă au rămas mesaje necitite, continuă la răspunsul următor
+    await anaSend(c, ch, x, true); if(!ch.dead && charById(c.id)) await chatWrite(chatKey(c.id, ch.tid), ch);   // ștearsă între timp: nu se scrie la loc
+  }catch(e){ jErr(e,'bgAnalyze'); ch.fAt = was; ch.factCount = Math.max(ch.factCount || 0, 4); }   // n-a plecat: se recitesc după încă două răspunsuri
+}
+async function anaSend(c, ch, x, rel){
+  const u = S.userName.trim() || 'utilizatorul', b = bondOf(c), T = memText(c, ch, x, u), gap = (() => { const us = ch.msgs.filter(m => m.role === 'user' && m.ts); return us.length > 1 ? (us[us.length - 1].ts - us[us.length - 2].ts) / 864e5 : 0; })();
+  await later('analiza', c.id, 'Analizezi o conversație dintr-o poveste: ce informații noi apar și cum evoluează relația. Răspunzi DOAR cu JSON valid, în română.',
 `Personaj: ${c.name}. Partenerul de discuție: ${u}.
-Ce știe deja ${c.name} despre ${u}:
-${known}
-Relația acum (din perspectiva lui ${c.name}): încredere ${b.trust}/100, apropiere ${b.warm}/100, tensiune ${b.tension}/100${b.why ? ' (motiv: ' + b.why + ')' : ''}.${gap >= 3 ? ` Înainte de ultimele mesaje, ${u} a lipsit ${Math.round(gap)} zile.` : ''}
+${T.text}${rel ? `Relația acum (din perspectiva lui ${c.name}): încredere ${b.trust}/100, apropiere ${b.warm}/100, tensiune ${b.tension}/100${b.why ? ' (motiv: ' + b.why + ')' : ''}.${gap >= 3 ? ` Înainte de ultimele mesaje, ${u} a lipsit ${Math.round(gap)} zile.` : ''}
 Momente-cheie deja notate: ${(c.arcs || []).slice(-6).map(a => a.t).join('; ') || 'niciunul'}.
-
-Conversația recentă:
-${last}
-
-A) "fapte": lucruri NOI (nu cele știute), max 5, câte o propoziție de max 14 cuvinte, cu "tip":
-- "fapt": ceva durabil despre ${u}, spus de ${u} însuși (nume, job, oraș, familie, gusturi, lucruri importante);
-- "urmează": ceva ce urmează să i se întâmple lui ${u} și despre care merită întrebat mai târziu, cu momentul dacă l-a spus;
-- "glumă": o glumă internă, o poreclă sau o expresie născută între ei;
-- "limbaj": un cuvânt, o expresie, un fel de a spune sau o poreclă care ține de felul în care vorbește ${u} sau de limbajul lor (cum îi spune el ei, o expresie pe care o tot folosește), scrisă exact, între ghilimele, și pe scurt cum o folosește.
-Fără ce face doar în scenă, fără presupuneri. Poate fi [].
-La fiecare pune și "leg": 4-8 cuvinte simple cu care ar putea reveni vorba și care nu apar în "t" (sinonime, domeniul, locul).
-Dacă un "fapt" nou arată că unul deja știut NU mai e valabil (s-a mutat, și-a schimbat jobul, s-au despărțit…), pune și "vechi": textul exact al faptului știut pe care îl înlocuiește. Altfel nu pune "vechi".${duoOn(c) ? `
+` : ''}
+A) ${memAsks(c, u, duoOn(c))}${duoOn(c) ? `
 La fiecare fapt pune și "cine": "${duoNm(c, 0)}" sau "${duoNm(c, 1)}" dacă ${u} i-a spus-o doar ei (mesajul lui începea cu „(către …)”), altfel "amândouă".` : ''}
-B) "relatie": cum s-a schimbat, realist, cu pași mici (de obicei -3..+4): trust (crește când e sincer, ține minte, o susține; scade când minte, ignoră, își bate joc), warm (apropiere, afecțiune), tension (o mică supărare reală: nepoliticos, a uitat ceva important, a lipsit mult după o promisiune; scade când se lămuresc; nu inventa conflicte), why (motivul tensiunii sau gol), moment (doar dacă s-a întâmplat ACUM ceva memorabil și nou: secret, gluma, sprijin, cearta, impacare, incredere, amintire, dor, surpriza; altfel null; "t" = propoziție scurtă la persoana a II-a plural).
-JSON: {"fapte":[{"t":"…","tip":"fapt","leg":"…"}],"relatie":{"trust":0,"warm":0,"tension":0,"why":"","moment":null}}`, {max:800, tag:'fundal'});
-  }catch(e){jErr(e,'bgAnalyze');}
+${rel ? `B) "relatie": cum s-a schimbat, realist, cu pași mici (de obicei -3..+4): trust (crește când e sincer, ține minte, o susține; scade când minte, ignoră, își bate joc), warm (apropiere, afecțiune), tension (o mică supărare reală: nepoliticos, a uitat ceva important, a lipsit mult după o promisiune; scade când se lămuresc; nu inventa conflicte), why (motivul tensiunii sau gol), moment (doar dacă s-a întâmplat ACUM ceva memorabil și nou: secret, gluma, sprijin, cearta, impacare, incredere, amintire, dor, surpriza; altfel null; "t" = propoziție scurtă la persoana a II-a plural).
+` : ''}JSON: {"fapte":[{"t":"…","tip":"fapt","n":[1],"cand":"","leg":"…","schimba":""}],"gata":[]${rel ? ',"relatie":{"trust":0,"warm":0,"tension":0,"why":"","moment":null}' : ''}}`, {max:1500, tag:'fundal'}, {...memData(c, ch, x, T.kn), rel});
 }
 LATER.analiza = async (out, d, cid) => {   // 8.19: rezultatul analizei (direct sau din lot)
-  const c = charById(cid); if(!c) return;
+  const c = charById(cid); if(!c) return; d = d || {};
   try{
+    if(!String(out || '').trim() && d.src){   // 17.78: refuzată: se citește pe jumătăți, iar bucata refuzată se sare
+      if(d.src.length <= 6) return; const h = Math.ceil(d.src.length / 2), ms = d.src.map(s => ({role:s.r === 'u' ? 'user' : 'ai', ts:s.ts, text:s.x})), ch = {msgs:ms, tid:d.tid};
+      for(const p of [[0, h], [h, ms.length]]) await anaSend(c, ch, {part:ms.slice(...p), before:ms.slice(Math.max(0, p[0] - 4), p[0]), after:[]}, false);
+      return;
+    }
     const j = parseJSON(out);
     const wOf = x => { if(!duoOn(c) || !x || !x.cine) return null; const n = pnorm(x.cine); for(const k of [0, 1]) if(n && (n === pnorm(duoNm(c, k)) || n === pnorm(duoNm(c, k).split(' ')[0]))) return k; return null; };   // 14.3
-    const arr = (Array.isArray(j.fapte) ? j.fapte : []).map(x => ({t:faraLiniute(String(x && x.t || '').trim()), g:x && typeof x.leg === 'string' ? x.leg : '', old:x && typeof x.vechi === 'string' ? x.vechi : '', w:wOf(x), k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''}))
-      .filter(x => x.t && !(c.facts || []).some(f => f.t === x.t)).slice(0, 5);
-    if(arr.length) window.TaifasMemory.add(c, arr);
+    memTake(c, j, d, wOf);
     if(j.relatie && typeof j.relatie === 'object') applyBond(c, j.relatie);
     await saveChars();
   }catch(e){jErr(e,'analiza');}

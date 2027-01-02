@@ -1660,7 +1660,7 @@ function systemFor(c, ch, nou = talkNew(c)){
   const u = S.userName.trim() || 'utilizatorul';
   const chatM = modeOf(ch) === 'chat';
   const lex = (c.facts || []).filter(f => f.k === 'lex' && !f.off).slice(-12).map(f => '- ' + f.t).join('\n');
-  const facts = window.TaifasMemory.sheet(c).map(f => '- ' + (f.w != null && duoOn(c) ? `(doar ${duoNm(c, f.w)} știe asta) ` : '') + (f.k === 'urm' ? '(urma să i se întâmple) ' : f.k === 'gluma' ? '(glumă de-a voastră) ' : '') + f.t).join('\n');   // 14.3: ce i-a spus doar uneia
+  const facts = window.TaifasMemory.sheet(c).map(f => { const w = window.TaifasMemory.when(f); return '- ' + (f.w != null && duoOn(c) ? `(doar ${duoNm(c, f.w)} știe asta) ` : '') + (f.k === 'gluma' ? '(glumă de-a voastră) ' : '') + f.t + (w ? ` (${w})` : ''); }).join('\n'), ale = duoOn(c) ? '' : window.TaifasMemory.own(c).map(f => '- ' + f.t).join('\n');   // 14.3: ce i-a spus doar uneia
   const T = tagRules(c, ch, u);
   const out = [
     ...(duoOn(c) ? duoSys(c, u) : [
@@ -1679,7 +1679,8 @@ function systemFor(c, ch, nou = talkNew(c)){
     bondFor(c),
     phoneFor(c),
     learnFor(c),
-    facts && `## Ce știi despre ${u} (din conversațiile voastre)\nFolosește natural când se potrivește, fără să le enumeri.\n${facts}`,
+    facts && `## Ce știi despre ${u} (din conversațiile voastre)\nFolosește natural când se potrivește, fără să le enumeri. Sunt despre ${u}, nu despre tine. Dacă acum spune altceva, contează ce spune acum. Ce nu e aici și nici în conversație nu știi: întrebi, nu presupui.\n${facts}`,
+    ale && `## Ce ai povestit deja despre tine\nRămâi la ele; nu te contrazici.\n${ale}`,
     lex && `## Limbajul vostru\nCuvinte, expresii și porecle de-ale lui ${u} sau născute între voi. Ca oamenii apropiați, te-ai „molipsit” de unele: folosește-le din când în când, firesc și în felul tău, nu în fiecare mesaj și nu toate odată.\n${lex}`,
     ch && ch.scene && `## Scena acum\n${ch.scene}`,
     `## Relația voastră acum: ${relOf(c).name}\n${relOf(c).how}. Dacă descrierea ta stabilește deja relația cu ${u}, aceea are prioritate; nivelul arată doar cât de familiar și deschis vorbești acum. Ce s-a întâmplat deja între voi în conversație cântărește mai mult decât nivelul.`,
@@ -2353,7 +2354,7 @@ async function reply(target, opts = {}){
   if(!m.err){
     summarizeIfNeeded(c, ch); epStep(c, ch).catch(e => jErr(e,'epStep'));   // 17.36
     ch.factCount = (ch.factCount || 0) + 1;
-    if(ch.factCount >= 6){ ch.factCount = 0; bgAnalyze(c, ch); }   // 8.17: fapte + relație într-un singur apel
+    if(memDue(c, ch)){ ch.factCount = 0; bgAnalyze(c, ch); }   // 8.17: fapte + relație într-un singur apel; 17.78: când și cât, în app-memorie.js
     // 9.39: cererile directe de fotografie din chat declanșează imaginea chiar dacă personajul a răspuns doar în text.
     // Nu depinde de faptul că personajul a promis explicit o poză în replică.
     const directPhotoRequest = canRequestPhoto(c) && !!photoFresh(ch, m), paused = photosPaused(ch);   // 17.74
@@ -2407,38 +2408,7 @@ async function suggest(){
   }catch(e){ if(e.name !== 'AbortError'){ box.innerHTML = ''; toast('Sugestiile n-au mers: ' + e.message, 3500); } }
 }
 
-/* memorie: fapte despre utilizator, per personaj */
-// 17.22: ce știe deja, pentru analiză: cele fixate și recente + cele legate de conversație (nu toată lista, ca să nu crească costul)
-function knownFacts(c, about){
-  const M = window.TaifasMemory, a = M.top(c, 26), has = new Set(a.map(f => f.t));
-  return [...a, ...M.facts(c, about, [], t => has.has(t), 24)].map(f => '- ' + f.t).join('\n') || '(nimic)';
-}
-async function extractFacts(c, ch){
-  if(!aiReady()) return 0;
-  const u = S.userName.trim() || 'utilizatorul';
-  const recent = ch.msgs.slice(-14).filter(x => x.text && !x.err).map(x => spk(x, u, c.name) + ': ' + x.text).join('\n');
-  if(!recent) return 0;
-  const known = knownFacts(c, recent);
-  try{
-    const out = await stream('Extragi informații factuale dintr-o conversație. Scrii în română, scurt.', [{role:'user', text:
-      `Ce știe deja ${c.name} despre ${u}:\n${known}\n\nConversația recentă:\n${recent}\n\nScrie lucruri NOI, de patru feluri:
-- "fapt": ceva durabil despre ${u}, spus de ${u} însuși (nume, job, oraș, familie, gusturi, lucruri importante povestite);
-- "urmează": ceva ce urmează să i se întâmple lui ${u} și despre care merită întrebat mai târziu (un interviu mâine, o discuție cu șeful, un drum, o programare), cu momentul, dacă l-a spus;
-- "glumă": o glumă internă, o poreclă sau o expresie care s-a născut între ${c.name} și ${u} și care poate fi reluată;
-- "limbaj": un cuvânt, o expresie, un fel de a spune sau o poreclă care ține de felul în care vorbește ${u} sau de limbajul lor (cum îi spune el ei, o expresie pe care o tot folosește), scrisă exact, între ghilimele, și pe scurt cum o folosește.
-Fără ce se știe deja, fără ce face doar în scenă, fără presupuneri. Fiecare: o propoziție scurtă, max 14 cuvinte.
-Dacă un "fapt" nou arată că unul deja știut NU mai e valabil (s-a mutat, și-a schimbat jobul, s-au despărțit…), pune și "vechi": textul exact al faptului știut pe care îl înlocuiește. Altfel nu pune "vechi".
-La fiecare pune și "leg": 4-8 cuvinte simple cu care ar putea reveni vorba și care nu apar în "t" (sinonime, domeniul, locul).
-Răspunde STRICT cu un array JSON (poate fi gol []): [{"t":"…","tip":"fapt|urmează|glumă|limbaj","leg":"…"}]`}], {max:800, cid:c.id, aux:true});
-    const a = out.indexOf('['), b = out.lastIndexOf(']');
-    const arr = JSON.parse(out.slice(a, b + 1)).map(x => typeof x === 'string' ? {t:x} : {t:x && x.t, g:x && typeof x.leg === 'string' ? x.leg : '', old:x && typeof x.vechi === 'string' ? x.vechi : '', k:x && /urm/i.test(x.tip || '') ? 'urm' : x && /gl/i.test(x.tip || '') ? 'gluma' : x && /lim/i.test(x.tip || '') ? 'lex' : ''})
-      .map(x => ({...x, t:faraLiniute(String(x.t || '').trim())})).filter(x => x.t).slice(0, 5);
-    if(!arr.length) return 0;
-    const added = window.TaifasMemory.add(c, arr);   // 17.22: fără limita de 40
-    await saveChars();
-    return added;
-  }catch(e){jErr(e,'extractFacts'); return 0; }
-}
+/* memorie: fapte despre utilizator, per personaj → app-memorie.js (17.78) */
 
 /* fire de conversație */
 function threadsSheet(){

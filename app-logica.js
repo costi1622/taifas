@@ -137,7 +137,8 @@ function groupFirNote(gc, ms, o = {}){
   if(f.bye) out.push(`${u} își ia la revedere: unul sau doi îi răspund scurt, fără subiect nou și fără întrebări.`);
   if(f.long && gc.recap) out.push(`Mai devreme, în grup: ${String(gc.recap).slice(0, 420)}`);
   const e = giPersistent(gc), loc = Object.entries(e.locations || {}); if((e.events || []).length) out.push(`Știut de tot grupul (planuri; s-au întâmplat doar cele cu FINALIZAT): ${giMemory(gc).events.join('; ')}.`); if(loc.length) out.push(`Unde sunt: ${loc.slice(0, 8).map(([a, b]) => a + ', ' + b).join('; ')}.`);
-  const facts = [...new Set(ms.flatMap(c => (c.facts || []).filter(x => x.src === 'grup' && !x.off).map(x => x.t)))].slice(-8); if(facts.length) out.push(`Știu despre ${u}, spus de el în grup: ${facts.join('; ')}.`);
+  const M = window.TaifasMemory, GF = []; for(const c of ms) for(const x of c.facts || []) if(x.src === 'grup' && !x.off && !GF.some(y => y.t === x.t)) GF.push(x);   // 17.78: pe lângă cele noi, și cele vechi de care se leagă vorba
+  const lu = [...(gc.msgs || [])].reverse().find(m => m.role === 'user' && m.text), late = GF.slice(-8), facts = [...(lu ? M.facts({facts:GF}, lu.text, [], t => late.some(y => y.t === t), 4) : []), ...late].map(x => { const w = M.when(x); return x.t + (w ? ` (${w})` : ''); }); if(facts.length) out.push(`Știu despre ${u}, spus de el în grup: ${facts.join('; ')}.`);
   return out.join('\n');
 }
 /* O replică gata scrisă: vine de la cineva care a plecat sau repetă un anunț? */

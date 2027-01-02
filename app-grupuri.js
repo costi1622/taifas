@@ -1040,7 +1040,7 @@ Relațiile dintre ele până acum: ${relNow}
 Ultimele mesaje:
 ${recent}
 Față de ${u} acum: ${meNow}
-Scrie JSON, cu "rel" PRIMUL: {"rel":[{"a":"numele exact al primului personaj","b":"numele exact al celui de-al doilea personaj","t":"relația lor ca oameni, 2-5 cuvinte (niciodată subiectul discuției)","s":0}],"me":[{"name":"numele exact","care":0,"help":0,"why":"de ce, max 8 cuvinte"}],"dyn":"dinamica actualizată, max 80 de cuvinte: ce rol are fiecare în grup (cine bârfește, cine mediază, cine e tăcută…), cine cu cine se înțelege sau se ciondănește, glumele interne; păstrează ce era valabil","recap":"ce s-a vorbit recent în grup, max 50 de cuvinte, la persoana a III-a","facts":["lucruri noi și durabile despre ${u}, spuse de ${u} în grup (max 3, câte o propoziție scurtă), sau []"],${LG_TALK(u)}}
+Scrie JSON, cu "rel" PRIMUL: {"rel":[{"a":"numele exact al primului personaj","b":"numele exact al celui de-al doilea personaj","t":"relația lor ca oameni, 2-5 cuvinte (niciodată subiectul discuției)","s":0}],"me":[{"name":"numele exact","care":0,"help":0,"why":"de ce, max 8 cuvinte"}],"dyn":"dinamica actualizată, max 80 de cuvinte: ce rol are fiecare în grup (cine bârfește, cine mediază, cine e tăcută…), cine cu cine se înțelege sau se ciondănește, glumele interne; păstrează ce era valabil","recap":"ce s-a vorbit recent în grup, max 50 de cuvinte, la persoana a III-a","facts":["lucruri noi și durabile despre ${u}, spuse chiar de ${u} în grup, nu bănuite de ele (max 3, câte o propoziție scurtă și limpede, cu nume, fără «azi» sau «mâine»: azi e ${window.TaifasMemory.day(Date.now(), 0, 1)}), sau []"],${LG_TALK(u)}}
 Exemple pentru "t": cele mai bune prietene, se tachinează, rivale, supărate una pe alta, se împacă.
 La "me": pentru fiecare personaj nefixat, cât ține la ${u} („care”) și cât e gata să-l ajute („help”), 0-100, pornind de la valorile de acum; schimbă cu cel mult 8 puncte și doar dacă mesajele arată asta (a fost ajutat sau rănit, l-a apărat, l-a ignorat).
 La "rel": returnează un ARRAY JSON, cu câte un obiect pentru fiecare pereche (${pairs.map(([a, b]) => a.name + ' + ' + b.name).join('; ')}); "s" de la -2 (ceartă) la 2 (foarte apropiate); schimb-o doar dacă mesajele chiar arată asta, altfel păstreaz-o.`, 1400 + pairs.length * 60);   // 9.58: 800 tăia JSON-ul exact la relații (erau ultimele)
@@ -1050,7 +1050,8 @@ La "rel": returnează un ARRAY JSON, cu câte un obiect pentru fiecare pereche (
   await lgLoad(); lgTalk(ms, j.privat);   // 17.56
   const nRel = gRelUpdate(g, gc, ms, j.rel || j.relationships || j.relations || j.relatii || j['relații'] || (j.data && (j.data.rel || j.data.relationships)) || []);
   gMeUpdate(gc, ms, j.me || j.toMe || j.user || []);   // 9.59
-  const fs = (Array.isArray(j.facts) ? j.facts : []).map(x => faraLiniute(String(x || '').trim())).filter(x => x.length > 4).slice(0, 3);
+  const spus = norm(gc.msgs.slice(-24).filter(m => m.role === 'user').map(m => m.text || '').join(' ') + ' ' + u + ' ' + ms.map(c => c.name).join(' ')), nou = t => (t.match(/(?<=\s)\p{Lu}[\p{Ll}]{2,}/gu) || []).map(w => norm(w).slice(0, 4)).some(w => !LUNI_ZILE.test(w) && !spus.includes(w));   // 17.78: un nume pe care nu l-ai spus tu în grup nu devine fapt despre tine
+  const fs = !gc.msgs.slice(-24).some(m => m.role === 'user' && m.text) ? [] : (Array.isArray(j.facts) ? j.facts : []).map(x => faraLiniute(String(x || '').trim())).filter(x => x.length > 4 && !nou(x)).slice(0, 3);
   if(fs.length){ for(const c of ms) window.TaifasMemory.add(c, fs.map(t => ({t, src:'grup'}))); await saveChars(); }
   await gSave(g, gc);
   if(grp === g) renderGroup();

@@ -63,6 +63,7 @@
     add('Recunoașterea feței', get(() => tfBeRO() + (tfStalled ? ', blocată' : '')));
     add('Poze', get(() => S.imgProv === 'none' ? 'oprite' : 'Runware')); add('Personaje', get(() => chars.length));
     add('Corpul în poze', get(() => { const w = wayStat(), r = c => physNo(c) || audNo(c) || figNo(c); return `omul întreg întâi ${w.w} · fața întâi ${w.f} · mărimi încă nemăsurate ${chars.filter(c => bodyGap(c) && !r(c)).length}, lipsă după refuz ${chars.filter(c => bodyGap(c) && r(c)).length} · refuz la corp ${chars.filter(r).length}`; }));   // 17.59
+    add('Memoria', get(() => { const F = chars.flatMap(c => c.facts || []), n = k => F.filter(f => !f.off && (f.k || '') === k).length; return `fapte ${n('')}, planuri ${n('urm')}, stări ${n('acum')}, despre ei ${n('ea')}, înlocuite ${F.filter(f => f.off).length} · respinse la verificare ${chars.reduce((a, c) => a + (c.memNo || []).length, 0)}`; }));   // 17.78: doar numere
     add('Ultima eroare Runware', get(() => S.rwLastErr ? when(S.rwLastErr.at) + ' · ' + clean(S.rwLastErr.msg) : ''));
     try{ const e = await navigator.storage.estimate(); add('Spațiu', Math.round(e.usage / 1048576) + ' MB din ' + Math.round(e.quota / 1048576) + ' MB'); }catch(e){}
     try{ add('Copii în telefon', (await caches.keys()).join(', ')); }catch(e){}

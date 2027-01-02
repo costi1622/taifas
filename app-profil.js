@@ -588,8 +588,8 @@ async function charProfile(id, push = true){
     const all = c.facts || [], live = all.filter(f => !f.off), gone = all.filter(f => f.off), q = norm(factQ.trim());
     const list = [...live.filter(f => f.pin), ...live.filter(f => !f.pin).reverse()].filter(f => !q || norm(f.t).includes(q)), shown = factAll || q ? list : list.slice(0, 12);
     $('#pfFactN').textContent = live.length; $('#pfFactQ').hidden = live.length <= 12;
-    const ic = f => f.k === 'urm' ? '🗓️ ' : f.k === 'gluma' ? '😄 ' : f.k === 'lex' ? '💬 ' : '';
-    const row = f => `<li class="${f.pin ? 'pin' : ''}"><button data-fp="${all.indexOf(f)}" aria-label="${f.pin ? 'Nu mai fixa' : 'Ține minte mereu'}" aria-pressed="${!!f.pin}">📌</button><span>${ic(f)}${esc(f.t)}</span><button data-fx="${all.indexOf(f)}" aria-label="Șterge">✕</button></li>`;
+    const ic = f => f.k === 'urm' ? '🗓️ ' : f.k === 'gluma' ? '😄 ' : f.k === 'lex' ? '💬 ' : f.k === 'acum' ? '⏳ ' : f.k === 'ea' ? '🪞 ' : '', wh = f => { const w = window.TaifasMemory.when(f); return w ? ` <small class="epd">${esc(w)}</small>` : ''; };
+    const row = f => `<li class="${f.pin ? 'pin' : ''}"><button data-fp="${all.indexOf(f)}" aria-label="${f.pin ? 'Nu mai fixa' : 'Ține minte mereu'}" aria-pressed="${!!f.pin}">📌</button><span>${ic(f)}${esc(f.t)}${wh(f)}</span><button data-fx="${all.indexOf(f)}" aria-label="Șterge">✕</button></li>`;
     $('#pfFacts').innerHTML = (shown.map(row).join('') || `<li><span style="color:var(--tx3)">${q ? 'Nimic găsit.' : 'Încă nimic. Se completează singur din conversații, la câteva mesaje.'}</span></li>`)
       + (list.length > shown.length ? `<li class="more"><button data-fall>Arată toate (${list.length})</button></li>` : '')
       + (gone.length && !q ? `<li class="more"><details><summary>Nu mai sunt valabile (${gone.length})</summary>${gone.slice(-40).reverse().map(f => `<div class="fold"><s>${esc(f.t)}</s>${f.by ? `<small>acum: ${esc(f.by)}</small>` : ''}<button data-fr="${all.indexOf(f)}">Pune la loc</button><button data-fx="${all.indexOf(f)}">Șterge</button></div>`).join('')}</details></li>` : '');
@@ -948,12 +948,9 @@ const CTX_KEEP = 12;
 async function compactAfterPause(c, ch, idx){
   const upTo = idx - CTX_KEEP, from = ch.sumUpTo || 0;
   if(upTo - from < 8 || !aiReady()) return false;           // prea puțin de rezumat: nu merită
-  const u = S.userName.trim() || 'utilizatorul';
-  const part = ch.msgs.slice(from, upTo).filter(m => (m.text || m.img) && !m.err && m.role !== 'sys').map(m => spk(m, u, c.name) + ': ' + (m.img && !m.text ? '[poză]' : plain(m.text).slice(0, 600))).join('\n');
-  if(!part.trim()) return false;
-  const s = await stream('Rezumi conversații. Scrii în română, concis, la persoana a III-a.', [{role:'user', text:
-`Rezumatul de până acum:\n${ch.summary || '(niciunul)'}\n\nMesaje noi:\n${part.slice(-24000)}\n\nScrie rezumatul actualizat, cel mult 260 de cuvinte: ce s-a întâmplat, fapte importante despre ${u}, promisiuni și planuri, scena sau subiectul la care ați rămas, cum a evoluat relația dintre ${c.name} și ${u}, felul în care vorbiți unul cu altul.`}], {max:800, cid:c.id, aux:true, tag:'fundal'});
-  if(!s || !s.trim() || ch.dead) return false;
+  if(Date.now() - (ch.sumNo || 0) < 24 * 36e5) return false;   // 17.78: refuzat de curând
+  const o = {}, s = await sumPart(c, ch.msgs.slice(from, upTo), ch.summary || '', 320, 'fundal', o);
+  if(ch.dead) return false; if(!s || !o.ok){ ch.sumNo = Date.now(); return false; }
   ch.summary = s.trim(); ch.sumUpTo = upTo; delete ch.sumNext; delete ch.sumNextTo; ch.compactAt = Date.now();
   await chatWrite(chatKey(c.id, ch.tid), ch);
   return true;
@@ -967,13 +964,10 @@ async function summarizeIfNeeded(c, ch){
   if(N - from < 60 || ch._sumBusy || ch.dead || ch.sumNext) return;
   ch._sumBusy = true;
   const to = Math.ceil((from + 1) / 40) * 40;
-  const u = S.userName || 'utilizatorul';
-  const part = ch.msgs.slice(from, to).filter(m => m.text).map(m => spk(m, u, c.name) + ': ' + m.text).join('\n');
   try{
-    const s = await stream('Rezumi conversații. Scrii în română, concis, la persoana a III-a.', [{role:'user', text:
-      `Rezumatul de până acum:\n${ch.summary || '(niciunul)'}\n\nMesaje noi:\n${part}\n\nScrie rezumatul actualizat, cel mult 220 de cuvinte: ce s-a întâmplat, fapte importante despre ${u}, promisiuni, cum a evoluat relația dintre ${c.name} și ${u}.`}], {max:700, cid:c.id, aux:true});
+    const s = await sumPart(c, ch.msgs.slice(from, to), ch.summary || '', 300, '') || 'Ați mai vorbit și înainte; amănuntele sunt în amintiri.';
     delete ch._sumBusy;
-    if(s.trim() && !ch.dead && charById(c.id)){ ch.sumNext = s.trim(); ch.sumNextTo = to; await chatWrite(chatKey(c.id, ch.tid), ch); }
+    if(!ch.dead && charById(c.id)){ ch.sumNext = s.trim(); ch.sumNextTo = to; await chatWrite(chatKey(c.id, ch.tid), ch); }
   }catch(e){jErr(e,'summarizeIfNeeded'); /* reîncearcă la mesajul următor */ }
   delete ch._sumBusy;
 }
