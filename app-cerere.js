@@ -334,8 +334,10 @@ function ageTarget(c){
   const at = seen != null && (said == null || Math.abs(said - seen) <= 12) ? seen : said;
   return {at, show:said ?? seen, tol:Math.max(7, Math.round(at * .2)) + (seen == null ? 3 : 0)};
 }
-function drinkProps(scene){
-  const s = String(scene || ''); if(/\b(?:bottle|can|glass|drinks?|bar counter|cheers|toast|bar|restaurant|café|cafe|party|cake)\b/i.test(s)) return {};
+/* 17.77: la masă, o ceașcă printre farfurii ține de loc: se oprește doar cea din mână, dacă n-a pomenit nimeni de băut. */
+const MEAL_SAID = /\b(?:breakfast|brunch|lunch|dinner|supper|meal|eating)\b|(?<!\p{L})(?:mic(?:ul|ului)? dejun(?:ul|ului)?|pr[âa]nz(?:ul|ului)?|cin[ăa]|m[ăa]n[âa]nc\p{L}*|lua(?:m|ți|ti|u)? masa)(?!\p{L})/iu;
+function drinkProps(scene, about = ''){
+  const s = String(scene || ''), meal = MEAL_SAID.test(s + ' ; ' + about); if(meal) return DRINK_ANY.test(s) ? {} : {drinkHand:true}; if(/\b(?:bottle|can|glass|drinks?|bar counter|cheers|toast|bar|restaurant|café|cafe|party|cake)\b/i.test(s)) return {};
   return DRINK_ANY.test(s) ? /\b(?:two|three|several|cups|mugs|glasses)\b/i.test(s) ? {} : {drinkMax:1} : {drink:true};
 }
 const AGE_LOW = 'vârstă prea mică', AGE_HIGH = 'vârstă prea mare', CUP_MANY = 'mai multe căni sau pahare', HAND_EXTRA = 'o mână în plus';

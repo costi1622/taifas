@@ -286,7 +286,7 @@ function pfTabsInit(){
 function profileReferenceStatus(c){
   return {
     face:!c.photo ? 'Lipsește portretul' : c.faceEmb?.k?.split('|')[1] === c.photo && c.faceEmb.d?.length ? 'Amprentă disponibilă' : 'Portret ales',
-    body:!c.photoFull ? 'Lipsește reperul întreg' : !bodyTextOk(c) ? 'Reper ales · descriere indisponibilă' :
+    body:!c.photoFull ? 'Lipsește reperul întreg' : !bodyTextOk(c) ? (physRefOk(c) ? 'Măsurat din poza de profil' : 'Reper ales · încă nemăsurat') :
       c.bodyFull.source === 'local' ? 'Proporții măsurate local' : 'Descris din poza întreagă'
   };
 }

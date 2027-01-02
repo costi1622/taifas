@@ -887,7 +887,21 @@ function genderOfText(t){
 function genderOf(c){
   if(!c) return '';
   if(c.gender === 'f' || c.gender === 'm') return c.gender;
-  return genderOfText((c.look || '') + ' ' + (c.aspect || '')) || genderOfText(String(c.persona || '').slice(0, 400)) || '';
+  /* 17.77: se adună toate dovezile. Înainte, când „Cum arată” nu spunea „femeie”, hotăra povestea, iar acolo „el”, „soț”, „băiat” sunt de obicei
+     alții: o femeie ieșea bărbat, deci „a 61-year-old man” în cererea de poză, fără bust în mărimi și în verificare. */
+  const look = (c.look || '') + ' ' + (c.aspect || ''), id = !c.duo && c.photo && c.faceBox && c.faceBox.k === c.photo ? c.faceBox : null, sure = (t, n) => { const f = G_F1.test(t), m = G_M1.test(t); return f === m ? 0 : f ? n : -n; }, weak = t => ({f:1, m:-1})[genderOfText(t)] || 0;
+  const s = sure(look, 3) + (id ? sure(id.subj || '', 3) || sure(id.phys || '', 3) : 0) + 2 * ({f:1, m:-1}[c.duo ? '' : genderOfName(c.name)] || 0) + weak(look);
+  return s > 0 ? 'f' : s < 0 ? 'm' : genderOfText(String(c.persona || '').slice(0, 400));
+}
+// cuvintele care spun direct ce e omul, fără pronume (acelea pot fi despre altcineva)
+const G_F1 = /(?<!\p{L})(?:woman|women|female|lady|femei[ea]|doamn[ăa]|domnișoar[ăa]|domnisoar[ăa])(?!\p{L})/iu, G_M1 = /(?<!\p{L})(?:man|men|male|gentleman|b[ăa]rbat(?:ul)?|domn(?:ul)?)(?!\p{L})/iu;
+// prenumele: în română cele în „-a” sunt de femeie, cu excepțiile știute; la cele care merg la amândoi nu se spune nimic
+const N_M = /^(?:mircea|mihnea|luca|toma|horia|horea|costea|sava|oprea|mirea|nicoar[aă]|dima|ilia|nikita|ilya|ion|ioan|iulian|iuliu|gheorghe|george|vasile|dumitru|nicolae|nicu|nelu|gelu|petre|petru|pavel|andrei|alexandru|alex|mihai|marius|marian|cristian|cristi|daniel|dan|dani|florin|gabriel|radu|vlad|[sșş]tefan|bogdan|adrian|adi|c[aă]t[aă]lin|ciprian|claudiu|constantin|costel|costi|costin|cornel|corneliu|cosmin|drago[sșş]|dorin|doru|emil|eugen|eduard|felix|filip|grigore|iacob|ionel|ionu[tțţ]|iancu|lauren[tțţ]iu|liviu|lucian|matei|octavian|ovidiu|paul|r[aă]zvan|robert|sebastian|sergiu|silviu|sorin|teodor|tiberiu|traian|tudor|valentin|valeriu|victor|viorel|virgil|aurel|david|denis|john|michael|peter|thomas)$/i;
+const N_F = /^(?:carmen|ines|iris|lili|mimi|zoe|denise|nicole|alice|beatrice|irene|sanda|simone|noemi|ruth|esther|ester|mary|emily|anne|jane|kate|sophie|chloe|lucy|luiz[aă]|geta|tan[tț]i|aglaia)$/i, N_X = /^(?:andrea|nicola|sasha|sa[sșş]a|gabi|vali|misha|mi[sșş]a|sandu|juca|attila|bela|b[eé]la|g[eé]za|gyula|joshua|ezra|noah|elisha)$/i;
+function genderOfName(name){
+  const w = String(name || '').trim().split(/[\s,]+/).filter(x => !/^(?:dl|dna|dra|dr|d-na|d-l|tanti|nenea|nea|coana|profa|prof|ing|inginer\p{L}*|doamna|domnul)\.?$/iu.test(x))[0] || ''; if(w.length < 3) return '';
+  const t = String(name).trim(); if(/^(?:tanti|coana|doamna|dna|d-na|dra)(?!\p{L})/iu.test(t)) return 'f'; if(/^(?:nenea|nea|domnul|dl|d-l)(?!\p{L})/iu.test(t)) return 'm';
+  return N_X.test(w) ? '' : N_M.test(w) ? 'm' : N_F.test(w) || /[aă]$/i.test(w) ? 'f' : '';
 }
 function phoneVoice(lang = 'ro-RO', c, who){
   const vs = phoneVoices(lang); if(!vs.length) return null;
